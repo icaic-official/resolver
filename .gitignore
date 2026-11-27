@@ -1,0 +1,3 @@
+node_modules/
+# Local settings (contains the OAuth token) and cached contest results
+data/

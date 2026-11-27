@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resolver</title>
+  <link rel="stylesheet" href="/resolver.css">
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="titles">
+        <div id="title" class="title"></div>
+        <div id="subtitle" class="subtitle"></div>
+      </div>
+      <div id="status" class="status"></div>
+    </header>
+    <div class="board">
+      <div id="head" class="row head"></div>
+      <div id="viewport" class="viewport">
+        <div id="rows" class="rows"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="empty" class="empty hidden">
+    <h1>No contest data yet</h1>
+    <p>Open the <a href="/admin">admin page</a> to fetch a Yandex contest or load demo data.</p>
+  </div>
+
+  <div id="overlay" class="overlay hidden">
+    <canvas id="confetti"></canvas>
+    <div class="award-card">
+      <div id="awardTitle" class="award-title"></div>
+      <div id="awardPlace" class="award-place"></div>
+      <div id="awardTeam" class="award-team"></div>
+      <div id="awardStats" class="award-stats"></div>
+    </div>
+  </div>
+
+  <div id="help" class="help">
+    <b>Space</b>/<b>→</b>/click next &nbsp; <b>←</b> undo &nbsp; <b>A</b> autoplay &nbsp; <b>F</b> skip to award zone &nbsp;
+    <b>R R</b> restart &nbsp; <b>H</b> toggle help &nbsp; <b>F11</b> fullscreen &nbsp; <a href="/admin">admin</a>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

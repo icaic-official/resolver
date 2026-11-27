@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resolver admin</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <header>
+    <h1>Resolver admin</h1>
+    <a class="btn primary" href="/" target="_blank">Open resolver ↗</a>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Yandex Contest source</h2>
+      <div class="grid">
+        <label>Contest ID
+          <input id="contestId" placeholder="e.g. 54321  (from contest.yandex.ru/contest/54321/)">
+        </label>
+        <label>OAuth token <span id="tokenState" class="pill"></span>
+          <input id="token" type="password" autocomplete="off" placeholder="paste to set / replace (never shown again)">
+        </label>
+      </div>
+      <details>
+        <summary>How do I get a token?</summary>
+        <ol>
+          <li>The token must belong to a Yandex account that is an <b>administrator</b> of the contest. Otherwise the API returns only that account's own submissions.</li>
+          <li>Create an OAuth app at <a href="https://oauth.yandex.ru/client/new/" target="_blank" rel="noopener">oauth.yandex.ru/client/new</a>. Choose platform “Web services” with redirect URI <code>https://oauth.yandex.ru/verification_code</code>, and add the access rights <code>contest:manage</code> (and optionally <code>contest:submit</code>).</li>
+          <li>Open <code>https://oauth.yandex.ru/authorize?response_type=token&amp;client_id=&lt;ClientID&gt;</code> while signed in as the admin account. Copy the token shown and paste it above.</li>
+        </ol>
+      </details>
+      <div class="actions">
+        <button id="saveSource">Save</button>
+        <button id="refresh" class="primary">Fetch results from Yandex</button>
+        <button id="clearToken" class="ghost">Forget token</button>
+      </div>
+      <pre id="log" class="log hidden"></pre>
+    </section>
+
+    <section>
+      <h2>2. Cached data</h2>
+      <div id="cacheInfo" class="muted">Loading…</div>
+      <ul id="warnings" class="warnings"></ul>
+      <div class="actions">
+        <button id="demoIcpc">Load demo (ICPC)</button>
+        <button id="demoScore">Load demo (scoring)</button>
+        <a id="export" class="btn" href="/api/cache" download>Export cache JSON</a>
+        <label class="btn">Import cache JSON<input id="import" type="file" accept=".json,application/json" hidden></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Presentation settings</h2>
+      <div class="grid">
+        <label>Title (empty = contest name)<input id="title"></label>
+        <label>Subtitle<input id="subtitle"></label>
+        <label>Scoring rules
+          <select id="mode">
+            <option value="auto">Auto (from Yandex standings type)</option>
+            <option value="icpc">ICPC — problems solved + penalty</option>
+            <option value="score">Scoring — sum of best scores</option>
+          </select>
+        </label>
+        <label>Freeze time, minutes from start <input id="freezeMinutes" type="number" min="0" placeholder="empty = contest setting"></label>
+        <label>Penalty per rejected attempt (ICPC), min<input id="penaltyMinutes" type="number" min="0"></label>
+        <label>Tie-break (scoring)
+          <select id="scoreTiebreak">
+            <option value="none">None — equal scores share a place</option>
+            <option value="lastImprovement">Earlier last improvement wins</option>
+          </select>
+        </label>
+        <label>Rows on screen<input id="rowsOnScreen" type="number" min="4" max="60"></label>
+        <label>Reveal suspense, ms<input id="revealDelayMs" type="number" min="0" step="100"></label>
+        <label>Autoplay pause, ms<input id="autoplayMs" type="number" min="0" step="100"></label>
+        <label class="check"><input id="countCE" type="checkbox"> Count compilation errors as rejected (ICPC)</label>
+        <label class="check"><input id="includeAfterEnd" type="checkbox"> Include submissions after contest end</label>
+        <label class="check"><input id="showInactive" type="checkbox"> Show participants with no submissions</label>
+      </div>
+      <div class="grid three">
+        <label>Awards: <code>place[-place]: Title #color</code>
+          <textarea id="awards" rows="6"></textarea>
+          <small>Each team in an award range gets a full-screen award card when its place is final.</small>
+        </label>
+        <label>Exclude (login or participant id per line)
+          <textarea id="excluded" rows="6" placeholder="jury_test&#10;12345"></textarea>
+        </label>
+        <label>Display names: <code>login = Team Name</code>
+          <textarea id="nameOverrides" rows="6" placeholder="team01 = Gradient Descenders"></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button id="saveSettings" class="primary">Save settings</button>
+        <span id="saved" class="muted"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Preview</h2>
+      <p class="muted" id="previewInfo"></p>
+      <div class="tablewrap"><table id="preview"></table></div>
+    </section>
+  </main>
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>
