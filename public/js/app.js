@@ -70,7 +70,8 @@ function buildBoard() {
   // One podium slot per award place (capped so the list stays readable); none without awards.
   podiumSlots = Math.min(10, model.teams.length, Math.max(0, ...model.awards.map((a) => a.to)));
   $('podiumBox').classList.toggle('hidden', podiumSlots === 0);
-  $('podium').style.setProperty('--slot-h', `${Math.min(5, 34 / Math.max(podiumSlots, 1))}vh`);
+  $('podiumMeta').textContent = podiumSlots ? `Top ${podiumSlots}` : '';
+  $('podium').style.setProperty('--slot-h', `${Math.min(5.2, 34 / Math.max(podiumSlots, 1))}vh`);
 
   const head = $('head');
   head.innerHTML = '';
@@ -91,7 +92,7 @@ function buildBoard() {
     const el = document.createElement('div');
     el.className = 'row team-row';
     el.innerHTML = `<div class="c-place"></div><div class="c-team"></div><div class="c-total"></div><div class="c-pen"></div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span></div>').join('')}`;
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}`;
     el.querySelector('.c-team').textContent = team.name;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], total: el.children[2], pen: el.children[3], probs: [...el.querySelectorAll('.c-prob')] });
@@ -214,35 +215,50 @@ function draw(opts = {}) {
   $('rows').style.transform = `translateY(${-top * rowH}px)`;
 
   const st = $('status');
+  const stText = $('statusText');
   const pendingLeft = countPendingLeft(revealed);
-  if (resolver.state.done) { st.className = 'status final'; st.textContent = 'Final standings'; }
+  if (resolver.state.done) { st.className = 'status final'; stText.textContent = 'Final standings'; }
   else if (resolver.state.cursor == null) {
     st.className = 'status frozen';
-    st.textContent = model.hasFreeze ? `Frozen at ${formatMinutes(model.freezeMs / 60000)} · ${pendingLeft} to reveal` : 'Standings';
-  } else { st.className = 'status resolving'; st.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
+    stText.textContent = model.hasFreeze ? `Frozen at ${formatMinutes(model.freezeMs / 60000)} · ${pendingLeft} to reveal` : 'Standings';
+  } else { st.className = 'status resolving'; stText.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
   $('bar').style.width = `${totalPending ? ((totalPending - pendingLeft) / totalPending) * 100 : resolver.state.done ? 100 : 0}%`;
-  drawSide(ranking, cursorId, revealed, pendingLeft);
+  drawSide(ranking, cursorId, revealed, pendingLeft, opts.selected);
 }
 
 function statsText(totals) {
   return model.mode === 'icpc' ? `${totals.solved} solved · ${totals.penalty} min` : `${formatScore(totals.score)} points`;
 }
 
-function ordinal(n) {
-  const v = n % 100;
-  return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+function shortTotal(totals) {
+  return model.mode === 'icpc' ? `${totals.solved} / ${totals.penalty}` : formatScore(totals.score);
+}
+
+let deltaTimer;
+function showDelta(text) {
+  const el = $('spotDelta');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(deltaTimer);
+  deltaTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
 /** Side panel: the team being resolved, and the award places decided so far. */
-function drawSide(ranking, cursorId, revealed, pendingLeft) {
+function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null) {
   const cur = cursorId != null ? ranking.find((r) => r.team.id === cursorId) : null;
   const done = resolver.state.done;
-  $('spotK').textContent = done ? 'Resolved' : cur ? 'Now resolving' : model.hasFreeze ? 'Standings frozen' : 'Standings';
+  const doneReveals = Math.max(0, totalPending - pendingLeft);
+  $('spotK').textContent = done ? 'Resolved' : cur ? 'Resolving Now' : model.hasFreeze ? 'Standings Frozen' : 'Standings';
+  $('spotCount').textContent = totalPending ? `${doneReveals} / ${totalPending}` : '';
   $('spotRank').innerHTML = cur ? `#${cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
   $('spotName').textContent = cur ? cur.team.name : done ? 'Final standings' : `${pendingLeft} hidden ${pendingLeft === 1 ? 'result' : 'results'}`;
-  $('spotStats').textContent = cur ? statsText(cur.totals) : done ? '' : 'Press space to begin';
+  $('spotStats').textContent = cur ? statsText(cur.totals) : done ? '' : 'Press Space or click to begin';
   $('spotChips').innerHTML = cur
-    ? model.problems.filter((p) => cellView(cur.team, p.alias, revealed).pending).map((p) => `<b>${esc(p.alias)}</b>`).join('')
+    ? model.problems
+        .filter((p) => cellView(cur.team, p.alias, revealed).pending)
+        .map((p) => `<b${selectedKey === keyOf(cur.team.id, p.alias) ? ' class="active"' : ''}>${esc(p.alias)}</b>`)
+        .join('')
     : '';
 
   let html = '';
@@ -251,7 +267,7 @@ function drawSide(ranking, cursorId, revealed, pendingLeft) {
     const set = r && resolver.state.awarded[r.team.id];
     const place = set ? r.place : i + 1;
     const color = awardForPlace(model.awards, place)?.color;
-    html += `<li class="${set ? 'set' : ''}"${color ? ` style="--c:${esc(color)}"` : ''}><b>${ordinal(place)}</b><span>${set ? esc(r.team.name) : '—'}</span></li>`;
+    html += `<li class="${set ? 'set' : ''}"${color ? ` style="--c:${esc(color)}"` : ''}><b>${place}</b><span class="p-name">${set ? esc(r.team.name) : '— Pending —'}</span><span class="p-pts">${set ? esc(shortTotal(r.totals)) : ''}</span></li>`;
   }
   const pod = $('podium');
   if (pod.dataset.html !== html) { pod.dataset.html = html; pod.innerHTML = html; }
@@ -283,8 +299,19 @@ async function next() {
     persist();
     if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
+      const prevRow = prevOrder.find((r) => r.team.id === act.teamId);
       draw({ revealed: prevRevealed, order: prevOrder, cursorId: act.teamId, selected: k });
       await sleep(Number(settings.revealDelayMs) || 900);
+      const nextRow = rank(model, resolver.state.revealed).find((r) => r.team.id === act.teamId);
+      if (prevRow && nextRow) {
+        if (model.mode === 'icpc') {
+          const diff = nextRow.totals.solved - prevRow.totals.solved;
+          if (diff > 0) showDelta(`+${diff} solved`);
+        } else {
+          const diff = nextRow.totals.score - prevRow.totals.score;
+          if (diff > 0) showDelta(`+${formatScore(diff)} pts`);
+        }
+      }
       draw({ order: prevOrder, cursorId: act.teamId, flash: k });
       if (act.toIndex !== act.fromIndex) {
         await sleep(550);
@@ -313,7 +340,7 @@ function showOverlay(act) {
   ov.style.setProperty('--award', color);
   $('awardTitle').textContent = act.award.title;
   $('awardKicker').textContent = model.title;
-  $('awardPlace').textContent = act.place;
+  $('awardPlace').textContent = `#${act.place}`;
   $('awardTeam').textContent = act.team.name;
   $('awardTeam').classList.toggle('long', act.team.name.length > 28);
   $('awardStats').textContent = model.mode === 'icpc'
@@ -399,7 +426,7 @@ function confetti(canvas, color, count) {
   const ctx = canvas.getContext('2d');
   const W = (canvas.width = innerWidth * devicePixelRatio);
   const H = (canvas.height = innerHeight * devicePixelRatio);
-  const colors = [color, '#ffffff', '#d7ff3e', color];
+  const colors = [color, '#4f9cff', '#ff7a00', '#ffffff'];
   const parts = Array.from({ length: count }, () => ({
     x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.55,
     vx: (Math.random() - 0.5) * W * 0.018, vy: -Math.random() * H * 0.03 - H * 0.008,
