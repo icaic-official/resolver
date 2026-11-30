@@ -1,4 +1,4 @@
-import { buildModel, rank, cellView, Resolver, awardForPlace, formatScore, formatMinutes } from './model.js';
+import { buildModel, rank, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes } from './model.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,6 +9,8 @@ let rowH = 48;
 let busy = false;
 let autoplay = false;
 let overlayAct = null;
+let totalPending = 0;
+let podiumSlots = 0;
 let resetArmed = 0;
 const rowEls = new Map();
 
@@ -23,6 +25,7 @@ async function init() {
   }
   model = buildModel(state.data, settings);
   resolver = new Resolver(model);
+  totalPending = countPendingCells(model);
   storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${hash(JSON.stringify(settings))}`;
   restore();
 
@@ -32,6 +35,7 @@ async function init() {
   buildBoard();
   layout();
   drawInstant();
+  document.fonts?.ready.then(() => { layout(); drawInstant(); });
   setTimeout(() => $('help').classList.add('off'), 8000);
 
   window.addEventListener('resize', () => { layout(); drawInstant(); });
@@ -63,14 +67,15 @@ function showTotalsPen() {
 }
 
 function buildBoard() {
-  const n = model.problems.length;
-  const cols = `minmax(3.2em, 5vw) minmax(8em, 1fr) minmax(3.5em, 6vw) ${showTotalsPen() ? 'minmax(4em, 7vw)' : '0px'} repeat(${n}, minmax(2.6em, ${Math.max(4, Math.min(9, 60 / Math.max(n, 1)))}vw))`;
-  document.documentElement.style.setProperty('--cols', cols);
+  // One podium slot per award place (capped so the list stays readable); none without awards.
+  podiumSlots = Math.min(10, model.teams.length, Math.max(0, ...model.awards.map((a) => a.to)));
+  $('podiumBox').classList.toggle('hidden', podiumSlots === 0);
+  $('podium').style.setProperty('--slot-h', `${Math.min(5, 34 / Math.max(podiumSlots, 1))}vh`);
 
   const head = $('head');
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
-  h('c-place', 'Place');
+  h('c-place', '#');
   h('c-team', 'Team');
   h('c-total', model.mode === 'icpc' ? 'Solved' : 'Score');
   h('c-pen', showTotalsPen() ? (model.mode === 'icpc' ? 'Time' : 'Last') : '');
@@ -94,10 +99,25 @@ function buildBoard() {
 }
 
 function layout() {
-  const vh = $('viewport').clientHeight;
+  const vp = $('viewport');
   const n = Math.max(4, Number(settings.rowsOnScreen) || 16);
-  rowH = Math.max(18, Math.floor(vh / n));
-  document.documentElement.style.setProperty('--rowh', `${rowH}px`);
+  rowH = Math.max(18, Math.floor(vp.clientHeight / n));
+  const root = document.documentElement.style;
+  root.setProperty('--rowh', `${rowH}px`);
+
+  // Columns: place | team | total | time | problems. Sized from the row height, or from the width
+  // on narrow screens, and problem cells shrink so the team name keeps room.
+  const probs = Math.max(1, model.problems.length);
+  const w = vp.clientWidth;
+  const u = Math.min(rowH, w / 18);
+  const place = u * 1.4;
+  const total = u * (model.mode === 'icpc' ? 1.4 : 2);
+  const pen = showTotalsPen() ? u * 1.8 : 0;
+  const teamMin = Math.max(u * 4, w * 0.24);
+  const cellW = Math.max(u * 0.6, Math.min(u * 1.15, (w - place - total - pen - teamMin) / probs));
+  root.setProperty('--u', `${u}px`);
+  root.setProperty('--cellw', `${cellW}px`);
+  root.setProperty('--cols', `${place}px minmax(0, 1fr) ${total}px ${pen}px repeat(${probs}, ${cellW}px)`);
 }
 
 function esc(s) {
@@ -199,7 +219,42 @@ function draw(opts = {}) {
   else if (resolver.state.cursor == null) {
     st.className = 'status frozen';
     st.textContent = model.hasFreeze ? `Frozen at ${formatMinutes(model.freezeMs / 60000)} · ${pendingLeft} to reveal` : 'Standings';
-  } else { st.className = 'status resolving'; st.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · ▶ auto' : ''}`; }
+  } else { st.className = 'status resolving'; st.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
+  $('bar').style.width = `${totalPending ? ((totalPending - pendingLeft) / totalPending) * 100 : resolver.state.done ? 100 : 0}%`;
+  drawSide(ranking, cursorId, revealed, pendingLeft);
+}
+
+function statsText(totals) {
+  return model.mode === 'icpc' ? `${totals.solved} solved · ${totals.penalty} min` : `${formatScore(totals.score)} points`;
+}
+
+function ordinal(n) {
+  const v = n % 100;
+  return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+}
+
+/** Side panel: the team being resolved, and the award places decided so far. */
+function drawSide(ranking, cursorId, revealed, pendingLeft) {
+  const cur = cursorId != null ? ranking.find((r) => r.team.id === cursorId) : null;
+  const done = resolver.state.done;
+  $('spotK').textContent = done ? 'Resolved' : cur ? 'Now resolving' : model.hasFreeze ? 'Standings frozen' : 'Standings';
+  $('spotRank').innerHTML = cur ? `#${cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
+  $('spotName').textContent = cur ? cur.team.name : done ? 'Final standings' : `${pendingLeft} hidden ${pendingLeft === 1 ? 'result' : 'results'}`;
+  $('spotStats').textContent = cur ? statsText(cur.totals) : done ? '' : 'Press space to begin';
+  $('spotChips').innerHTML = cur
+    ? model.problems.filter((p) => cellView(cur.team, p.alias, revealed).pending).map((p) => `<b>${esc(p.alias)}</b>`).join('')
+    : '';
+
+  let html = '';
+  for (let i = 0; i < podiumSlots; i++) {
+    const r = ranking[i];
+    const set = r && resolver.state.awarded[r.team.id];
+    const place = set ? r.place : i + 1;
+    const color = awardForPlace(model.awards, place)?.color;
+    html += `<li class="${set ? 'set' : ''}"${color ? ` style="--c:${esc(color)}"` : ''}><b>${ordinal(place)}</b><span>${set ? esc(r.team.name) : '—'}</span></li>`;
+  }
+  const pod = $('podium');
+  if (pod.dataset.html !== html) { pod.dataset.html = html; pod.innerHTML = html; }
 }
 
 /** Draw without CSS transitions (initial render, resize). */
@@ -257,8 +312,10 @@ function showOverlay(act) {
   const color = act.award.color || '#ffd54a';
   ov.style.setProperty('--award', color);
   $('awardTitle').textContent = act.award.title;
-  $('awardPlace').textContent = `Place ${act.place}`;
+  $('awardKicker').textContent = model.title;
+  $('awardPlace').textContent = act.place;
   $('awardTeam').textContent = act.team.name;
+  $('awardTeam').classList.toggle('long', act.team.name.length > 28);
   $('awardStats').textContent = model.mode === 'icpc'
     ? `${act.totals.solved} solved · ${act.totals.penalty} penalty minutes`
     : `${formatScore(act.totals.score)} points`;
@@ -342,7 +399,7 @@ function confetti(canvas, color, count) {
   const ctx = canvas.getContext('2d');
   const W = (canvas.width = innerWidth * devicePixelRatio);
   const H = (canvas.height = innerHeight * devicePixelRatio);
-  const colors = [color, '#ffffff', '#5ef0a0', '#6ea8ff', '#ff7aa8', color];
+  const colors = [color, '#ffffff', '#d7ff3e', color];
   const parts = Array.from({ length: count }, () => ({
     x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.55,
     vx: (Math.random() - 0.5) * W * 0.018, vy: -Math.random() * H * 0.03 - H * 0.008,

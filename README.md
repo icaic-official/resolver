@@ -112,4 +112,5 @@ You can build this file from any other source and import it on the admin page.
 * `lib/demo.js`: demo contest generator
 * `public/js/model.js`: scoring and the resolver state machine (shared by the browser and the tests)
 * `public/js/app.js`, `public/resolver.css`: the presentation screen
+* `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `public/admin.html`, `public/js/admin.js`: the admin page

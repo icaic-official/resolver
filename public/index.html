@@ -14,12 +14,28 @@
         <div id="subtitle" class="subtitle"></div>
       </div>
       <div id="status" class="status"></div>
+      <div class="bar"><i id="bar"></i></div>
     </header>
-    <div class="board">
-      <div id="head" class="row head"></div>
-      <div id="viewport" class="viewport">
-        <div id="rows" class="rows"></div>
-      </div>
+    <div id="main" class="main">
+      <section class="board">
+        <div id="head" class="row head"></div>
+        <div id="viewport" class="viewport">
+          <div id="rows" class="rows"></div>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="spot">
+          <div id="spotK" class="k"></div>
+          <div id="spotRank" class="spot-rank"></div>
+          <div id="spotName" class="spot-name"></div>
+          <div id="spotStats" class="spot-stats"></div>
+          <div id="spotChips" class="chips"></div>
+        </div>
+        <div id="podiumBox" class="podium">
+          <div class="k">Podium</div>
+          <ol id="podium"></ol>
+        </div>
+      </aside>
     </div>
   </div>
 
@@ -31,8 +47,9 @@
   <div id="overlay" class="overlay hidden">
     <canvas id="confetti"></canvas>
     <div class="award-card">
-      <div id="awardTitle" class="award-title"></div>
+      <div id="awardKicker" class="award-kicker"></div>
       <div id="awardPlace" class="award-place"></div>
+      <div id="awardTitle" class="award-title"></div>
       <div id="awardTeam" class="award-team"></div>
       <div id="awardStats" class="award-stats"></div>
     </div>
