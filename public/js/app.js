@@ -3,14 +3,20 @@ import { buildModel, rank, cellView, Resolver, awardForPlace, countPendingCells,
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const keyOf = (teamId, alias) => `${teamId}|${alias}`;
+const msSetting = (val, fallback) => {
+  const n = Number(val);
+  return val !== '' && val != null && Number.isFinite(n) && n >= 0 ? n : fallback;
+};
 
 let model, resolver, settings, storageKey;
 let rowH = 48;
 let busy = false;
+let animGen = 0;
+let lastDrawOpts = {};
 let autoplay = false;
 let overlayAct = null;
 let totalPending = 0;
-let podiumSlots = 0;
+let podiumPlaces = [];
 let resetArmed = 0;
 const rowEls = new Map();
 
@@ -26,7 +32,7 @@ async function init() {
   model = buildModel(state.data, settings);
   resolver = new Resolver(model);
   totalPending = countPendingCells(model);
-  storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${hash(JSON.stringify(settings))}`;
+  storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${state.data.importedAt || ''}:${hash(JSON.stringify(settings))}`;
   restore();
 
   document.title = model.title;
@@ -38,7 +44,7 @@ async function init() {
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
   setTimeout(() => $('help').classList.add('off'), 8000);
 
-  window.addEventListener('resize', () => { layout(); drawInstant(); });
+  window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
   document.addEventListener('click', (e) => { if (!e.target.closest('a')) next(); });
 }
@@ -67,10 +73,14 @@ function showTotalsPen() {
 }
 
 function buildBoard() {
-  // One podium slot per award place (capped so the list stays readable); none without awards.
-  podiumSlots = Math.min(10, model.teams.length, Math.max(0, ...model.awards.map((a) => a.to)));
-  $('podiumBox').classList.toggle('hidden', podiumSlots === 0);
-  $('podium').style.setProperty('--slot-h', `${Math.min(5, 34 / Math.max(podiumSlots, 1))}vh`);
+  // Ordered award places for the podium sidebar (capped so the list stays readable); none without awards.
+  const placeSet = new Set();
+  for (const a of model.awards) {
+    for (let p = a.from; p <= a.to && p <= model.teams.length && placeSet.size < 10; p++) placeSet.add(p);
+  }
+  podiumPlaces = [...placeSet].sort((a, b) => a - b);
+  $('podiumBox').classList.toggle('hidden', podiumPlaces.length === 0);
+  $('podium').style.setProperty('--slot-h', `${Math.min(5, 34 / Math.max(podiumPlaces.length, 1))}vh`);
 
   const head = $('head');
   head.innerHTML = '';
@@ -131,6 +141,7 @@ function esc(s) {
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate; opts.moving – team id
  */
 function draw(opts = {}) {
+  lastDrawOpts = opts;
   const revealed = opts.revealed || resolver.state.revealed;
   const ranking = rank(model, revealed);
   const order = opts.order || ranking;
@@ -245,22 +256,28 @@ function drawSide(ranking, cursorId, revealed, pendingLeft) {
     ? model.problems.filter((p) => cellView(cur.team, p.alias, revealed).pending).map((p) => `<b>${esc(p.alias)}</b>`).join('')
     : '';
 
-  let html = '';
-  for (let i = 0; i < podiumSlots; i++) {
-    const r = ranking[i];
-    const set = r && resolver.state.awarded[r.team.id];
-    const place = set ? r.place : i + 1;
+  const items = [];
+  for (const place of podiumPlaces) {
+    const winners = ranking.filter((r) => r.place === place && resolver.state.awarded[r.team.id]);
     const color = awardForPlace(model.awards, place)?.color;
-    html += `<li class="${set ? 'set' : ''}"${color ? ` style="--c:${esc(color)}"` : ''}><b>${ordinal(place)}</b><span>${set ? esc(r.team.name) : '—'}</span></li>`;
+    if (winners.length) {
+      for (const r of winners) {
+        items.push(`<li class="set"${color ? ` style="--c:${esc(color)}"` : ''}><b>${ordinal(place)}</b><span>${esc(r.team.name)}</span></li>`);
+      }
+    } else {
+      items.push(`<li class=""${color ? ` style="--c:${esc(color)}"` : ''}><b>${ordinal(place)}</b><span>—</span></li>`);
+    }
   }
+  const html = items.join('');
   const pod = $('podium');
+  pod.style.setProperty('--slot-h', `${Math.min(5, 34 / Math.max(items.length, 1))}vh`);
   if (pod.dataset.html !== html) { pod.dataset.html = html; pod.innerHTML = html; }
 }
 
 /** Draw without CSS transitions (initial render, resize). */
-function drawInstant() {
+function drawInstant(opts = {}) {
   document.body.classList.add('no-anim');
-  draw();
+  draw(opts);
   void document.body.offsetHeight;
   requestAnimationFrame(() => document.body.classList.remove('no-anim'));
 }
@@ -276,6 +293,7 @@ async function next() {
   if (overlayAct) { hideOverlay(); return; }
   if (resolver.state.done) return;
   busy = true;
+  const gen = ++animGen;
   try {
     const prevRevealed = { ...resolver.state.revealed };
     const prevOrder = rank(model, prevRevealed);
@@ -284,15 +302,19 @@ async function next() {
     if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
       draw({ revealed: prevRevealed, order: prevOrder, cursorId: act.teamId, selected: k });
-      await sleep(Number(settings.revealDelayMs) || 900);
+      await sleep(msSetting(settings.revealDelayMs, 900));
+      if (gen !== animGen) return;
       draw({ order: prevOrder, cursorId: act.teamId, flash: k });
       if (act.toIndex !== act.fromIndex) {
         await sleep(550);
+        if (gen !== animGen) return;
         draw({ cursorId: act.teamId, moving: act.teamId });
         await sleep(1100);
+        if (gen !== animGen) return;
         draw();
       } else {
         await sleep(350);
+        if (gen !== animGen) return;
         draw();
       }
     } else if (act.type === 'award') {
@@ -302,7 +324,7 @@ async function next() {
       draw();
     }
   } finally {
-    busy = false;
+    if (gen === animGen) busy = false;
   }
 }
 
@@ -327,7 +349,7 @@ function showOverlay(act) {
 function hideOverlay() {
   overlayAct = null;
   $('overlay').classList.add('hidden');
-  confettiStop = true;
+  confettiGen++;
 }
 
 async function fastForward() {
@@ -353,11 +375,11 @@ let autoplayGen = 0;
 async function setAutoplay(on) {
   autoplay = on;
   const gen = ++autoplayGen;
-  draw();
+  draw(busy ? lastDrawOpts : {});
   while (autoplay && gen === autoplayGen && !resolver.state.done) {
-    await next();
+    if (!busy) await next();
     if (!autoplay || gen !== autoplayGen) break;
-    await sleep(Number(settings.autoplayMs) || 1200);
+    await sleep(msSetting(settings.autoplayMs, 1200));
   }
   if (resolver.state.done) autoplay = false;
 }
@@ -369,12 +391,18 @@ function onKey(e) {
   else if (k === 'ArrowLeft' || k === 'Backspace' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); undo(); }
   else if (k === 'a' || k === 'A') setAutoplay(!autoplay);
   else if (k === 'f' || k === 'F') fastForward();
-  else if (k === 'Escape') { if (overlayAct) hideOverlay(); autoplay = false; }
+  else if (k === 'Escape') {
+    if (overlayAct) hideOverlay();
+    if (autoplay) setAutoplay(false);
+  }
   else if (k === 'h' || k === 'H') $('help').classList.toggle('off');
   else if (k === 'r' || k === 'R') {
     if (Date.now() - resetArmed < 2000) {
       resetArmed = 0;
+      animGen++;
+      busy = false;
       autoplay = false;
+      autoplayGen++;
       hideOverlay();
       resolver.reset();
       persist();
@@ -393,9 +421,9 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
 }
 
-let confettiStop = false;
+let confettiGen = 0;
 function confetti(canvas, color, count) {
-  confettiStop = false;
+  const gen = ++confettiGen;
   const ctx = canvas.getContext('2d');
   const W = (canvas.width = innerWidth * devicePixelRatio);
   const H = (canvas.height = innerHeight * devicePixelRatio);
@@ -408,7 +436,7 @@ function confetti(canvas, color, count) {
   }));
   const t0 = performance.now();
   (function frame(t) {
-    if (confettiStop || t - t0 > 6000) { ctx.clearRect(0, 0, W, H); return; }
+    if (gen !== confettiGen || t - t0 > 6000) { ctx.clearRect(0, 0, W, H); return; }
     ctx.clearRect(0, 0, W, H);
     for (const p of parts) {
       p.vy += H * 0.0006; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;

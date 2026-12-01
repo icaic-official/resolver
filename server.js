@@ -74,7 +74,7 @@ function validateCache(d) {
 
 async function serveStatic(req, res, pathname) {
   if (pathname === '/') pathname = '/index.html';
-  if (pathname === '/admin') pathname = '/admin.html';
+  if (pathname === '/admin' || pathname === '/admin/') pathname = '/admin.html';
   const file = path.normalize(path.join(PUBLIC, pathname));
   if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, 'Forbidden');
   try {
@@ -164,7 +164,13 @@ const server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
-    return await serveStatic(req, res, decodeURIComponent(pathname));
+    let decoded;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return send(res, 400, 'Bad request');
+    }
+    return await serveStatic(req, res, decoded);
   } catch (e) {
     console.error(e);
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });

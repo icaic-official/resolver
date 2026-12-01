@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
+  includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
   awards: '1: 1st Place #f5c542\n2: 2nd Place #c9d1dc\n3: 3rd Place #d08a4a',
   excluded: '',              // logins or participant ids, one per line
@@ -19,8 +20,8 @@ export const DEFAULT_SETTINGS = {
 };
 
 const PENDING = new Set(['', 'NO REPORT', 'NOREPORT', 'COMPILING', 'RUNNING', 'WAITING', 'QUEUED', 'TESTING', 'PENDING', 'JUDGING']);
-const COMPILE_ERRORS = new Set(['CE', 'PCF']);
-const IGNORED = new Set(['IG', 'IGNORED', 'DQ', 'DISQUALIFIED', 'SE', 'CF', 'FAIL', 'SV']);
+const COMPILE_ERRORS = new Set(['CE', 'PCF', 'COMPILATIONERROR', 'COMPILATION ERROR', 'PRECOMPILECHECKFAILED', 'PRECOMPILE CHECK FAILED']);
+const IGNORED = new Set(['IG', 'IGNORED', 'DQ', 'DISQUALIFIED', 'SE', 'CF', 'FAIL', 'SV', 'IT', 'INTERNAL ERROR', 'INTERNALERROR', 'CRASH', 'SECURITYERROR', 'SECURITY ERROR']);
 const ACCEPTED = new Set(['OK', 'AC', 'ACCEPTED']);
 
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
@@ -83,14 +84,16 @@ export function buildModel(data, settingsIn = {}) {
   const aliases = new Set(problems.map((p) => p.alias));
 
   const teams = new Map();
-  const isExcluded = (p) => excluded.has(String(p.id).toLowerCase()) || (p.login && excluded.has(p.login.toLowerCase()));
+  const isExcluded = (p) => (!settings.includeVirtual && Boolean(p.virtual))
+    || excluded.has(String(p.id).toLowerCase())
+    || (p.login && excluded.has(p.login.toLowerCase()));
   const addTeam = (p) => {
     if (teams.has(p.id)) return teams.get(p.id);
     const login = p.login || '';
     const t = {
       id: p.id,
       login,
-      name: names.get(login.toLowerCase()) || names.get(String(p.id)) || p.name || login || `#${p.id}`,
+      name: names.get(login.toLowerCase()) || names.get(String(p.id).toLowerCase()) || p.name || login || `#${p.id}`,
       subs: Object.fromEntries(problems.map((pr) => [pr.alias, []])),
       excluded: isExcluded(p),
       active: false,
@@ -110,6 +113,7 @@ export function buildModel(data, settingsIn = {}) {
     if (s.timeMs > durationMs && !settings.includeAfterEnd) continue;
     if (s.timeMs < 0) continue;
     const team = addTeam({ id: s.participantId, login: '', name: '' });
+    if (team.excluded) continue;
     team.active = true;
     team.subs[s.problem].push({ id: s.id, timeMs: s.timeMs, verdict: v, score: Number(s.score) || 0, frozen: s.timeMs >= freezeMs });
     if (Number(s.score) > (maxScore[s.problem] ?? 0)) maxScore[s.problem] = Number(s.score);

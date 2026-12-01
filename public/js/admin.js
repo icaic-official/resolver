@@ -61,7 +61,7 @@ function renderCache() {
     start ${esc(c.startTime || '—')} · duration ${fmtT(c.duration)} · freeze at ${fmtT(c.freezeTime)} · standings type <code>${esc(c.standingsPlugin || '?')}</code><br>
     ${d.problems.length} problems · ${d.participants.length} participants · ${d.submissions.length} submissions`;
   const w = [...(d.warnings || [])];
-  if (!c.freezeTime || c.freezeTime >= c.duration) w.push('The contest has no freeze configured. Set "Freeze time" below, or there is nothing to resolve.');
+  if (!c.freezeTime || (c.duration != null && c.freezeTime >= c.duration)) w.push('The contest has no freeze configured. Set "Freeze time" below, or there is nothing to resolve.');
   for (const x of w) warnings.insertAdjacentHTML('beforeend', `<li>${esc(x)}</li>`);
   renderPreview();
 }

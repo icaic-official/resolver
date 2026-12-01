@@ -61,6 +61,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .team-row { position: absolute; left: 0; right: 0; height: calc(var(--rowh) - var(--gap)); font-size: calc(var(--u) * .5);
   background: var(--panel);
   transition: transform var(--move-ms, 1000ms) cubic-bezier(.5,0,.25,1), background-color .3s, box-shadow .3s; }
+.team-row.alt { background: #181b24; }
 .c-place { align-self: stretch; display: flex; align-items: center; justify-content: center; font-weight: 800; font-style: italic;
   font-variant-numeric: tabular-nums; background: var(--panel2); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   transition: background-color .3s, color .3s; }

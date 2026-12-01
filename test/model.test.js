@@ -115,3 +115,58 @@ test('fastForward never reveals a cell that leaves a team inside the award zone'
     if (again === null) assert.equal(JSON.stringify(r.state), before);
   }
 });
+
+test('virtual participants are excluded by default and included when enabled', () => {
+  const data = contest([
+    { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK' },
+    { participantId: 2, problem: 'A', timeMs: min(10), verdict: 'OK' },
+  ], {
+    participants: [
+      { id: 1, login: 'real', name: 'Real Team' },
+      { id: 2, login: 'virt', name: 'Virtual Team', virtual: true },
+    ],
+  });
+  const mDefault = buildModel(data);
+  assert.deepEqual(mDefault.teams.map((t) => t.name), ['Real Team']);
+
+  const mIncluded = buildModel(data, { includeVirtual: true });
+  assert.deepEqual(rank(mIncluded).map((r) => r.team.name), ['Virtual Team', 'Real Team']);
+});
+
+test('excluded accounts do not inflate maxScore in scoring mode', () => {
+  const data = contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'PT', score: 60 },
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 100 },
+  ], {
+    participants: [
+      { id: 1, login: 'team1', name: 'Team 1' },
+      { id: 2, login: 'jury', name: 'Jury' },
+    ],
+  });
+  const m = buildModel(data, { mode: 'score', excluded: 'jury' });
+  assert.equal(m.maxScore.A, 60);
+  assert.equal(m.teams[0].cells.A.final.full, true);
+});
+
+test('Yandex full-name CE and internal error verdicts do not add ICPC penalty', () => {
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(5), verdict: 'CompilationError' },
+    { participantId: 1, problem: 'A', timeMs: min(6), verdict: 'PrecompileCheckFailed' },
+    { participantId: 1, problem: 'A', timeMs: min(7), verdict: 'IT' },
+    { participantId: 1, problem: 'A', timeMs: min(8), verdict: 'Crash' },
+    { participantId: 1, problem: 'A', timeMs: min(25), verdict: 'OK' },
+  ]));
+  const [r] = rank(m);
+  assert.equal(r.totals.solved, 1);
+  assert.equal(r.totals.penalty, 25);
+});
+
+test('nameOverrides matches non-numeric participant IDs case-insensitively', () => {
+  const data = contest([
+    { participantId: 'TeamABC', problem: 'A', timeMs: min(10), verdict: 'OK' },
+  ], {
+    participants: [{ id: 'TeamABC', login: '', name: 'Old Name' }],
+  });
+  const m = buildModel(data, { nameOverrides: 'TeamABC = New Name' });
+  assert.equal(m.teams[0].name, 'New Name');
+});
