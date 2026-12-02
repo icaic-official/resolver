@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS = {
   title: '',                 // overrides the contest name on screen
   subtitle: 'Final Results',
   mode: 'auto',              // 'auto' | 'icpc' | 'score'
+  durationMinutes: '',       // contest duration in minutes; '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // minutes from start; '' = use the contest's freezeTime
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
@@ -69,7 +70,10 @@ export function buildModel(data, settingsIn = {}) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
   const contest = data.contest || {};
   const mode = resolveMode(settings, contest);
-  const durationMs = contest.duration ? contest.duration * 1000 : Infinity;
+  let durationMs = contest.duration ? contest.duration * 1000 : Infinity;
+  if (settings.durationMinutes !== '' && settings.durationMinutes != null && Number.isFinite(Number(settings.durationMinutes)) && Number(settings.durationMinutes) > 0) {
+    durationMs = Number(settings.durationMinutes) * 60000;
+  }
 
   let freezeMs = Infinity;
   if (settings.freezeMinutes !== '' && settings.freezeMinutes != null && Number.isFinite(Number(settings.freezeMinutes))) {
@@ -103,7 +107,10 @@ export function buildModel(data, settingsIn = {}) {
   };
   for (const p of data.participants || []) addTeam(p);
 
-  const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || a.id - b.id);
+  const cmpId = (a, b) => (typeof a === 'number' && typeof b === 'number'
+    ? a - b
+    : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
+  const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
   const maxScore = {};
   for (const s of subs) {
     if (!aliases.has(s.problem)) continue;
@@ -340,4 +347,87 @@ export function formatMinutes(min) {
   const h = Math.floor(min / 60);
   const m = Math.floor(min % 60);
   return `${h}:${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Compares the model's computed final standings (with all frozen cells revealed)
+ * against an optional expected final leaderboard for parity checking.
+ */
+export function checkParity(model, expectedStandings) {
+  if (!Array.isArray(expectedStandings) || expectedStandings.length === 0) return null;
+
+  const all = {};
+  for (const t of model.teams) for (const p of model.problems) all[`${t.id}|${p.alias}`] = true;
+  const computed = rank(model, all);
+
+  const byLogin = new Map();
+  const byId = new Map();
+  expectedStandings.forEach((row, idx) => {
+    const entry = { ...row, _idx: idx };
+    if (row.login) byLogin.set(String(row.login).trim().toLowerCase(), entry);
+    if (row.participantId != null) byId.set(String(row.participantId).trim().toLowerCase(), entry);
+  });
+
+  const matchedExpectedIdx = new Set();
+  const byTeamId = new Map();
+  let matched = 0;
+  let mismatched = 0;
+  let extra = 0;
+
+  for (const r of computed) {
+    const loginKey = String(r.team.login || '').trim().toLowerCase();
+    const idKey = String(r.team.id ?? '').trim().toLowerCase();
+    const exp = (loginKey && byLogin.get(loginKey)) || (idKey && byId.get(idKey)) || (idKey && byLogin.get(idKey)) || null;
+
+    if (!exp) {
+      extra++;
+      byTeamId.set(r.team.id, { status: 'extra', expected: null, diffs: ['not in expected leaderboard'] });
+      continue;
+    }
+
+    matchedExpectedIdx.add(exp._idx);
+    const diffs = [];
+
+    if (exp.place != null && r.place !== Number(exp.place)) {
+      diffs.push(`place: got ${r.place}, expected ${exp.place}`);
+    }
+
+    if (model.mode === 'icpc') {
+      const expSolved = exp.solved != null ? Number(exp.solved) : (typeof exp.score === 'number' ? exp.score : null);
+      if (expSolved != null && Number.isFinite(expSolved) && r.totals.solved !== expSolved) {
+        diffs.push(`solved: got ${r.totals.solved}, expected ${expSolved}`);
+      }
+      if (exp.penalty != null && Number.isFinite(Number(exp.penalty)) && r.totals.penalty !== Number(exp.penalty)) {
+        diffs.push(`penalty: got ${r.totals.penalty}, expected ${exp.penalty}`);
+      }
+    } else {
+      const expScore = typeof exp.score === 'number' ? exp.score : (exp.score != null && Number.isFinite(Number(exp.score)) ? Number(exp.score) : null);
+      if (expScore != null && Math.abs(r.totals.score - expScore) > 1e-4) {
+        diffs.push(`score: got ${formatScore(r.totals.score)}, expected ${formatScore(expScore)}`);
+      }
+    }
+
+    if (diffs.length === 0) {
+      matched++;
+      byTeamId.set(r.team.id, { status: 'match', expected: exp, diffs: [] });
+    } else {
+      mismatched++;
+      byTeamId.set(r.team.id, { status: 'mismatch', expected: exp, diffs });
+    }
+  }
+
+  const missingRows = expectedStandings.filter((_, idx) => !matchedExpectedIdx.has(idx));
+  const missing = missingRows.length;
+
+  return {
+    ok: mismatched === 0 && missing === 0 && extra === 0,
+    matched,
+    mismatched,
+    missing,
+    extra,
+    totalExpected: expectedStandings.length,
+    totalComputed: computed.length,
+    byTeamId,
+    missingRows,
+  };
 }

@@ -1,11 +1,11 @@
-// Small dependency-free server: serves the resolver UI, stores settings, and fetches + caches
-// Yandex Contest results so the presentation never depends on the live API.
+// Small dependency-free server: serves the resolver UI, stores settings, and imports + caches
+// uploaded contest submissions and optional final leaderboard parity files.
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { fetchContestData } from './lib/yandex.js';
+import { buildUploadedContest, parseLeaderboardCsv, SUBMISSIONS_TEMPLATE, LEADERBOARD_TEMPLATE } from './lib/import.js';
 import { generateDemo } from './lib/demo.js';
 import { loadSettings, saveSettings, publicSettings, loadCache, saveCache } from './lib/store.js';
 
@@ -25,8 +25,6 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
-
-let refreshing = null;
 
 function send(res, status, body, headers = {}) {
   const isObj = typeof body === 'object' && !Buffer.isBuffer(body);
@@ -91,7 +89,7 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === '/api/state' && method === 'GET') {
     const [settings, data] = await Promise.all([loadSettings(), loadCache()]);
-    return send(res, 200, { settings: publicSettings(settings), data, refreshing: Boolean(refreshing) });
+    return send(res, 200, { settings: publicSettings(settings), data });
   }
 
   if (pathname === '/api/settings' && method === 'POST') {
@@ -100,23 +98,64 @@ async function handleApi(req, res, pathname) {
     return send(res, 200, { settings: publicSettings(s) });
   }
 
-  if (pathname === '/api/refresh' && method === 'POST') {
-    const s = await loadSettings();
-    if (!s.contestId) return send(res, 400, { error: 'Set a contest ID first.' });
-    if (!s.token) return send(res, 400, { error: 'Set a Yandex OAuth token first.' });
-    if (!refreshing) {
-      const log = [];
-      refreshing = fetchContestData(s.token, s.contestId, { log: (m) => { log.push(m); console.log('[yandex]', m); } })
-        .then(async (data) => { await saveCache(data); return { data, log }; })
-        .finally(() => { refreshing = null; });
+  if (pathname === '/api/upload' && method === 'POST') {
+    const body = await readBody(req);
+    if (typeof body.submissionsCsv !== 'string' || !body.submissionsCsv.trim()) {
+      return send(res, 400, { error: 'Please select a submissions CSV file to upload.' });
     }
     try {
-      const { data, log } = await refreshing;
-      return send(res, 200, { ok: true, summary: summarize(data), log });
+      const data = buildUploadedContest(body.submissionsCsv, body.leaderboardCsv || '', {
+        contestName: body.contestName || '',
+        durationMinutes: body.durationMinutes ?? null,
+      });
+      await saveCache(data);
+      return send(res, 200, { ok: true, summary: summarize(data) });
     } catch (e) {
-      console.error('[yandex] refresh failed:', e.message);
-      return send(res, 502, { error: e.message });
+      return send(res, 400, { error: e.message });
     }
+  }
+
+  if (pathname === '/api/leaderboard' && method === 'POST') {
+    const body = await readBody(req);
+    const current = await loadCache();
+    if (!current) return send(res, 400, { error: 'Upload submissions or load a contest before attaching a parity leaderboard.' });
+    if (body.clear) {
+      const next = { ...current, expectedStandings: null };
+      delete next.yandexStandings;
+      await saveCache(next);
+      return send(res, 200, { ok: true, summary: summarize(next) });
+    }
+    if (typeof body.leaderboardCsv !== 'string' || !body.leaderboardCsv.trim()) {
+      return send(res, 400, { error: 'Please select a final leaderboard CSV file.' });
+    }
+    try {
+      const lb = parseLeaderboardCsv(body.leaderboardCsv);
+      const baseWarnings = (current.warnings || []).filter((w) => !w.startsWith('Leaderboard line '));
+      const next = {
+        ...current,
+        expectedStandings: lb.rows,
+        warnings: [...baseWarnings, ...lb.warnings],
+      };
+      delete next.yandexStandings;
+      await saveCache(next);
+      return send(res, 200, { ok: true, summary: summarize(next), leaderboardWarnings: lb.warnings });
+    } catch (e) {
+      return send(res, 400, { error: e.message });
+    }
+  }
+
+  if (pathname === '/api/template/submissions' && method === 'GET') {
+    return send(res, 200, SUBMISSIONS_TEMPLATE, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="submissions-template.csv"',
+    });
+  }
+
+  if (pathname === '/api/template/leaderboard' && method === 'GET') {
+    return send(res, 200, LEADERBOARD_TEMPLATE, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="leaderboard-template.csv"',
+    });
   }
 
   if (pathname === '/api/demo' && method === 'POST') {
@@ -151,6 +190,7 @@ function summarize(d) {
     problems: d.problems?.length,
     participants: d.participants?.length,
     submissions: d.submissions?.length,
+    expectedStandings: (d.expectedStandings || d.yandexStandings || []).length,
     fetchedAt: d.fetchedAt,
     warnings: d.warnings || [],
   };

@@ -14,27 +14,38 @@
 
   <main>
     <section>
-      <h2>1. Yandex Contest source</h2>
+      <h2>1. Upload contest data</h2>
       <div class="grid">
-        <label>Contest ID
-          <input id="contestId" placeholder="e.g. 54321  (from contest.yandex.ru/contest/54321/)">
+        <label>Contest name (optional)
+          <input id="uploadContestName" placeholder="e.g. ICAIC 2026 Finals">
         </label>
-        <label>OAuth token <span id="tokenState" class="pill"></span>
-          <input id="token" type="password" autocomplete="off" placeholder="paste to set / replace (never shown again)">
+        <label>Contest duration, minutes (optional)
+          <input id="uploadDuration" type="number" min="1" placeholder="e.g. 300 (5h); empty = no limit">
+        </label>
+        <label>Submissions CSV (required)
+          <input id="submissionsFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
+        </label>
+        <label>Final leaderboard CSV (optional, parity)
+          <input id="leaderboardFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
         </label>
       </div>
       <details>
-        <summary>How do I get a token?</summary>
-        <ol>
-          <li>The token must belong to a Yandex account that is an <b>administrator</b> of the contest. Otherwise the API returns only that account's own submissions.</li>
-          <li>Create an OAuth app at <a href="https://oauth.yandex.ru/client/new/" target="_blank" rel="noopener">oauth.yandex.ru/client/new</a>. Choose platform “Web services” with redirect URI <code>https://oauth.yandex.ru/verification_code</code>, and add the access rights <code>contest:manage</code> (and optionally <code>contest:submit</code>).</li>
-          <li>Open <code>https://oauth.yandex.ru/authorize?response_type=token&amp;client_id=&lt;ClientID&gt;</code> while signed in as the admin account. Copy the token shown and paste it above.</li>
-        </ol>
+        <summary>Expected CSV format &amp; transforming from Yandex exports</summary>
+        <ul class="fmt-list">
+          <li><b>Submissions CSV</b> (comma- or tab-delimited, UTF-8): required columns <code>login</code>, <code>problem</code>, <code>time</code>, <code>verdict</code>; optional columns <code>id</code>, <code>name</code>, <code>score</code>, <code>virtual</code>.</li>
+          <li><b><code>time</code> format</b>: relative time from contest start as <code>HH:MM:SS</code> (e.g. <code>01:23:45</code>), plain seconds (e.g. <code>5025</code>), or explicit units (<code>5025000ms</code>, <code>5025s</code>, <code>83.75m</code>).</li>
+          <li><b><code>verdict</code></b>: standard Yandex/ICPC verdicts (<code>OK</code>/<code>AC</code>, <code>WA</code>, <code>TL</code>, <code>ML</code>, <code>RE</code>, <code>CE</code>, <code>PT</code>, etc.).</li>
+          <li><b>Final leaderboard CSV</b> (optional, for parity checking): required columns <code>place</code> (or <code>rank</code>; tie ranges like <code>2-3</code> are accepted) and <code>login</code>; optional columns <code>name</code>, <code>solved</code>, <code>penalty</code>, <code>score</code>.</li>
+          <li>Download starter templates:
+            <a href="/api/template/submissions" download>submissions-template.csv</a> ·
+            <a href="/api/template/leaderboard" download>leaderboard-template.csv</a>
+          </li>
+        </ul>
       </details>
       <div class="actions">
-        <button id="saveSource">Save</button>
-        <button id="refresh" class="primary">Fetch results from Yandex</button>
-        <button id="clearToken" class="ghost">Forget token</button>
+        <button id="uploadContest" class="primary">Upload contest data</button>
+        <button id="uploadLeaderboard">Update parity leaderboard only</button>
+        <button id="clearLeaderboard" class="ghost hidden">Clear parity leaderboard</button>
       </div>
       <pre id="log" class="log hidden"></pre>
     </section>
@@ -58,11 +69,12 @@
         <label>Subtitle<input id="subtitle"></label>
         <label>Scoring rules
           <select id="mode">
-            <option value="auto">Auto (from Yandex standings type)</option>
+            <option value="auto">Auto (from contest metadata)</option>
             <option value="icpc">ICPC — problems solved + penalty</option>
             <option value="score">Scoring — sum of best scores</option>
           </select>
         </label>
+        <label>Contest duration, minutes <input id="durationMinutes" type="number" min="1" placeholder="empty = contest setting"></label>
         <label>Freeze time, minutes from start <input id="freezeMinutes" type="number" min="0" placeholder="empty = contest setting"></label>
         <label>Penalty per rejected attempt (ICPC), min<input id="penaltyMinutes" type="number" min="0"></label>
         <label>Tie-break (scoring)
@@ -98,7 +110,8 @@
     </section>
 
     <section>
-      <h2>4. Preview</h2>
+      <h2>4. Preview &amp; parity check</h2>
+      <div id="parityBanner" class="parity hidden"></div>
       <p class="muted" id="previewInfo"></p>
       <div class="tablewrap"><table id="preview"></table></div>
     </section>

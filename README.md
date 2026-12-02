@@ -1,9 +1,13 @@
-# ICPC-style resolver for Yandex Contest
+# ICPC-style Contest Resolver
 
-A small web app that downloads a contest's results from **Yandex Contest** and caches them. It then plays them
-back as an ICPC resolver for a prize ceremony. The board starts at the frozen standings, and frozen
-submissions are revealed one by one from the bottom up. Teams move up as they gain places, and each prize
-winner gets a full-screen award card once their place is final.
+A small, dependency-free web app that imports contest submission data and plays it back as an ICPC-style
+resolver for a prize ceremony. The board starts at the frozen standings, and frozen submissions are revealed
+one by one from the bottom up. Teams move up as they gain places, and each prize winner gets a full-screen
+award card once their place is final.
+
+Designed to work with **any competition platform** using a fixed CSV/TSV upload format (easy to produce from
+Yandex Contest exports or custom scripts), with an **optional final leaderboard upload** for automated parity
+checking before the live presentation.
 
 No dependencies. It needs only Node.js 18 or newer.
 
@@ -13,42 +17,75 @@ ADMIN_PASSWORD=secret npm start   # recommended: the cached results are spoilers
 npm test
 ```
 
-## Getting results from Yandex Contest
+## Upload format (CSV / TSV)
 
-The app uses the official **Yandex Contest Public API v2**:
-`https://api.contest.yandex.net/api/public/v2`. Its Swagger UI is
-`https://api.contest.yandex.net/api/public/swagger-ui.html`.
+Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. Starter templates can be
+downloaded directly from `/admin` (`/api/template/submissions` and `/api/template/leaderboard`).
 
-| What | Endpoint | Used for |
+### 1. Submissions CSV (required)
+
+Header columns (case-insensitive, any column order):
+
+| Column | Required | Description |
 |---|---|---|
-| Contest info | `GET /contests/{id}` | name, `startTime`, `duration`, **`freezeTime`**, `standingsPlugin` (acm / scoring / ioi …) |
-| Problems | `GET /contests/{id}/problems` | aliases and names (columns) |
-| Submissions | `GET /contests/{id}/submissions?page=&pageSize=` | every run: `authorId`, `problemAlias`, `verdict`, `score`, `timeFromStart` (ms) |
-| Participants | `GET /contests/{id}/participants` | logins and names (needs `contest:manage`) |
-| Standings | `GET /contests/{id}/standings?forJudge=true` | official, unfrozen standings, shown next to the preview so you can compare |
+| `login` | Yes | Unique participant/team identifier (maps to Yandex Contest `login` / `author`). |
+| `problem` | Yes | Problem alias (e.g. `A`, `B`, `C`). |
+| `time` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
+| `verdict` | Yes | Submission verdict (`OK`/`AC`, `WA`, `TL`, `ML`, `RE`, `CE`, `PT`, etc.; Yandex full-name verdicts like `CompilationError` are also recognized). |
+| `score` | No | Numeric score for scoring/IOI contests (leave blank for ICPC). |
+| `name` | No | Team/participant display name (defaults to `login`). |
+| `id` | No | Submission ID for tie-breaking same-timestamp runs (defaults to row order). |
+| `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded by default). |
 
-The public standings are frozen, so the resolver does not use them. It **replays every submission**
-to compute both the frozen board (submissions before the freeze) and the final board.
+Example:
 
-### Token
+```csv
+id,login,name,problem,time,verdict,score
+1,team01,Gradient Descenders,A,00:15:30,WA,
+2,team01,Gradient Descenders,A,00:24:10,OK,
+3,team02,Neural Owls,A,00:31:00,OK,
+4,team02,Neural Owls,B,04:12:05,OK,
+5,team01,Gradient Descenders,B,04:35:00,OK,
+```
 
-1. **Use an account that is an administrator of the contest.** Without admin rights, `/submissions`
-   returns only that account's own runs.
-2. Create an OAuth app at <https://oauth.yandex.ru/client/new/>. Choose platform "Web services" with redirect URI
-   `https://oauth.yandex.ru/verification_code`, and add the access right **`contest:manage`** (optionally `contest:submit`).
-3. Sign in as the admin account and open
-   `https://oauth.yandex.ru/authorize?response_type=token&client_id=<ClientID>`. Copy the token.
-4. Paste it into the admin page, or set `YANDEX_TOKEN=...` in the environment. The server sends it as
-   `Authorization: OAuth <token>`. The token is stored only in `data/settings.json` (gitignored) and is
-   never sent to the browser.
+### 2. Final leaderboard CSV (optional, for parity checking)
+
+Upload the official final standings to verify that the resolver's replayed final standings match 100% before
+going on stage.
+
+| Column | Required | Description |
+|---|---|---|
+| `place` (or `rank`) | Yes | Final rank (integer, e.g. `1`, `2`; tie ranges like `2-3` are accepted as `2`). |
+| `login` | Yes | Participant/team identifier matching `login` in the submissions CSV. |
+| `name` | No | Display name (shown if the team is missing from computed standings). |
+| `solved` | No | Number of problems solved (ICPC mode). |
+| `penalty` | No | Total penalty (ICPC mode). |
+| `score` | No | Total score (Scoring mode; also used as `solved` in ICPC mode if `solved` is omitted). |
+
+Example:
+
+```csv
+place,login,name,solved,penalty,score
+1,team02,Neural Owls,2,283,
+2,team01,Gradient Descenders,2,319,
+```
+
+### Transforming from Yandex Contest exports
+
+Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON from scripts) map directly:
+
+- `author` / `login` → `login`
+- `problemAlias` → `problem`
+- `timeFromStart` (ms) → append `ms` (e.g. `5025000ms`), divide by 1000 for seconds, or format as `HH:MM:SS`
+- `verdict` → `verdict` (Yandex codes and full names work as-is)
+- `score` → `score`
 
 ## Presentation workflow
 
-1. Open `/admin`. Enter the contest ID (the number in `contest.yandex.ru/contest/<ID>/`) and the token,
-   then click **Fetch results from Yandex**. You can also run `npm run fetch` from a terminal.
-2. Check the warnings and the **Preview** (final standings, compared with the official Yandex standings).
-   Adjust the settings: rules (auto-detected), freeze time if the contest had none, awards, excluded jury
-   accounts, and display names.
+1. Open `/admin`. Upload your **Submissions CSV** and optionally your **Final leaderboard CSV**, along with
+   an optional contest name and duration.
+2. Check the **Parity check** banner and **Preview** table in Section 4. Adjust settings (scoring rules,
+   freeze time, penalty, CE handling, excluded jury accounts, display names) until parity passes cleanly.
 3. Optionally **Export cache JSON** as a backup. You can import it on the presentation machine to run
    fully offline.
 4. Open `/` on the projector and press **F11** for fullscreen.
@@ -83,8 +120,8 @@ One award per line: `place[-place]: Title #color`, for example:
   earlier time of the last improvement. A problem counts as "full" at the highest score anyone achieved on it.
 * Submissions still being judged, or after the contest end (upsolving), are ignored. You can include
   post-end submissions in the settings.
-* The freeze comes from the contest's `freezeTime`. If the contest had no freeze, set "Freeze time" in the
-  admin page, for example 240 for the last hour of a 5-hour contest.
+* Set **Freeze time, minutes from start** in the admin page (for example `240` for the last hour of a
+  5-hour contest).
 
 ## Cache format
 
@@ -92,25 +129,23 @@ One award per line: `place[-place]: Title #color`, for example:
 
 ```jsonc
 {
-  "source": "yandex", "contestId": "12345", "fetchedAt": "…",
-  "contest": { "name": "…", "startTime": "…", "duration": 18000, "freezeTime": 14400, "standingsPlugin": "acm" },
-  "problems": [{ "alias": "A", "name": "…" }],
-  "participants": [{ "id": 1, "login": "team01", "name": "…" }],
-  "submissions": [{ "id": 1, "participantId": 1, "problem": "A", "timeMs": 123456, "verdict": "OK", "score": 100 }],
-  "yandexStandings": [{ "participantId": 1, "place": 1, "score": "…" }],
+  "source": "upload", "contestId": "icaic-2026", "fetchedAt": "…",
+  "contest": { "name": "…", "startTime": null, "duration": 18000, "freezeTime": null, "standingsPlugin": "acm" },
+  "problems": [{ "alias": "A", "name": "A" }],
+  "participants": [{ "id": "team01", "login": "team01", "name": "…" }],
+  "submissions": [{ "id": 1, "participantId": "team01", "problem": "A", "timeMs": 123456, "verdict": "OK", "score": null }],
+  "expectedStandings": [{ "place": 1, "login": "team01", "name": "…", "solved": 2, "penalty": 319, "score": null }],
   "warnings": []
 }
 ```
 
-You can build this file from any other source and import it on the admin page.
-
 ## Layout
 
-* `server.js`: static files plus a JSON API (`/api/state`, `/api/settings`, `/api/refresh`, `/api/demo`, `/api/cache`)
-* `lib/yandex.js`: Yandex Contest API client and normalization
+* `server.js`: static files plus a JSON API (`/api/state`, `/api/settings`, `/api/upload`, `/api/leaderboard`, `/api/template/*`, `/api/demo`, `/api/cache`)
+* `lib/import.js`: CSV/TSV parser and importer for submissions and optional parity leaderboards
 * `lib/store.js`: settings and cache on disk (`DATA_DIR`, default `./data`)
 * `lib/demo.js`: demo contest generator
-* `public/js/model.js`: scoring and the resolver state machine (shared by the browser and the tests)
+* `public/js/model.js`: scoring, parity checking, and the resolver state machine (shared by the browser and tests)
 * `public/js/app.js`, `public/resolver.css`: the presentation screen
 * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `public/admin.html`, `public/js/admin.js`: the admin page

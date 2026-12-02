@@ -2,14 +2,13 @@
   "name": "icaic-resolver",
   "version": "1.0.0",
   "private": true,
-  "description": "ICPC-style resolver for Yandex Contest results, for prize presentations",
+  "description": "ICPC-style resolver for programming and AI contest results, for prize presentations",
   "type": "module",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "start": "node server.js",
-    "fetch": "node scripts/fetch.js",
     "test": "node --test test/*.test.js"
   }
 }

@@ -8,7 +8,7 @@ h1 { font-size: 30px; font-weight: 800; font-style: italic; letter-spacing: .01e
 h2 { font-size: 22px; font-weight: 800; letter-spacing: .06em; margin: 0 0 14px; }
 section { border-top: 3px solid #d7ff3e !important; }
 main { max-width: 1200px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
-section { background: #14161d; border: 1px solid #23262f; border-radius: 0; padding: 18px 20px; }
+section { background: #14161d; border: 1px solid #23262f; border-radius: 0; padding: 18px 20px; min-width: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px 18px; margin-bottom: 12px; }
 .grid.three { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
 label { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #a5abba; }
@@ -41,4 +41,17 @@ th { position: sticky; top: 0; background: #1f2230; }
 td.l, th.l { text-align: left; }
 td.ok { color: #6ee7a3; } td.bad { color: #ff8b8b; } td.pend { color: #ffd54a; }
 tr.award td:first-child { box-shadow: inset 4px 0 0 var(--c, #ffd54a); }
+.parity { padding: 10px 14px; margin: 0 0 12px; border: 1px solid #2c303c; border-radius: 2px; font-size: 14px; }
+.parity.ok { background: #10261b; border-color: #2c6e49; color: #9ff0c0; }
+.parity.fail { background: #2a1417; border-color: #b8323a; color: #ffb3b3; }
+.parity ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+tr.parity-diff { background: rgba(184, 50, 58, 0.16); }
+tr.parity-extra { background: rgba(255, 213, 74, 0.10); }
+tr.parity-missing { background: rgba(184, 50, 58, 0.12); opacity: 0.9; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; letter-spacing: .04em; text-transform: uppercase; }
+.badge.ok { background: #1d3b2b; color: #9ff0c0; }
+.badge.diff { background: #4a1c20; color: #ffb3b3; }
+.badge.extra { background: #3f3416; color: #ffd54a; }
+.badge.missing { background: #4a1c20; color: #ffb3b3; }
+.fmt-list { margin: 8px 0; padding-left: 20px; line-height: 1.55; }
 .hidden { display: none !important; }
