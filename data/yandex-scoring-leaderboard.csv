@@ -1,7 +1,7 @@
-place,login,name,solved,penalty,score
-1,yc_alpha,Alpha Transformers,,,392.5
-2,yc_beta,Beta Ensembles,,,363
-3,yc_gamma,Gamma Kernels,,,325
-4,yc_delta,Delta Embeddings,,,292.5
-5,yc_epsilon,Epsilon Samplers,,,195
-6,yc_zeta,Zeta Optimizers,,,150
+place,login,name,country,solved,penalty,score
+1,yc_alpha,Alpha Transformers,SG,,,392.5
+2,yc_beta,Beta Ensembles,JP,,,363
+3,yc_gamma,Gamma Kernels,CN,,,325
+4,yc_delta,Delta Embeddings,US,,,292.5
+5,yc_epsilon,Epsilon Samplers,FR,,,195
+6,yc_zeta,Zeta Optimizers,IN,,,150

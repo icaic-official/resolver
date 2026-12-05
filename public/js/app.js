@@ -42,7 +42,6 @@ async function init() {
   layout();
   drawInstant();
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
-  setTimeout(() => $('help').classList.add('off'), 8000);
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
@@ -101,9 +100,8 @@ function buildBoard() {
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"></div><div class="c-total"></div><div class="c-pen"></div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team">${flagHtml(team)}<span class="team-name">${esc(team.name)}</span></div><div class="c-total"></div><div class="c-pen"></div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}`;
-    el.querySelector('.c-team').textContent = team.name;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], total: el.children[2], pen: el.children[3], probs: [...el.querySelectorAll('.c-prob')] });
   }
@@ -133,6 +131,12 @@ function layout() {
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function flagHtml(team) {
+  if (!team?.flag) return '';
+  const title = team.country && team.country !== team.flag ? ` title="${esc(team.country)}"` : '';
+  return `<span class="team-flag"${title}>${esc(team.flag)}</span>`;
 }
 
 /**
@@ -263,8 +267,10 @@ function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null) 
   $('spotK').textContent = done ? 'Resolved' : cur ? 'Resolving Now' : model.hasFreeze ? 'Standings Frozen' : 'Standings';
   $('spotCount').textContent = totalPending ? `${doneReveals} / ${totalPending}` : '';
   $('spotRank').innerHTML = cur ? `#${cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
-  $('spotName').textContent = cur ? cur.team.name : done ? 'Final standings' : `${pendingLeft} hidden ${pendingLeft === 1 ? 'result' : 'results'}`;
-  $('spotStats').textContent = cur ? statsText(cur.totals) : done ? '' : 'Press Space or click to begin';
+  $('spotName').innerHTML = cur
+    ? `${flagHtml(cur.team)}${esc(cur.team.name)}`
+    : esc(done ? 'Final standings' : `${pendingLeft} hidden ${pendingLeft === 1 ? 'result' : 'results'}`);
+  $('spotStats').textContent = cur ? statsText(cur.totals) : '';
   $('spotChips').innerHTML = cur
     ? model.problems
         .filter((p) => cellView(cur.team, p.alias, revealed).pending)
@@ -278,7 +284,7 @@ function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null) 
     const color = awardForPlace(model.awards, place)?.color;
     if (winners.length) {
       for (const r of winners) {
-        items.push(`<li class="set"${color ? ` style="--c:${esc(color)}"` : ''}><b>${place}</b><span class="p-name">${esc(r.team.name)}</span><span class="p-pts">${esc(shortTotal(r.totals))}</span></li>`);
+        items.push(`<li class="set"${color ? ` style="--c:${esc(color)}"` : ''}><b>${place}</b><span class="p-name">${flagHtml(r.team)}${esc(r.team.name)}</span><span class="p-pts">${esc(shortTotal(r.totals))}</span></li>`);
       }
     } else {
       items.push(`<li class=""${color ? ` style="--c:${esc(color)}"` : ''}><b>${place}</b><span class="p-name">— Pending —</span><span class="p-pts"></span></li>`);
@@ -363,7 +369,7 @@ function showOverlay(act) {
   $('awardTitle').textContent = act.award.title;
   $('awardKicker').textContent = model.title;
   $('awardPlace').textContent = `#${act.place}`;
-  $('awardTeam').textContent = act.team.name;
+  $('awardTeam').innerHTML = `${flagHtml(act.team)}${esc(act.team.name)}`;
   $('awardTeam').classList.toggle('long', act.team.name.length > 28);
   $('awardStats').textContent = model.mode === 'icpc'
     ? `${act.totals.solved} solved · ${act.totals.penalty} penalty minutes`
@@ -422,7 +428,6 @@ function onKey(e) {
     if (overlayAct) hideOverlay();
     if (autoplay) setAutoplay(false);
   }
-  else if (k === 'h' || k === 'H') $('help').classList.toggle('off');
   else if (k === 'r' || k === 'R') {
     if (Date.now() - resetArmed < 2000) {
       resetArmed = 0;

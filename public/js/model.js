@@ -27,6 +27,20 @@ const ACCEPTED = new Set(['OK', 'AC', 'ACCEPTED']);
 
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
 
+/**
+ * Converts an ISO 3166-1 alpha-2 country code (e.g. "SG") into its regional indicator
+ * flag emoji ("🇸🇬"). Passes through flag emojis or other non-empty strings unchanged.
+ */
+export function countryToFlag(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^[a-z]{2}$/i.test(s)) {
+    const up = s.toUpperCase();
+    return String.fromCodePoint(0x1f1e6 + up.charCodeAt(0) - 65, 0x1f1e6 + up.charCodeAt(1) - 65);
+  }
+  return s;
+}
+
 export function resolveMode(settings, contest) {
   if (settings.mode === 'icpc' || settings.mode === 'score') return settings.mode;
   const plugin = String(contest?.standingsPlugin || 'acm').toLowerCase();
@@ -94,10 +108,13 @@ export function buildModel(data, settingsIn = {}) {
   const addTeam = (p) => {
     if (teams.has(p.id)) return teams.get(p.id);
     const login = p.login || '';
+    const country = String(p.country || p.flag || '').trim();
     const t = {
       id: p.id,
       login,
       name: names.get(login.toLowerCase()) || names.get(String(p.id).toLowerCase()) || p.name || login || `#${p.id}`,
+      country,
+      flag: countryToFlag(country),
       subs: Object.fromEntries(problems.map((pr) => [pr.alias, []])),
       excluded: isExcluded(p),
       active: false,
@@ -154,7 +171,7 @@ export function buildModel(data, settingsIn = {}) {
       if (mode === 'score' && maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) pending = 0;
       cells[p.alias] = { frozen, final, pending, triesBefore: before.length };
     }
-    model.teams.push({ id: t.id, login: t.login, name: t.name, cells });
+    model.teams.push({ id: t.id, login: t.login, name: t.name, country: t.country, flag: t.flag, cells });
   }
   return model;
 }

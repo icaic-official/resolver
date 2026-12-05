@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, Resolver, parseAwards, countPendingCells } from '../public/js/model.js';
+import { buildModel, rank, Resolver, parseAwards, countPendingCells, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../lib/demo.js';
 
 const min = (m) => m * 60000;
@@ -169,4 +169,26 @@ test('nameOverrides matches non-numeric participant IDs case-insensitively', () 
   });
   const m = buildModel(data, { nameOverrides: 'TeamABC = New Name' });
   assert.equal(m.teams[0].name, 'New Name');
+});
+
+test('countryToFlag converts ISO codes to flag emojis and preserves raw flags or blanks', () => {
+  assert.equal(countryToFlag('SG'), '🇸🇬');
+  assert.equal(countryToFlag('jp'), '🇯🇵');
+  assert.equal(countryToFlag(' 🇺🇸 '), '🇺🇸');
+  assert.equal(countryToFlag(''), '');
+  assert.equal(countryToFlag(null), '');
+
+  const data = contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK' },
+    { participantId: 2, problem: 'A', timeMs: min(20), verdict: 'OK' },
+  ], {
+    participants: [
+      { id: 1, login: 't1', name: 'One', country: 'SG' },
+      { id: 2, login: 't2', name: 'Two' },
+    ],
+  });
+  const m = buildModel(data);
+  assert.equal(m.teams.find((t) => t.id === 1).flag, '🇸🇬');
+  assert.equal(m.teams.find((t) => t.id === 1).country, 'SG');
+  assert.equal(m.teams.find((t) => t.id === 2).flag, '');
 });

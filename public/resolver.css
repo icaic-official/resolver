@@ -166,8 +166,21 @@ html, body {
   transition: background-color .28s, color .28s;
 }
 .c-team {
-  padding: 0 .6em 0 .75em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: .4em; min-width: 0;
+  padding: 0 .6em 0 .75em;
   font-weight: 700; letter-spacing: .01em;
+}
+.c-team .team-name {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.team-flag {
+  flex: none;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-weight: 400;
+  line-height: 1;
+}
+.spot-name .team-flag, .podium li .p-name .team-flag, .award-team .team-flag {
+  margin-right: .32em;
 }
 .c-total, .c-pen { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
 .c-total { font-weight: 800; color: #fff; font-size: 1.12em; }
@@ -376,26 +389,10 @@ html, body {
   font-size: clamp(16px, 2.5vh, 24px); letter-spacing: .1em; text-transform: uppercase;
   color: #b6c8e8; margin-top: 2vh; font-variant-numeric: tabular-nums;
 }
-.award-dismiss {
-  margin-top: 3.4vh; font-size: clamp(11px, 1.5vh, 14px);
-  color: var(--muted); letter-spacing: .16em; text-transform: uppercase;
-}
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(3vh) scale(.93); } to { opacity: 1; transform: none; } }
 
-/* ── help, toast, empty state ── */
-.help {
-  position: fixed; left: 50%; bottom: 1.8vh; transform: translateX(-50%); z-index: 60;
-  font-size: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
-  background: rgba(8, 15, 34, 0.92); padding: 8px 16px; border-radius: 10px;
-  border: 1px solid rgba(79, 156, 255, 0.3); backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); white-space: nowrap; transition: opacity .3s;
-}
-.help b { color: var(--text); }
-.help a { color: var(--nus-orange-soft); text-decoration: none; font-weight: 700; }
-.help a:hover { text-decoration: underline; }
-.help.off { opacity: 0; pointer-events: none; }
-
+/* ── toast, empty state ── */
 .toast {
   position: fixed; left: 50%; top: 2vh; transform: translateX(-50%); z-index: 70;
   max-width: calc(100vw - 24px); text-align: center;
@@ -427,5 +424,4 @@ html, body {
   .title { font-size: clamp(20px, 3.2vh, 30px); }
   .subtitle { font-size: clamp(10px, 1.4vh, 13px); }
   .status { font-size: clamp(11px, 1.6vh, 14px); }
-  .help { display: none; }
 }

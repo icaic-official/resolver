@@ -34,18 +34,19 @@ Header columns (case-insensitive, any column order):
 | `verdict` | Yes | Submission verdict (`OK`/`AC`, `WA`, `TL`, `ML`, `RE`, `CE`, `PT`, etc.; Yandex full-name verdicts like `CompilationError` are also recognized). |
 | `score` | No | Numeric score for scoring/IOI contests (leave blank for ICPC). |
 | `name` | No | Team/participant display name (defaults to `login`). |
+| `country` (or `flag`) | No | Optional 2-letter ISO country code (e.g. `SG`, `JP`) or flag emoji displayed next to the team name. |
 | `id` | No | Submission ID for tie-breaking same-timestamp runs (defaults to row order). |
 | `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded by default). |
 
 Example:
 
 ```csv
-id,login,name,problem,time,verdict,score
-1,team01,Gradient Descenders,A,00:15:30,WA,
-2,team01,Gradient Descenders,A,00:24:10,OK,
-3,team02,Neural Owls,A,00:31:00,OK,
-4,team02,Neural Owls,B,04:12:05,OK,
-5,team01,Gradient Descenders,B,04:35:00,OK,
+id,login,name,country,problem,time,verdict,score
+1,team01,Gradient Descenders,SG,A,00:15:30,WA,
+2,team01,Gradient Descenders,SG,A,00:24:10,OK,
+3,team02,Neural Owls,JP,A,00:31:00,OK,
+4,team02,Neural Owls,JP,B,04:12:05,OK,
+5,team01,Gradient Descenders,SG,B,04:35:00,OK,
 ```
 
 ### 2. Final leaderboard CSV (optional, for parity checking)
@@ -58,6 +59,7 @@ going on stage.
 | `place` (or `rank`) | Yes | Final rank (integer, e.g. `1`, `2`; tie ranges like `2-3` are accepted as `2`). |
 | `login` | Yes | Participant/team identifier matching `login` in the submissions CSV. |
 | `name` | No | Display name (shown if the team is missing from computed standings). |
+| `country` (or `flag`) | No | Optional 2-letter ISO country code or flag emoji (also backfills teams missing a country in the submissions CSV). |
 | `solved` | No | Number of problems solved (ICPC mode). |
 | `penalty` | No | Total penalty (ICPC mode). |
 | `score` | No | Total score (Scoring mode; also used as `solved` in ICPC mode if `solved` is omitted). |
@@ -65,9 +67,9 @@ going on stage.
 Example:
 
 ```csv
-place,login,name,solved,penalty,score
-1,team02,Neural Owls,2,283,
-2,team01,Gradient Descenders,2,319,
+place,login,name,country,solved,penalty,score
+1,team02,Neural Owls,JP,2,283,
+2,team01,Gradient Descenders,SG,2,319,
 ```
 
 ### Transforming from Yandex Contest exports
@@ -97,7 +99,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 | F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place) |
 | A | autoplay on/off (pauses at each award) |
 | R R | restart |
-| H | show/hide the key help |
+| Esc | dismiss award or stop autoplay |
 
 Progress is saved in the browser's localStorage, so an accidental reload resumes where you left off.
 
