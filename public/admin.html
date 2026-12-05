@@ -3,118 +3,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Resolver admin</title>
+  <title>Resolver Admin</title>
   <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-  <header>
-    <h1>Resolver admin</h1>
-    <a class="btn primary" href="/" target="_blank">Open resolver ↗</a>
-  </header>
+  <main class="shell">
+    <header>
+      <h1>Resolver Admin</h1>
+      <a class="btn primary" href="/" target="_blank" rel="noopener">Open resolver ↗</a>
+    </header>
 
-  <main>
-    <section>
-      <h2>1. Upload contest data</h2>
-      <div class="grid">
-        <label>Contest name (optional)
-          <input id="uploadContestName" placeholder="e.g. ICAIC 2026 Finals">
-        </label>
-        <label>Contest duration, minutes (optional)
-          <input id="uploadDuration" type="number" min="1" placeholder="e.g. 300 (5h); empty = no limit">
-        </label>
-        <label>Submissions CSV (required)
-          <input id="submissionsFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
-        </label>
-        <label>Final leaderboard CSV (optional, parity)
-          <input id="leaderboardFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
-        </label>
-      </div>
-      <details>
-        <summary>Expected CSV format &amp; transforming from Yandex exports</summary>
-        <ul class="fmt-list">
-          <li><b>Submissions CSV</b> (comma- or tab-delimited, UTF-8): required columns <code>login</code>, <code>problem</code>, <code>time</code>, <code>verdict</code>; optional columns <code>id</code>, <code>name</code>, <code>score</code>, <code>virtual</code>.</li>
-          <li><b><code>time</code> format</b>: relative time from contest start as <code>HH:MM:SS</code> (e.g. <code>01:23:45</code>), plain seconds (e.g. <code>5025</code>), or explicit units (<code>5025000ms</code>, <code>5025s</code>, <code>83.75m</code>).</li>
-          <li><b><code>verdict</code></b>: standard Yandex/ICPC verdicts (<code>OK</code>/<code>AC</code>, <code>WA</code>, <code>TL</code>, <code>ML</code>, <code>RE</code>, <code>CE</code>, <code>PT</code>, etc.).</li>
-          <li><b>Final leaderboard CSV</b> (optional, for parity checking): required columns <code>place</code> (or <code>rank</code>; tie ranges like <code>2-3</code> are accepted) and <code>login</code>; optional columns <code>name</code>, <code>solved</code>, <code>penalty</code>, <code>score</code>.</li>
-          <li>Download starter templates:
-            <a href="/api/template/submissions" download>submissions-template.csv</a> ·
-            <a href="/api/template/leaderboard" download>leaderboard-template.csv</a>
-          </li>
-        </ul>
-      </details>
+    <form id="settingsForm" class="card">
+      <label>
+        <span>Title</span>
+        <input id="title" autocomplete="off" placeholder="Contest title">
+      </label>
+      <label>
+        <span>Subtitle</span>
+        <input id="subtitle" autocomplete="off" placeholder="Final Results">
+      </label>
       <div class="actions">
-        <button id="uploadContest" class="primary">Upload contest data</button>
-        <button id="uploadLeaderboard">Update parity leaderboard only</button>
-        <button id="clearLeaderboard" class="ghost hidden">Clear parity leaderboard</button>
+        <button id="saveSettings" type="submit" class="primary">Save</button>
+        <span id="saved" class="status" aria-live="polite"></span>
       </div>
-      <pre id="log" class="log hidden"></pre>
-    </section>
+    </form>
 
-    <section>
-      <h2>2. Cached data</h2>
-      <div id="cacheInfo" class="muted">Loading…</div>
-      <ul id="warnings" class="warnings"></ul>
+    <form id="dataForm" class="card">
+      <label>
+        <span>Submissions CSV</span>
+        <input id="submissionsFile" type="file" accept=".csv,.tsv,.json,text/csv,text/tab-separated-values,application/json,text/plain">
+      </label>
+      <label>
+        <span>Leaderboard CSV <small>(optional)</small></span>
+        <input id="leaderboardFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
+      </label>
       <div class="actions">
-        <button id="demoIcpc">Load demo (ICPC)</button>
-        <button id="demoScore">Load demo (scoring)</button>
-        <a id="export" class="btn" href="/api/cache" download>Export cache JSON</a>
-        <label class="btn">Import cache JSON<input id="import" type="file" accept=".json,application/json" hidden></label>
+        <button id="loadData" type="submit" class="primary">Load data</button>
       </div>
-    </section>
-
-    <section>
-      <h2>3. Presentation settings</h2>
-      <div class="grid">
-        <label>Title (empty = contest name)<input id="title"></label>
-        <label>Subtitle<input id="subtitle"></label>
-        <label>Scoring rules
-          <select id="mode">
-            <option value="auto">Auto (from contest metadata)</option>
-            <option value="icpc">ICPC — problems solved + penalty</option>
-            <option value="score">Scoring — sum of best scores</option>
-          </select>
-        </label>
-        <label>Contest duration, minutes <input id="durationMinutes" type="number" min="1" placeholder="empty = contest setting"></label>
-        <label>Freeze time, minutes from start <input id="freezeMinutes" type="number" min="0" placeholder="empty = contest setting"></label>
-        <label>Penalty per rejected attempt (ICPC), min<input id="penaltyMinutes" type="number" min="0"></label>
-        <label>Tie-break (scoring)
-          <select id="scoreTiebreak">
-            <option value="none">None — equal scores share a place</option>
-            <option value="lastImprovement">Earlier last improvement wins</option>
-          </select>
-        </label>
-        <label>Rows on screen<input id="rowsOnScreen" type="number" min="4" max="60"></label>
-        <label>Reveal suspense, ms<input id="revealDelayMs" type="number" min="0" step="100"></label>
-        <label>Autoplay pause, ms<input id="autoplayMs" type="number" min="0" step="100"></label>
-        <label class="check"><input id="countCE" type="checkbox"> Count compilation errors as rejected (ICPC)</label>
-        <label class="check"><input id="includeAfterEnd" type="checkbox"> Include submissions after contest end</label>
-        <label class="check"><input id="includeVirtual" type="checkbox"> Include virtual participations</label>
-        <label class="check"><input id="showInactive" type="checkbox"> Show participants with no submissions</label>
-      </div>
-      <div class="grid three">
-        <label>Awards: <code>place[-place]: Title #color</code>
-          <textarea id="awards" rows="6"></textarea>
-          <small>Each team in an award range gets a full-screen award card when its place is final.</small>
-        </label>
-        <label>Exclude (login or participant id per line)
-          <textarea id="excluded" rows="6" placeholder="jury_test&#10;12345"></textarea>
-        </label>
-        <label>Display names: <code>login = Team Name</code>
-          <textarea id="nameOverrides" rows="6" placeholder="team01 = Gradient Descenders"></textarea>
-        </label>
-      </div>
-      <div class="actions">
-        <button id="saveSettings" class="primary">Save settings</button>
-        <span id="saved" class="muted"></span>
-      </div>
-    </section>
-
-    <section>
-      <h2>4. Preview &amp; parity check</h2>
-      <div id="parityBanner" class="parity hidden"></div>
-      <p class="muted" id="previewInfo"></p>
-      <div class="tablewrap"><table id="preview"></table></div>
-    </section>
+      <p id="dataStatus" class="status" aria-live="polite">Loading…</p>
+    </form>
   </main>
   <script type="module" src="/js/admin.js"></script>
 </body>

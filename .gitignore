@@ -1,3 +1,6 @@
 node_modules/
-# Local settings (contains the OAuth token) and cached contest results
-data/
+# Local runtime settings and cached contest results
+data/settings.json
+data/cache.json
+data/cache.previous.json
+data/*.tmp

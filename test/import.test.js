@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   parseCsv,
   parseTimeMs,
@@ -9,7 +12,7 @@ import {
   SUBMISSIONS_TEMPLATE,
   LEADERBOARD_TEMPLATE,
 } from '../lib/import.js';
-import { buildModel, checkParity } from '../public/js/model.js';
+import { buildModel, checkParity, countPendingCells } from '../public/js/model.js';
 import { generateDemo } from '../lib/demo.js';
 
 test('parseCsv handles UTF-8 BOM, CRLF, quoted commas, escaped quotes, and TSV', () => {
@@ -142,6 +145,22 @@ test('demo data passes parity check in both ICPC and scoring modes', () => {
     const model = buildModel(data, { mode });
     const parity = checkParity(model, data.expectedStandings);
     assert.equal(parity.ok, true, `demo ${mode} should pass parity`);
+    assert.equal(parity.matched, model.teams.length);
+  }
+});
+
+test('example Yandex Contest files in ./data parse cleanly, have frozen cells, and pass parity', () => {
+  const dataDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+  for (const [kind, expectedMode] of [['icpc', 'icpc'], ['scoring', 'score']]) {
+    const subs = fs.readFileSync(path.join(dataDir, `yandex-${kind}-submissions.csv`), 'utf8');
+    const lb = fs.readFileSync(path.join(dataDir, `yandex-${kind}-leaderboard.csv`), 'utf8');
+    const data = buildUploadedContest(subs, lb, { contestName: `Yandex ${kind}` });
+    assert.equal(data.warnings.length, 0, `${kind} should have no warnings`);
+    const model = buildModel(data);
+    assert.equal(model.mode, expectedMode);
+    assert.ok(countPendingCells(model) > 0, `${kind} should have frozen cells to resolve`);
+    const parity = checkParity(model, data.expectedStandings);
+    assert.equal(parity.ok, true, `${kind} example should pass parity`);
     assert.equal(parity.matched, model.teams.length);
   }
 });
