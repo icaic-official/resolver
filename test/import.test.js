@@ -172,20 +172,24 @@ test('parseSubmissionsCsv supports optional ICAIC selected/test_score/test_verdi
   assert.equal(parity.matched, 2);
 });
 
-test('example Yandex Contest files in ./data parse cleanly, have frozen cells, and pass parity', () => {
+test('example CSV files in ./data parse cleanly, have frozen cells, and pass parity', () => {
   const dataDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
-  for (const [kind, expectedMode] of [['icpc', 'icpc'], ['scoring', 'score']]) {
-    const subs = fs.readFileSync(path.join(dataDir, `yandex-${kind}-submissions.csv`), 'utf8');
-    const lb = fs.readFileSync(path.join(dataDir, `yandex-${kind}-leaderboard.csv`), 'utf8');
-    const data = buildUploadedContest(subs, lb, { contestName: `Yandex ${kind}` });
-    assert.equal(data.warnings.length, 0, `${kind} should have no warnings`);
+  for (const [prefix, expectedMode] of [
+    ['yandex-icpc', 'icpc'],
+    ['yandex-scoring', 'score'],
+    ['icaic-demo', 'icaic'],
+  ]) {
+    const subs = fs.readFileSync(path.join(dataDir, `${prefix}-submissions.csv`), 'utf8');
+    const lb = fs.readFileSync(path.join(dataDir, `${prefix}-leaderboard.csv`), 'utf8');
+    const data = buildUploadedContest(subs, lb, { contestName: prefix });
+    assert.equal(data.warnings.length, 0, `${prefix} should have no warnings`);
     const model = buildModel(data);
     assert.equal(model.mode, expectedMode);
-    assert.ok(countPendingCells(model) > 0, `${kind} should have frozen cells to resolve`);
+    assert.ok(countPendingCells(model) > 0, `${prefix} should have frozen cells to resolve`);
     const parity = checkParity(model, data.expectedStandings);
-    assert.equal(parity.ok, true, `${kind} example should pass parity`);
+    assert.equal(parity.ok, true, `${prefix} example should pass parity`);
     assert.equal(parity.matched, model.teams.length);
-    assert.ok(model.teams.every((t) => t.country && t.flag), `${kind} example teams should have country flags`);
+    assert.ok(model.teams.every((t) => t.country && t.flag), `${prefix} example teams should have country flags`);
   }
 });
 
