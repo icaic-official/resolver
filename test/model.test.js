@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, Resolver, parseAwards, countPendingCells } from '../public/js/model.js';
+import { buildModel, rank, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore } from '../public/js/model.js';
 import { generateDemo } from '../lib/demo.js';
 
 const min = (m) => m * 60000;
@@ -82,7 +82,7 @@ test('awards parser', () => {
 });
 
 test('demo data resolves fully to the same standings as revealing everything', () => {
-  for (const mode of ['icpc', 'score']) {
+  for (const mode of ['icpc', 'score', 'icaic']) {
     const m = buildModel(generateDemo(mode), { awards: '1-10: Top' });
     const r = new Resolver(m);
     const all = {};
@@ -100,7 +100,7 @@ test('demo data resolves fully to the same standings as revealing everything', (
 });
 
 test('fastForward never reveals a cell that leaves a team inside the award zone', () => {
-  for (const mode of ['icpc', 'score']) {
+  for (const mode of ['icpc', 'score', 'icaic']) {
     const m = buildModel(generateDemo(mode), { awards: '1-3: Top' });
     const r = new Resolver(m);
     r.fastForward();
@@ -169,4 +169,164 @@ test('nameOverrides matches non-numeric participant IDs case-insensitively', () 
   });
   const m = buildModel(data, { nameOverrides: 'TeamABC = New Name' });
   assert.equal(m.teams[0].name, 'New Name');
+});
+
+test('ICAIC mode: official higher-is-better (accuracy) and lower-is-better (RMSE) worked examples', () => {
+  // Worked examples from https://icaic-official.github.io/docs/contest-rules.html Section 2.8:
+  // Task A (accuracy, higher is better): sub 0.85, baseline 0.60, SC 0.95, max 0.90 -> 79.365079... (79.3651)
+  // Task B (RMSE, lower is better): sub 3, baseline 5, SC 2, max 2.5 -> 74.074074... (74.0741)
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.85 },
+    { participantId: 2, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.90 },
+    { participantId: 1, problem: 'B', timeMs: min(40), verdict: 'OK', score: 3 },
+    { participantId: 2, problem: 'B', timeMs: min(50), verdict: 'OK', score: 2.5 },
+  ]), {
+    mode: 'icaic',
+    icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2',
+  });
+
+  const rows = rank(m);
+  const teamX = rows.find((r) => r.team.name === 'X');
+  const expectedA = (100 * (0.85 - 0.60)) / (0.915 - 0.60);
+  const expectedB = (100 * (-3 - (-5))) / (-2.3 - (-5));
+  assert.ok(Math.abs(teamX.team.cells.A.final.score - expectedA) < 1e-12);
+  assert.ok(Math.abs(teamX.team.cells.B.final.score - expectedB) < 1e-12);
+  assert.equal(formatScore(teamX.team.cells.A.final.score, 'icaic'), '79.3651');
+  assert.equal(formatScore(teamX.team.cells.B.final.score, 'icaic'), '74.0741');
+  assert.equal(teamX.totals.score, expectedA + expectedB);
+  assert.equal(teamX.totals.totalTimeMs, min(20) + min(40));
+});
+
+test('ICAIC mode: participant exceeding Reference_Score raises Max_Score, and scores clamp to 0-100', () => {
+  const m = buildModel(contest([
+    // Reference_Score = 0.60 + 0.9*(0.95-0.60) = 0.915, Max_Submission = 0.98 > 0.915 -> Max_Score = 0.98
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.98 },
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.79 },
+    // Below baseline -> clamped to 0, contributes 0 to totalTimeMs
+    { participantId: 3, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.40 },
+  ]), {
+    mode: 'icaic',
+    icaicTasks: 'A: higher 0.60 0.95',
+  });
+
+  const rows = rank(m);
+  assert.equal(rows[0].team.name, 'X');
+  assert.equal(rows[0].totals.score, 100);
+  assert.equal(rows[0].team.cells.A.final.full, true);
+
+  const yExpected = (100 * (0.79 - 0.60)) / (0.98 - 0.60);
+  assert.ok(Math.abs(rows[1].totals.score - yExpected) < 1e-12);
+  assert.equal(rows[2].team.name, 'Z');
+  assert.equal(rows[2].totals.score, 0);
+  assert.equal(rows[2].totals.totalTimeMs, 0);
+});
+
+test('ICAIC mode: failed submissions receive 0, excluded participants do not affect normalization', () => {
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(5), verdict: 'TL', score: 0.99 },
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'RE', score: 0.99 },
+    { participantId: 1, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.85 },
+    // Disqualified/excluded team with 0.99 must NOT raise Max_Score above Reference_Score (0.915)
+    { participantId: 2, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.99 },
+    // Lower-is-better: raw 0 on failed submission must NOT count as RMSE=0!
+    { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'ML', score: 0 },
+  ], {
+    participants: [
+      { id: 1, login: 'team1', name: 'Team 1' },
+      { id: 2, login: 'dq_team', name: 'DQ Team' },
+    ],
+  }), {
+    mode: 'icaic',
+    excluded: 'dq_team',
+    icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2',
+  });
+
+  assert.equal(m.teams.length, 1);
+  const [r] = rank(m);
+  const expectedA = (100 * (0.85 - 0.60)) / (0.915 - 0.60);
+  assert.ok(Math.abs(r.team.cells.A.final.score - expectedA) < 1e-12);
+  assert.equal(r.team.cells.B.final.score, 0);
+  assert.equal(r.totals.totalTimeMs, min(15));
+});
+
+test('ICAIC mode: tiebreaker sums submission times of tasks beating baseline, uses earlier on equal score, shares rank on exact tie', () => {
+  const m = buildModel(contest([
+    // Team X: Task A=0.80 at 10m and 0.80 again at 50m (use earlier 10m); Task B=0.80 at 40m -> sum = 50m
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.80 },
+    { participantId: 1, problem: 'A', timeMs: min(50), verdict: 'OK', score: 0.80 },
+    { participantId: 1, problem: 'B', timeMs: min(40), verdict: 'OK', score: 0.80 },
+    // Team Y: Task A=0.80 at 20m; Task B=0.80 at 30m -> sum = 50m (exact tie with X!)
+    { participantId: 2, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.80 },
+    { participantId: 2, problem: 'B', timeMs: min(30), verdict: 'OK', score: 0.80 },
+    // Team Z: Task A=0.80 at 25m; Task B=0.80 at 35m -> sum = 60m (loses tiebreak to X and Y)
+    { participantId: 3, problem: 'A', timeMs: min(25), verdict: 'OK', score: 0.80 },
+    { participantId: 3, problem: 'B', timeMs: min(35), verdict: 'OK', score: 0.80 },
+  ]), {
+    mode: 'icaic',
+    icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95',
+  });
+
+  const rows = rank(m);
+  assert.equal(rows[0].place, 1);
+  assert.equal(rows[1].place, 1);
+  assert.equal(rows[2].place, 3);
+  assert.equal(rows[2].team.name, 'Z');
+  assert.equal(rows[0].totals.totalTimeMs, min(50));
+  assert.equal(rows[1].totals.totalTimeMs, min(50));
+  assert.equal(rows[2].totals.totalTimeMs, min(60));
+});
+
+test('ICAIC mode: full IEEE 754 precision ranking even when 4-decimal displayed scores are equal', () => {
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.8000001 },
+    { participantId: 2, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.8000000 },
+  ]), {
+    mode: 'icaic',
+    icaicTasks: 'A: higher 0.60 0.95',
+  });
+  const rows = rank(m);
+  assert.equal(formatScore(rows[0].totals.score, 'icaic'), formatScore(rows[1].totals.score, 'icaic'));
+  assert.equal(rows[0].team.name, 'X');
+  assert.equal(rows[0].place, 1);
+  assert.equal(rows[1].place, 2);
+});
+
+test('ICAIC mode: Section 2.7 submission selection and test normalization across selected submissions only', () => {
+  const m = buildModel(contest([
+    // Team X: 0 explicit selections. Validations: 0.70@10m, 0.80@20m, 0.80@30m, 0.85@40m
+    // Auto-select top 2 by val score, breaking ties in favor of LATER submission -> 0.85@40m and 0.80@30m.
+    // Note: 0.80@20m has a huge testScore 0.99, but is NOT selected so it must NOT count or affect Max_Submission!
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.70, testScore: 0.65 },
+    { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.80, testScore: 0.99 },
+    { participantId: 1, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.80, testScore: 0.85 },
+    { participantId: 1, problem: 'A', timeMs: min(40), verdict: 'OK', score: 0.85, testScore: 0.80 },
+    // Team Y: 1 explicit selection (0.65@15m) + 1 auto-filled (highest remaining val = 0.82@25m)
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.65, testScore: 0.88, selected: true },
+    { participantId: 2, problem: 'A', timeMs: min(25), verdict: 'OK', score: 0.82, testScore: 0.75 },
+    { participantId: 2, problem: 'A', timeMs: min(35), verdict: 'OK', score: 0.70, testScore: 0.97 },
+  ]), {
+    mode: 'icaic',
+    icaicTasks: 'A: higher 0.60 0.95',
+  });
+
+  // Max_Submission across selected submissions only = max(0.85, 0.80, 0.88, 0.75) = 0.88
+  // Reference_Score = 0.915 -> Max_Score = 0.915 (NOT 0.99 or 0.97!)
+  assert.equal(m.icaic.A.maxSubmission, 0.88);
+  assert.equal(m.icaic.A.maxScore, 0.915);
+
+  const rows = rank(m);
+  assert.equal(rows[0].team.name, 'Y');
+  assert.ok(Math.abs(rows[0].totals.score - (100 * (0.88 - 0.60)) / (0.915 - 0.60)) < 1e-12);
+  assert.equal(rows[0].totals.totalTimeMs, min(15));
+
+  assert.equal(rows[1].team.name, 'X');
+  assert.ok(Math.abs(rows[1].totals.score - (100 * (0.85 - 0.60)) / (0.915 - 0.60)) < 1e-12);
+  assert.equal(rows[1].totals.totalTimeMs, min(30));
+});
+
+test('parseIcaicTasks parses higher/lower/default formats and ignores comments', () => {
+  const map = parseIcaicTasks('# comment\nA: higher 0.6 0.95\nB: lower 5 2\nC: 0 10\n');
+  assert.deepEqual(map.get('A'), { direction: 'higher', baseline: 0.6, sc: 0.95 });
+  assert.deepEqual(map.get('B'), { direction: 'lower', baseline: 5, sc: 2 });
+  assert.deepEqual(map.get('C'), { direction: 'higher', baseline: 0, sc: 10 });
 });

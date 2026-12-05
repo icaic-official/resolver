@@ -118,6 +118,21 @@ One award per line: `place[-place]: Title #color`, for example:
   errors are ignored unless you enable counting them. Equal solved and penalty share a place.
 * **Scoring**: sum of the best score per problem. Ties share a place, or are optionally broken by the
   earlier time of the last improvement. A problem counts as "full" at the highest score anyone achieved on it.
+* **ICAIC** (`mode: "icaic"`): implements the [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html):
+  * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
+    to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,
+    `Max_Score = max(Reference_Score, Max_Submission)`, and
+    `Norm_Score = clamp(100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), 0, 100)`.
+  * Configure per-task `direction`, `baseline`, and `sc` via `icaicTasks` (e.g. `A: higher 0.60 0.95` / `B: lower 5 2`)
+    or on problem entries in cache JSON.
+  * Failed or non-finite submissions receive `0` points and are excluded from normalization. Excluded/disqualified
+    participants are excluded from normalization.
+  * Optional `selected`, `test_score`, and `test_verdict` CSV columns enable Section 2.7 two-submission selection
+    (up to 2 explicit selections, auto-filled by highest validation score breaking ties in favor of later submissions)
+    and test-set normalization across selected submissions only.
+  * Full IEEE 754 double precision is used for normalization, summation, and ranking; scores display to 4 decimal places.
+  * Ties are broken by lower total submission time summed across tasks that beat the baseline (using the earlier
+    submission if two earn the same task score; other tasks and failed runs add no time). Remaining ties share a rank.
 * Submissions still being judged, or after the contest end (upsolving), are ignored. You can include
   post-end submissions in the settings.
 * Set **Freeze time, minutes from start** in the admin page (for example `240` for the last hour of a

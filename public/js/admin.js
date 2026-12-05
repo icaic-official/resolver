@@ -46,12 +46,22 @@ function renderDataStatus() {
   setStatus(el, `Loaded: ${parts.join(' · ')}`, kind);
 }
 
+function syncModeFields() {
+  const mode = $('mode').value;
+  $('icaicTasksWrap').hidden = mode !== 'icaic' && !$('icaicTasks').value.trim();
+}
+
 async function load() {
   state = await api('/api/state');
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
+  $('mode').value = state.settings?.mode ?? 'auto';
+  $('icaicTasks').value = state.settings?.icaicTasks ?? '';
+  syncModeFields();
   renderDataStatus();
 }
+
+$('mode').addEventListener('change', syncModeFields);
 
 $('settingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -64,6 +74,8 @@ $('settingsForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({
         title: $('title').value,
         subtitle: $('subtitle').value,
+        mode: $('mode').value,
+        icaicTasks: $('icaicTasks').value,
       }),
     });
     await load();

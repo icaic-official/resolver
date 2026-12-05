@@ -172,6 +172,8 @@ html, body {
 .c-total, .c-pen { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
 .c-total { font-weight: 800; color: #fff; font-size: 1.12em; }
 .c-pen { color: var(--muted); font-size: .78em; }
+#app.mode-icaic .c-total { font-size: .96em; }
+#app.mode-icaic .team-row .c-prob { font-size: min(calc(var(--u) * .31), calc(var(--cellw) * .22)); }
 
 .team-row.cursor {
   z-index: 4;

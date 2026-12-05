@@ -139,14 +139,37 @@ test('checkParity works in scoring mode and supports tie ranges', () => {
   assert.equal(parity.matched, 3);
 });
 
-test('demo data passes parity check in both ICPC and scoring modes', () => {
-  for (const mode of ['icpc', 'score']) {
+test('demo data passes parity check in ICPC, scoring, and ICAIC modes', () => {
+  for (const mode of ['icpc', 'score', 'icaic']) {
     const data = generateDemo(mode);
     const model = buildModel(data, { mode });
     const parity = checkParity(model, data.expectedStandings);
     assert.equal(parity.ok, true, `demo ${mode} should pass parity`);
     assert.equal(parity.matched, model.teams.length);
   }
+});
+
+test('parseSubmissionsCsv supports optional ICAIC selected/test_score/test_verdict columns and infers icaic mode', () => {
+  const subs = [
+    'login,name,problem,time,verdict,score,selected,test_score,test_verdict',
+    't1,Team One,A,00:20:00,OK,0.85,true,0.85,OK',
+    't2,Team Two,A,00:30:00,OK,0.90,true,0.90,OK',
+    't1,Team One,B,00:40:00,OK,3,true,3,OK',
+    't2,Team Two,B,00:50:00,OK,2.5,true,2.5,OK',
+  ].join('\n');
+  const lb = [
+    'place,login,score',
+    '1,t2,187.8307',
+    '2,t1,153.4392',
+  ].join('\n');
+
+  const data = buildUploadedContest(subs, lb, { contestName: 'ICAIC Test' });
+  assert.equal(data.contest.standingsPlugin, 'icaic');
+  const model = buildModel(data, { icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
+  assert.equal(model.mode, 'icaic');
+  const parity = checkParity(model, data.expectedStandings);
+  assert.equal(parity.ok, true);
+  assert.equal(parity.matched, 2);
 });
 
 test('example Yandex Contest files in ./data parse cleanly, have frozen cells, and pass parity', () => {

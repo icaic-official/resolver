@@ -3,12 +3,13 @@
 export const DEFAULT_SETTINGS = {
   title: '',                 // overrides the contest name on screen
   subtitle: 'Final Results',
-  mode: 'auto',              // 'auto' | 'icpc' | 'score'
+  mode: 'auto',              // 'auto' | 'icpc' | 'score' | 'icaic'
   durationMinutes: '',       // contest duration in minutes; '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // minutes from start; '' = use the contest's freezeTime
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
+  icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
@@ -23,14 +24,82 @@ export const DEFAULT_SETTINGS = {
 const PENDING = new Set(['', 'NO REPORT', 'NOREPORT', 'COMPILING', 'RUNNING', 'WAITING', 'QUEUED', 'TESTING', 'PENDING', 'JUDGING']);
 const COMPILE_ERRORS = new Set(['CE', 'PCF', 'COMPILATIONERROR', 'COMPILATION ERROR', 'PRECOMPILECHECKFAILED', 'PRECOMPILE CHECK FAILED']);
 const IGNORED = new Set(['IG', 'IGNORED', 'DQ', 'DISQUALIFIED', 'SE', 'CF', 'FAIL', 'SV', 'IT', 'INTERNAL ERROR', 'INTERNALERROR', 'CRASH', 'SECURITYERROR', 'SECURITY ERROR']);
+const FAILED = new Set([
+  'WA', 'WRONG ANSWER', 'WRONGANSWER',
+  'TL', 'TLE', 'TIME LIMIT EXCEEDED', 'TIMELIMITEXCEEDED',
+  'ML', 'MLE', 'MEMORY LIMIT EXCEEDED', 'MEMORYLIMITEXCEEDED',
+  'RE', 'RTE', 'RUNTIME ERROR', 'RUNTIMEERROR',
+  'PE', 'PRESENTATION ERROR', 'PRESENTATIONERROR',
+  'IL', 'ILE', 'IDLENESS LIMIT EXCEEDED', 'IDLENESSLIMITEXCEEDED',
+  'OL', 'OLE', 'OUTPUT LIMIT EXCEEDED', 'OUTPUTLIMITEXCEEDED',
+  'FAILED', 'ERROR', 'MALFORMED',
+]);
 const ACCEPTED = new Set(['OK', 'AC', 'ACCEPTED']);
 
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
 
 export function resolveMode(settings, contest) {
-  if (settings.mode === 'icpc' || settings.mode === 'score') return settings.mode;
+  if (settings.mode === 'icpc' || settings.mode === 'score' || settings.mode === 'icaic') return settings.mode;
   const plugin = String(contest?.standingsPlugin || 'acm').toLowerCase();
+  if (plugin === 'icaic') return 'icaic';
   return plugin === 'acm' || plugin === 'shad' ? 'icpc' : 'score';
+}
+
+/**
+ * Parses per-task ICAIC normalization config lines:
+ *   "A: higher 0.60 0.95"
+ *   "B: lower 5 2"
+ *   "C: 0.5 0.9" (defaults to higher)
+ * Returns a Map keyed by problem alias.
+ */
+export function parseIcaicTasks(text) {
+  const map = new Map();
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const colon = line.indexOf(':');
+    let alias, rest;
+    if (colon > 0) {
+      alias = line.slice(0, colon).trim();
+      rest = line.slice(colon + 1).trim();
+    } else {
+      const parts = line.split(/[,\s]+/).filter(Boolean);
+      if (parts.length < 3) continue;
+      alias = parts[0];
+      rest = parts.slice(1).join(' ');
+    }
+    if (!alias) continue;
+    const tokens = rest.split(/[,\s]+/).filter(Boolean);
+    let direction = 'higher';
+    let idx = 0;
+    const first = (tokens[0] || '').toLowerCase();
+    if (first === 'higher' || first === 'max' || first === 'up' || first === '+') {
+      direction = 'higher';
+      idx = 1;
+    } else if (first === 'lower' || first === 'min' || first === 'down' || first === '-') {
+      direction = 'lower';
+      idx = 1;
+    }
+    const baseline = Number(tokens[idx]);
+    const sc = Number(tokens[idx + 1]);
+    if (Number.isFinite(baseline) && Number.isFinite(sc)) {
+      map.set(alias, { direction, baseline, sc });
+    }
+  }
+  return map;
+}
+
+function isIcaicValidVerdict(v) {
+  return !PENDING.has(v) && !IGNORED.has(v) && !COMPILE_ERRORS.has(v) && !FAILED.has(v);
+}
+
+function toHigherIsBetter(raw, direction) {
+  return direction === 'lower' ? -raw : raw;
+}
+
+function clamp100(x) {
+  if (!Number.isFinite(x)) return 0;
+  return x < 0 ? 0 : x > 100 ? 100 : x;
 }
 
 /** Parses lines like "1: Gold Medal #ffd700" or "4-10: Honorable Mention". */
@@ -84,7 +153,14 @@ export function buildModel(data, settingsIn = {}) {
 
   const excluded = new Set(parseLines(settings.excluded).map((s) => s.toLowerCase()));
   const names = parseNameOverrides(settings.nameOverrides);
-  const problems = (data.problems || []).map((p) => ({ alias: p.alias, name: p.name || p.alias }));
+  const icaicOverrides = parseIcaicTasks(settings.icaicTasks);
+  const problems = (data.problems || []).map((p) => ({
+    alias: p.alias,
+    name: p.name || p.alias,
+    direction: p.direction,
+    baseline: p.baseline ?? p.minScore ?? null,
+    sc: p.sc ?? p.scScore ?? null,
+  }));
   const aliases = new Set(problems.map((p) => p.alias));
 
   const teams = new Map();
@@ -112,6 +188,7 @@ export function buildModel(data, settingsIn = {}) {
     : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
   const maxScore = {};
+  let icaicUseTestEval = false;
   for (const s of subs) {
     if (!aliases.has(s.problem)) continue;
     const v = normVerdict(s.verdict);
@@ -122,8 +199,82 @@ export function buildModel(data, settingsIn = {}) {
     const team = addTeam({ id: s.participantId, login: '', name: '' });
     if (team.excluded) continue;
     team.active = true;
-    team.subs[s.problem].push({ id: s.id, timeMs: s.timeMs, verdict: v, score: Number(s.score) || 0, frozen: s.timeMs >= freezeMs });
+    const rawScore = s.score != null && s.score !== '' && Number.isFinite(Number(s.score)) ? Number(s.score) : null;
+    const testScore = s.testScore != null && s.testScore !== '' && Number.isFinite(Number(s.testScore)) ? Number(s.testScore) : null;
+    const testVerdict = s.testVerdict != null && String(s.testVerdict).trim() !== '' ? normVerdict(s.testVerdict) : null;
+    const selected = Boolean(s.selected);
+    if (mode === 'icaic' && (testScore != null || selected || testVerdict != null)) {
+      icaicUseTestEval = true;
+    }
+    team.subs[s.problem].push({
+      id: s.id,
+      timeMs: s.timeMs,
+      verdict: v,
+      score: rawScore ?? 0,
+      rawScore,
+      testScore,
+      testVerdict,
+      selected,
+      frozen: s.timeMs >= freezeMs,
+    });
     if (Number(s.score) > (maxScore[s.problem] ?? 0)) maxScore[s.problem] = Number(s.score);
+  }
+
+  // ICAIC Section 2.7 & 2.8: submission selection and per-task normalization targets
+  const icaic = {};
+  const icaicSelected = new Map(); // `${teamId}|${alias}` -> selected subs array (chronological)
+  if (mode === 'icaic') {
+    const activeTeams = [...teams.values()].filter((t) => !t.excluded && (t.active || settings.showInactive));
+    for (const p of problems) {
+      const ov = icaicOverrides.get(p.alias);
+      const direction = (ov?.direction || p.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
+      const baseline = ov ? ov.baseline : (p.baseline != null && Number.isFinite(Number(p.baseline)) ? Number(p.baseline) : null);
+      const sc = ov ? ov.sc : (p.sc != null && Number.isFinite(Number(p.sc)) ? Number(p.sc) : null);
+      const hasNorm = baseline != null && sc != null;
+
+      let maxSubmission = null;
+      for (const t of activeTeams) {
+        const all = t.subs[p.alias];
+        let pool = all;
+        if (icaicUseTestEval) {
+          // Section 2.7: up to 2 explicit selections; fill remaining slots with highest valid
+          // validation scores (ties broken in favor of submission received later).
+          const explicit = all.filter((s) => s.selected).slice(0, 2);
+          const explicitSet = new Set(explicit);
+          const remaining = all
+            .filter((s) => !explicitSet.has(s) && isIcaicValidVerdict(s.verdict) && s.rawScore != null)
+            .sort((a, b) => {
+              const va = toHigherIsBetter(a.rawScore, direction);
+              const vb = toHigherIsBetter(b.rawScore, direction);
+              if (vb !== va) return vb - va;
+              if (b.timeMs !== a.timeMs) return b.timeMs - a.timeMs;
+              return cmpId(b.id, a.id);
+            });
+          const picked = [...explicit, ...remaining.slice(0, Math.max(0, 2 - explicit.length))];
+          picked.sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
+          icaicSelected.set(`${t.id}|${p.alias}`, picked);
+          pool = picked;
+        }
+        for (const s of pool) {
+          const evVerdict = icaicUseTestEval && s.testVerdict != null ? s.testVerdict : s.verdict;
+          const evRaw = icaicUseTestEval ? s.testScore : s.rawScore;
+          if (!isIcaicValidVerdict(evVerdict) || evRaw == null) continue;
+          const subScore = toHigherIsBetter(evRaw, direction);
+          if (maxSubmission == null || subScore > maxSubmission) maxSubmission = subScore;
+        }
+      }
+
+      if (hasNorm) {
+        const minScore = toHigherIsBetter(baseline, direction);
+        const scScore = toHigherIsBetter(sc, direction);
+        const referenceScore = minScore + 0.9 * (scScore - minScore);
+        const target = maxSubmission != null ? Math.max(referenceScore, maxSubmission) : referenceScore;
+        icaic[p.alias] = { direction, hasNorm: true, minScore, scScore, referenceScore, maxSubmission, maxScore: target };
+      } else {
+        icaic[p.alias] = { direction, hasNorm: false, minScore: 0, scScore: 100, referenceScore: 100, maxSubmission, maxScore: 100 };
+      }
+      maxScore[p.alias] = 100;
+    }
   }
 
   const model = {
@@ -136,6 +287,8 @@ export function buildModel(data, settingsIn = {}) {
     hasFreeze: Number.isFinite(freezeMs),
     penaltyMinutes: Number(settings.penaltyMinutes) || 0,
     maxScore,
+    icaic,
+    icaicUseTestEval,
     awards: parseAwards(settings.awards),
     teams: [],
   };
@@ -147,11 +300,18 @@ export function buildModel(data, settingsIn = {}) {
     for (const p of problems) {
       const all = t.subs[p.alias];
       const before = all.filter((s) => !s.frozen);
-      const frozen = evalCell(model, p.alias, before);
-      const final = evalCell(model, p.alias, all);
+      const evalAll = mode === 'icaic' && icaicUseTestEval ? (icaicSelected.get(`${t.id}|${p.alias}`) || []) : all;
+      const evalBefore = evalAll.filter((s) => !s.frozen);
+      const frozen = evalCell(model, p.alias, evalBefore);
+      const final = evalCell(model, p.alias, evalAll);
+      if (mode === 'icaic' && icaicUseTestEval) {
+        frozen.attempts = before.length;
+        final.attempts = all.length;
+      }
       let pending = all.length - before.length;
       if (mode === 'icpc' && frozen.solved) pending = 0;
       if (mode === 'score' && maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) pending = 0;
+      if (mode === 'icaic' && frozen.score >= 100) pending = 0;
       cells[p.alias] = { frozen, final, pending, triesBefore: before.length };
     }
     model.teams.push({ id: t.id, login: t.login, name: t.name, cells });
@@ -170,6 +330,33 @@ export function evalCell(model, alias, subs) {
       rejected++;
     }
     return { solved: false, attempts: rejected };
+  }
+  if (model.mode === 'icaic') {
+    const cfg = model.icaic?.[alias] || { direction: 'higher', hasNorm: false, minScore: 0, maxScore: 100 };
+    let bestScore = 0;
+    let bestMs = null;
+    for (const s of subs) {
+      const evVerdict = model.icaicUseTestEval && s.testVerdict != null ? s.testVerdict : s.verdict;
+      const evRaw = model.icaicUseTestEval ? s.testScore : s.rawScore;
+      if (!isIcaicValidVerdict(evVerdict) || evRaw == null) continue;
+      const subScore = toHigherIsBetter(evRaw, cfg.direction);
+      let norm = 0;
+      let beats = false;
+      if (cfg.hasNorm) {
+        const denom = cfg.maxScore - cfg.minScore;
+        beats = subScore > cfg.minScore;
+        norm = denom > 0 ? clamp100((100 * (subScore - cfg.minScore)) / denom) : 0;
+      } else {
+        norm = clamp100(subScore);
+        beats = norm > 0;
+      }
+      // Strict '>' keeps the earlier submission when two earn the same final task score.
+      if (beats && norm > bestScore) {
+        bestScore = norm;
+        bestMs = s.timeMs;
+      }
+    }
+    return { score: bestScore, bestMs, attempts: subs.length, full: bestScore >= 100 };
   }
   let score = 0;
   let bestMs = null;
@@ -198,6 +385,17 @@ function totals(model, team, revealed) {
     }
     return { solved, penalty, lastMs, pending };
   }
+  if (model.mode === 'icaic') {
+    let score = 0, totalTimeMs = 0, pending = 0;
+    for (const p of model.problems) {
+      const v = cellView(team, p.alias, revealed);
+      score += v.score;
+      if (v.bestMs != null) totalTimeMs += v.bestMs;
+      if (v.pending) pending++;
+    }
+    // IEEE 754 double precision with no intermediate rounding.
+    return { score, totalTimeMs, pending };
+  }
   let score = 0, lastMs = 0, pending = 0;
   for (const p of model.problems) {
     const v = cellView(team, p.alias, revealed);
@@ -210,6 +408,10 @@ function totals(model, team, revealed) {
 
 function compareKey(model, a, b) {
   if (model.mode === 'icpc') return b.solved - a.solved || a.penalty - b.penalty;
+  if (model.mode === 'icaic') {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.totalTimeMs - b.totalTimeMs;
+  }
   const d = b.score - a.score;
   if (d) return d;
   return model.settings.scoreTiebreak === 'lastImprovement' ? a.lastMs - b.lastMs : 0;
@@ -337,8 +539,9 @@ export class Resolver {
   }
 }
 
-export function formatScore(x) {
+export function formatScore(x, mode = 'score') {
   if (x == null) return '';
+  if (mode === 'icaic') return Number(x).toFixed(4);
   const r = Math.round(x * 100) / 100;
   return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/0$/, '');
 }
@@ -403,7 +606,7 @@ export function checkParity(model, expectedStandings) {
     } else {
       const expScore = typeof exp.score === 'number' ? exp.score : (exp.score != null && Number.isFinite(Number(exp.score)) ? Number(exp.score) : null);
       if (expScore != null && Math.abs(r.totals.score - expScore) > 1e-4) {
-        diffs.push(`score: got ${formatScore(r.totals.score)}, expected ${formatScore(expScore)}`);
+        diffs.push(`score: got ${formatScore(r.totals.score, model.mode)}, expected ${formatScore(expScore, model.mode)}`);
       }
     }
 

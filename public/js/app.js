@@ -69,10 +69,11 @@ function persist() {
 }
 
 function showTotalsPen() {
-  return model.mode === 'icpc' || model.settings.scoreTiebreak === 'lastImprovement';
+  return model.mode === 'icpc' || model.mode === 'icaic' || model.settings.scoreTiebreak === 'lastImprovement';
 }
 
 function buildBoard() {
+  $('app').classList.toggle('mode-icaic', model.mode === 'icaic');
   // Ordered award places for the podium sidebar (capped so the list stays readable); none without awards.
   const placeSet = new Set();
   for (const a of model.awards) {
@@ -89,7 +90,7 @@ function buildBoard() {
   h('c-place', '#');
   h('c-team', 'Team');
   h('c-total', model.mode === 'icpc' ? 'Solved' : 'Score');
-  h('c-pen', showTotalsPen() ? (model.mode === 'icpc' ? 'Time' : 'Last') : '');
+  h('c-pen', showTotalsPen() ? (model.mode === 'score' ? 'Last' : 'Time') : '');
   for (const p of model.problems) {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
@@ -122,10 +123,12 @@ function layout() {
   const w = vp.clientWidth;
   const u = Math.min(rowH, w / 18);
   const place = u * 1.4;
-  const total = u * (model.mode === 'icpc' ? 1.4 : 2);
+  const total = u * (model.mode === 'icpc' ? 1.4 : model.mode === 'icaic' ? 2.6 : 2);
   const pen = showTotalsPen() ? u * 1.8 : 0;
   const teamMin = Math.max(u * 4, w * 0.24);
-  const cellW = Math.max(u * 0.6, Math.min(u * 1.15, (w - place - total - pen - teamMin) / probs));
+  const minCell = u * (model.mode === 'icaic' ? 1.05 : 0.6);
+  const maxCell = u * (model.mode === 'icaic' ? 1.45 : 1.15);
+  const cellW = Math.max(minCell, Math.min(maxCell, (w - place - total - pen - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cols', `${place}px minmax(0, 1fr) ${total}px ${pen}px repeat(${probs}, ${cellW}px)`);
@@ -175,6 +178,9 @@ function draw(opts = {}) {
     if (model.mode === 'icpc') {
       ui.total.textContent = r.totals.solved;
       ui.pen.textContent = r.totals.penalty;
+    } else if (model.mode === 'icaic') {
+      ui.total.textContent = formatScore(r.totals.score, 'icaic');
+      ui.pen.textContent = r.totals.totalTimeMs ? formatMinutes(r.totals.totalTimeMs / 60000) : '';
     } else {
       ui.total.textContent = formatScore(r.totals.score);
       ui.pen.textContent = showTotalsPen() && r.totals.lastMs ? formatMinutes(r.totals.lastMs / 60000) : '';
@@ -191,7 +197,7 @@ function draw(opts = {}) {
       if (v.pending) {
         cls += ' pending';
         if (model.mode === 'icpc') { main = '?'; sub = `${v.triesBefore} + ${v.pending}`; }
-        else { main = v.attempts ? formatScore(v.score) : '?'; sub = `+${v.pending} ?`; }
+        else { main = v.attempts ? formatScore(v.score, model.mode) : '?'; sub = `+${v.pending} ?`; }
       } else if (model.mode === 'icpc') {
         if (v.solved) {
           cls += first[p.alias]?.id === team.id ? ' first' : ' solved';
@@ -206,7 +212,7 @@ function draw(opts = {}) {
         if (v.full) cls += ' solved';
         else if (v.score > 0) { cls += ' partial'; cell.style.setProperty('--pct', max ? Math.round((v.score / max) * 100) : 50); }
         else cls += ' zero';
-        main = formatScore(v.score);
+        main = formatScore(v.score, model.mode);
         sub = v.attempts > 1 ? `${v.attempts} tries` : '';
       }
       if (opts.selected === k) cls += ' selected';
@@ -238,11 +244,13 @@ function draw(opts = {}) {
 }
 
 function statsText(totals) {
-  return model.mode === 'icpc' ? `${totals.solved} solved · ${totals.penalty} min` : `${formatScore(totals.score)} points`;
+  if (model.mode === 'icpc') return `${totals.solved} solved · ${totals.penalty} min`;
+  if (model.mode === 'icaic') return `${formatScore(totals.score, 'icaic')} pts · ${formatMinutes((totals.totalTimeMs || 0) / 60000)}`;
+  return `${formatScore(totals.score)} points`;
 }
 
 function shortTotal(totals) {
-  return model.mode === 'icpc' ? `${totals.solved} / ${totals.penalty}` : formatScore(totals.score);
+  return model.mode === 'icpc' ? `${totals.solved} / ${totals.penalty}` : formatScore(totals.score, model.mode);
 }
 
 let deltaTimer;
@@ -328,7 +336,7 @@ async function next() {
           if (diff > 0) showDelta(`+${diff} solved`);
         } else {
           const diff = nextRow.totals.score - prevRow.totals.score;
-          if (diff > 0) showDelta(`+${formatScore(diff)} pts`);
+          if (diff > 0) showDelta(`+${formatScore(diff, model.mode)} pts`);
         }
       }
       draw({ order: prevOrder, cursorId: act.teamId, flash: k });
@@ -367,7 +375,9 @@ function showOverlay(act) {
   $('awardTeam').classList.toggle('long', act.team.name.length > 28);
   $('awardStats').textContent = model.mode === 'icpc'
     ? `${act.totals.solved} solved · ${act.totals.penalty} penalty minutes`
-    : `${formatScore(act.totals.score)} points`;
+    : model.mode === 'icaic'
+      ? `${formatScore(act.totals.score, 'icaic')} points · ${formatMinutes((act.totals.totalTimeMs || 0) / 60000)} total time`
+      : `${formatScore(act.totals.score)} points`;
   ov.classList.remove('hidden');
   confetti($('confetti'), color, act.place <= 3 ? 260 : 120);
   if (autoplay) setAutoplay(false);

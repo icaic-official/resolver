@@ -64,7 +64,7 @@ label small {
   font-weight: 400;
 }
 
-input {
+input, select, textarea {
   font: inherit;
   font-size: 14px;
   color: #f2f4f8;
@@ -73,6 +73,16 @@ input {
   border-radius: 2px;
   padding: 9px 11px;
   width: 100%;
+}
+
+textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+
+label[hidden] {
+  display: none;
 }
 
 input[type="file"] {
@@ -100,7 +110,7 @@ input[type="file"]::file-selector-button:hover {
   background: #2a2e3d;
 }
 
-input:focus {
+input:focus, select:focus, textarea:focus {
   outline: 2px solid #d7ff3e;
   border-color: transparent;
 }

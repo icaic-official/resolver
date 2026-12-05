@@ -160,7 +160,8 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === '/api/demo' && method === 'POST') {
     const body = await readBody(req, 1024);
-    const data = generateDemo(body.mode === 'score' ? 'score' : 'icpc');
+    const mode = body.mode === 'icaic' ? 'icaic' : body.mode === 'score' ? 'score' : 'icpc';
+    const data = generateDemo(mode);
     await saveCache(data);
     return send(res, 200, { ok: true, summary: summarize(data) });
   }
