@@ -185,5 +185,31 @@ test('example Yandex Contest files in ./data parse cleanly, have frozen cells, a
     const parity = checkParity(model, data.expectedStandings);
     assert.equal(parity.ok, true, `${kind} example should pass parity`);
     assert.equal(parity.matched, model.teams.length);
+    assert.ok(model.teams.every((t) => t.country && t.flag), `${kind} example teams should have country flags`);
   }
+});
+
+test('optional country/flag column parses from submissions or backfills from leaderboard', () => {
+  const subs = [
+    'login,name,flag,problem,time,verdict',
+    't1,Team SG,sg,A,00:10:00,OK',
+    't2,Team NoFlag,,A,00:15:00,OK',
+    't3,Team Emoji,🇯🇵,A,00:20:00,OK',
+  ].join('\n');
+  const lb = [
+    'place,login,name,country,solved,penalty',
+    '1,t1,Team SG,SG,1,10',
+    '2,t2,Team NoFlag,KR,1,15',
+    '3,t3,Team Emoji,JP,1,20',
+  ].join('\n');
+
+  const data = buildUploadedContest(subs, lb);
+  const model = buildModel(data, { mode: 'icpc' });
+  assert.equal(model.teams.find((t) => t.login === 't1').flag, '🇸🇬');
+  assert.equal(model.teams.find((t) => t.login === 't2').flag, '🇰🇷');
+  assert.equal(model.teams.find((t) => t.login === 't3').flag, '🇯🇵');
+
+  // Without leaderboard backfill, blank country stays empty
+  const subsOnly = parseSubmissionsCsv(subs);
+  assert.equal(subsOnly.participants.find((p) => p.login === 't2').country, undefined);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore } from '../public/js/model.js';
+import { buildModel, rank, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../lib/demo.js';
 
 const min = (m) => m * 60000;
@@ -329,4 +329,26 @@ test('parseIcaicTasks parses higher/lower/default formats and ignores comments',
   assert.deepEqual(map.get('A'), { direction: 'higher', baseline: 0.6, sc: 0.95 });
   assert.deepEqual(map.get('B'), { direction: 'lower', baseline: 5, sc: 2 });
   assert.deepEqual(map.get('C'), { direction: 'higher', baseline: 0, sc: 10 });
+});
+
+test('countryToFlag converts ISO codes to flag emojis and preserves raw flags or blanks', () => {
+  assert.equal(countryToFlag('SG'), '🇸🇬');
+  assert.equal(countryToFlag('jp'), '🇯🇵');
+  assert.equal(countryToFlag(' 🇺🇸 '), '🇺🇸');
+  assert.equal(countryToFlag(''), '');
+  assert.equal(countryToFlag(null), '');
+
+  const data = contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK' },
+    { participantId: 2, problem: 'A', timeMs: min(20), verdict: 'OK' },
+  ], {
+    participants: [
+      { id: 1, login: 't1', name: 'One', country: 'SG' },
+      { id: 2, login: 't2', name: 'Two' },
+    ],
+  });
+  const m = buildModel(data);
+  assert.equal(m.teams.find((t) => t.id === 1).flag, '🇸🇬');
+  assert.equal(m.teams.find((t) => t.id === 1).country, 'SG');
+  assert.equal(m.teams.find((t) => t.id === 2).flag, '');
 });
