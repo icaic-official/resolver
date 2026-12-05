@@ -16,6 +16,13 @@ ADMIN_PASSWORD=secret npm start   # recommended: the cached results are spoilers
 npm test
 ```
 
+Or run with Docker Compose (persists settings and cached contest data in a named volume):
+
+```bash
+docker compose up         # http://localhost:3000  (admin: http://localhost:3000/admin)
+ADMIN_PASSWORD=secret docker compose up
+```
+
 ## Upload format (CSV / TSV)
 
 Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. A starter template can be
