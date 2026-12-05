@@ -7,13 +7,16 @@ import {
   parseCsv,
   parseTimeMs,
   parseSubmissionsCsv,
-  parseLeaderboardCsv,
-  buildUploadedContest,
   SUBMISSIONS_TEMPLATE,
-  LEADERBOARD_TEMPLATE,
 } from '../lib/import.js';
-import { buildModel, checkParity, countPendingCells } from '../public/js/model.js';
+import { buildModel, rank, countPendingCells } from '../public/js/model.js';
 import { generateDemo } from '../lib/demo.js';
+
+function finalRanking(model) {
+  const all = {};
+  for (const t of model.teams) for (const p of model.problems) all[`${t.id}|${p.alias}`] = true;
+  return rank(model, all);
+}
 
 test('parseCsv handles UTF-8 BOM, CRLF, quoted commas, escaped quotes, and TSV', () => {
   const csv = '\uFEFFlogin,name,problem\r\nteam01,"Alpha, ""The"" Team",A\r\n\r\nteam02,Beta,B\r\n';
@@ -41,23 +44,23 @@ test('parseTimeMs parses HH:MM:SS, units, and plain seconds', () => {
   assert.equal(parseTimeMs(''), null);
 });
 
-test('starter templates parse cleanly and pass parity check', () => {
-  const data = buildUploadedContest(SUBMISSIONS_TEMPLATE, LEADERBOARD_TEMPLATE, {
+test('starter submissions template parses cleanly and ranks correctly', () => {
+  const data = parseSubmissionsCsv(SUBMISSIONS_TEMPLATE, {
     contestName: 'Template Contest',
     durationMinutes: 300,
   });
   assert.equal(data.problems.length, 2);
   assert.equal(data.participants.length, 2);
   assert.equal(data.submissions.length, 5);
-  assert.equal(data.expectedStandings.length, 2);
 
   const model = buildModel(data, { freezeMinutes: 240 });
-  const parity = checkParity(model, data.expectedStandings);
-  assert.equal(parity.ok, true);
-  assert.equal(parity.matched, 2);
-  assert.equal(parity.mismatched, 0);
-  assert.equal(parity.missing, 0);
-  assert.equal(parity.extra, 0);
+  const rows = finalRanking(model);
+  assert.equal(rows[0].team.login, 'team02');
+  assert.equal(rows[0].totals.solved, 2);
+  assert.equal(rows[0].totals.penalty, 283);
+  assert.equal(rows[1].team.login, 'team01');
+  assert.equal(rows[1].totals.solved, 2);
+  assert.equal(rows[1].totals.penalty, 319);
 });
 
 test('parseSubmissionsCsv infers scoring mode, natural problem order, and virtual flag', () => {
@@ -78,74 +81,17 @@ test('parseSubmissionsCsv infers scoring mode, natural problem order, and virtua
   assert.ok(data.warnings.some((w) => w.includes('virtual participation')));
 });
 
-test('parseSubmissionsCsv and parseLeaderboardCsv reject missing required columns', () => {
+test('parseSubmissionsCsv rejects missing required columns', () => {
   assert.throws(() => parseSubmissionsCsv('login,problem,time\nu1,A,00:10:00'), /verdict/);
-  assert.throws(() => parseLeaderboardCsv('place,name\n1,Team A'), /login/);
 });
 
-test('checkParity detects mismatches, extra teams, missing teams, and tie ranges', () => {
-  const subs = [
-    'login,name,problem,time,verdict',
-    'alice,Alice,A,00:10:00,CE',
-    'alice,Alice,A,00:20:00,OK',
-    'bob,Bob,A,00:20:00,OK',
-    'jury,Jury Test,A,00:05:00,OK',
-  ].join('\n');
-
-  // Expected leaderboard assumes CE counts as +20 penalty, jury is excluded, and charlie is missing
-  const lb = [
-    'rank,login,name,solved,penalty',
-    '1,bob,Bob,1,20',
-    '2,alice,Alice,1,40',
-    '3,charlie,Charlie,0,0',
-  ].join('\n');
-
-  const data = buildUploadedContest(subs, lb);
-  const modelDefault = buildModel(data, { mode: 'icpc' });
-  const p1 = checkParity(modelDefault, data.expectedStandings);
-  assert.equal(p1.ok, false);
-  assert.equal(p1.extra, 1); // jury
-  assert.equal(p1.missing, 1); // charlie
-  assert.equal(p1.mismatched, 2); // alice & bob places/penalty differ due to jury + countCE=false
-
-  // Fixing settings (exclude jury, enable countCE) fixes alice & bob; only charlie remains missing
-  const modelFixed = buildModel(data, { mode: 'icpc', countCE: true, excluded: 'jury' });
-  const p2 = checkParity(modelFixed, data.expectedStandings);
-  assert.equal(p2.matched, 2);
-  assert.equal(p2.mismatched, 0);
-  assert.equal(p2.extra, 0);
-  assert.equal(p2.missing, 1);
-  assert.equal(p2.missingRows[0].login, 'charlie');
-});
-
-test('checkParity works in scoring mode and supports tie ranges', () => {
-  const subs = [
-    'login,problem,time,verdict,score',
-    't1,A,00:10:00,OK,100',
-    't2,A,00:20:00,PT,75.5',
-    't3,A,00:30:00,PT,75.5',
-  ].join('\n');
-  const lb = [
-    'place,login,score',
-    '1,t1,100',
-    '2-3,t2,75.5',
-    '2-3,t3,75.5',
-  ].join('\n');
-
-  const data = buildUploadedContest(subs, lb);
-  const model = buildModel(data, { mode: 'score' });
-  const parity = checkParity(model, data.expectedStandings);
-  assert.equal(parity.ok, true);
-  assert.equal(parity.matched, 3);
-});
-
-test('demo data passes parity check in ICPC, scoring, and ICAIC modes', () => {
+test('demo data builds valid models in ICPC, scoring, and ICAIC modes', () => {
   for (const mode of ['icpc', 'score', 'icaic']) {
     const data = generateDemo(mode);
     const model = buildModel(data, { mode });
-    const parity = checkParity(model, data.expectedStandings);
-    assert.equal(parity.ok, true, `demo ${mode} should pass parity`);
-    assert.equal(parity.matched, model.teams.length);
+    assert.equal(model.mode, mode);
+    assert.ok(model.teams.length > 0);
+    assert.ok(countPendingCells(model) > 0, `demo ${mode} should have frozen cells`);
   }
 });
 
@@ -157,22 +103,19 @@ test('parseSubmissionsCsv supports optional ICAIC selected/test_score/test_verdi
     't1,Team One,B,00:40:00,OK,3,true,3,OK',
     't2,Team Two,B,00:50:00,OK,2.5,true,2.5,OK',
   ].join('\n');
-  const lb = [
-    'place,login,score',
-    '1,t2,187.8307',
-    '2,t1,153.4392',
-  ].join('\n');
 
-  const data = buildUploadedContest(subs, lb, { contestName: 'ICAIC Test' });
+  const data = parseSubmissionsCsv(subs, { contestName: 'ICAIC Test' });
   assert.equal(data.contest.standingsPlugin, 'icaic');
   const model = buildModel(data, { icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
   assert.equal(model.mode, 'icaic');
-  const parity = checkParity(model, data.expectedStandings);
-  assert.equal(parity.ok, true);
-  assert.equal(parity.matched, 2);
+  const rows = finalRanking(model);
+  assert.equal(rows[0].team.login, 't2');
+  assert.ok(Math.abs(rows[0].totals.score - 187.8307) < 1e-4);
+  assert.equal(rows[1].team.login, 't1');
+  assert.ok(Math.abs(rows[1].totals.score - 153.4392) < 1e-4);
 });
 
-test('example CSV files in ./data parse cleanly, have frozen cells, and pass parity', () => {
+test('example submissions CSV files in ./data parse cleanly and have frozen cells', () => {
   const dataDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
   for (const [prefix, expectedMode] of [
     ['yandex-icpc', 'icpc'],
@@ -180,40 +123,27 @@ test('example CSV files in ./data parse cleanly, have frozen cells, and pass par
     ['icaic-demo', 'icaic'],
   ]) {
     const subs = fs.readFileSync(path.join(dataDir, `${prefix}-submissions.csv`), 'utf8');
-    const lb = fs.readFileSync(path.join(dataDir, `${prefix}-leaderboard.csv`), 'utf8');
-    const data = buildUploadedContest(subs, lb, { contestName: prefix });
+    const data = parseSubmissionsCsv(subs, { contestName: prefix });
     assert.equal(data.warnings.length, 0, `${prefix} should have no warnings`);
     const model = buildModel(data);
     assert.equal(model.mode, expectedMode);
     assert.ok(countPendingCells(model) > 0, `${prefix} should have frozen cells to resolve`);
-    const parity = checkParity(model, data.expectedStandings);
-    assert.equal(parity.ok, true, `${prefix} example should pass parity`);
-    assert.equal(parity.matched, model.teams.length);
     assert.ok(model.teams.every((t) => t.country && t.flag), `${prefix} example teams should have country flags`);
   }
 });
 
-test('optional country/flag column parses from submissions or backfills from leaderboard', () => {
+test('optional country/flag column parses from submissions', () => {
   const subs = [
     'login,name,flag,problem,time,verdict',
     't1,Team SG,sg,A,00:10:00,OK',
     't2,Team NoFlag,,A,00:15:00,OK',
     't3,Team Emoji,🇯🇵,A,00:20:00,OK',
   ].join('\n');
-  const lb = [
-    'place,login,name,country,solved,penalty',
-    '1,t1,Team SG,SG,1,10',
-    '2,t2,Team NoFlag,KR,1,15',
-    '3,t3,Team Emoji,JP,1,20',
-  ].join('\n');
 
-  const data = buildUploadedContest(subs, lb);
+  const data = parseSubmissionsCsv(subs);
   const model = buildModel(data, { mode: 'icpc' });
   assert.equal(model.teams.find((t) => t.login === 't1').flag, '🇸🇬');
-  assert.equal(model.teams.find((t) => t.login === 't2').flag, '🇰🇷');
+  assert.equal(model.teams.find((t) => t.login === 't2').flag, '');
   assert.equal(model.teams.find((t) => t.login === 't3').flag, '🇯🇵');
-
-  // Without leaderboard backfill, blank country stays empty
-  const subsOnly = parseSubmissionsCsv(subs);
-  assert.equal(subsOnly.participants.find((p) => p.login === 't2').country, undefined);
+  assert.equal(data.participants.find((p) => p.login === 't2').country, undefined);
 });

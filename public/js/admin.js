@@ -1,5 +1,3 @@
-import { buildModel, checkParity } from './model.js';
-
 const $ = (id) => document.getElementById(id);
 let state = null;
 
@@ -28,22 +26,7 @@ function renderDataStatus() {
     `${d.participants?.length || 0} teams`,
     `${d.submissions?.length || 0} submissions`,
   ];
-  const expected = d.expectedStandings || d.yandexStandings || null;
-  let kind = '';
-  if (expected?.length) {
-    const model = buildModel(d, state.settings);
-    const parity = checkParity(model, expected);
-    if (parity) {
-      if (parity.ok) {
-        parts.push('parity OK');
-        kind = 'ok';
-      } else {
-        parts.push(`parity ${parity.matched}/${parity.totalExpected}`);
-        kind = 'error';
-      }
-    }
-  }
-  setStatus(el, `Loaded: ${parts.join(' · ')}`, kind);
+  setStatus(el, `Loaded: ${parts.join(' · ')}`);
 }
 
 function syncModeFields() {
@@ -95,7 +78,6 @@ $('dataForm').addEventListener('submit', async (e) => {
     setStatus($('dataStatus'), 'Select a submissions CSV file first.', 'error');
     return;
   }
-  const lbFile = $('leaderboardFile').files[0];
 
   btn.disabled = true;
   setStatus($('dataStatus'), 'Loading…');
@@ -104,15 +86,13 @@ $('dataForm').addEventListener('submit', async (e) => {
       await api('/api/cache', { method: 'POST', body: await subFile.text() });
     } else {
       const submissionsCsv = await subFile.text();
-      const leaderboardCsv = lbFile ? await lbFile.text() : '';
       const contestName = $('title').value.trim() || subFile.name.replace(/\.[^.]+$/, '');
       await api('/api/upload', {
         method: 'POST',
-        body: JSON.stringify({ submissionsCsv, leaderboardCsv, contestName }),
+        body: JSON.stringify({ submissionsCsv, contestName }),
       });
     }
     $('submissionsFile').value = '';
-    $('leaderboardFile').value = '';
     await load();
   } catch (err) {
     setStatus($('dataStatus'), err.message, 'error');

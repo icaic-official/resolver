@@ -6,8 +6,7 @@ one by one from the bottom up. Teams move up as they gain places, and each prize
 award card once their place is final.
 
 Designed to work with **any competition platform** using a fixed CSV/TSV upload format (easy to produce from
-Yandex Contest exports or custom scripts), with an **optional final leaderboard upload** for automated parity
-checking before the live presentation.
+Yandex Contest exports or custom scripts).
 
 No dependencies. It needs only Node.js 18 or newer.
 
@@ -19,10 +18,10 @@ npm test
 
 ## Upload format (CSV / TSV)
 
-Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. Starter templates can be
-downloaded directly from `/admin` (`/api/template/submissions` and `/api/template/leaderboard`).
+Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. A starter template can be
+downloaded from `/api/template/submissions`.
 
-### 1. Submissions CSV (required)
+### Submissions CSV
 
 Header columns (case-insensitive, any column order):
 
@@ -49,29 +48,6 @@ id,login,name,country,problem,time,verdict,score
 5,team01,Gradient Descenders,SG,B,04:35:00,OK,
 ```
 
-### 2. Final leaderboard CSV (optional, for parity checking)
-
-Upload the official final standings to verify that the resolver's replayed final standings match 100% before
-going on stage.
-
-| Column | Required | Description |
-|---|---|---|
-| `place` (or `rank`) | Yes | Final rank (integer, e.g. `1`, `2`; tie ranges like `2-3` are accepted as `2`). |
-| `login` | Yes | Participant/team identifier matching `login` in the submissions CSV. |
-| `name` | No | Display name (shown if the team is missing from computed standings). |
-| `country` (or `flag`) | No | Optional 2-letter ISO country code or flag emoji (also backfills teams missing a country in the submissions CSV). |
-| `solved` | No | Number of problems solved (ICPC mode). |
-| `penalty` | No | Total penalty (ICPC mode). |
-| `score` | No | Total score (Scoring mode; also used as `solved` in ICPC mode if `solved` is omitted). |
-
-Example:
-
-```csv
-place,login,name,country,solved,penalty,score
-1,team02,Neural Owls,JP,2,283,
-2,team01,Gradient Descenders,SG,2,319,
-```
-
 ### Transforming from Yandex Contest exports
 
 Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON from scripts) map directly:
@@ -84,13 +60,9 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 
 ## Presentation workflow
 
-1. Open `/admin`. Upload your **Submissions CSV** and optionally your **Final leaderboard CSV**, along with
-   an optional contest name and duration.
-2. Check the **Parity check** banner and **Preview** table in Section 4. Adjust settings (scoring rules,
-   freeze time, penalty, CE handling, excluded jury accounts, display names) until parity passes cleanly.
-3. Optionally **Export cache JSON** as a backup. You can import it on the presentation machine to run
-   fully offline.
-4. Open `/` on the projector and press **F11** for fullscreen.
+1. Open `/admin`. Upload your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
+   and scoring mode.
+2. Open `/` on the projector and press **F11** for fullscreen.
 
 | Key | Action |
 |---|---|
@@ -151,18 +123,17 @@ One award per line: `place[-place]: Title #color`, for example:
   "problems": [{ "alias": "A", "name": "A" }],
   "participants": [{ "id": "team01", "login": "team01", "name": "…" }],
   "submissions": [{ "id": 1, "participantId": "team01", "problem": "A", "timeMs": 123456, "verdict": "OK", "score": null }],
-  "expectedStandings": [{ "place": 1, "login": "team01", "name": "…", "solved": 2, "penalty": 319, "score": null }],
   "warnings": []
 }
 ```
 
 ## Layout
 
-* `server.js`: static files plus a JSON API (`/api/state`, `/api/settings`, `/api/upload`, `/api/leaderboard`, `/api/template/*`, `/api/demo`, `/api/cache`)
-* `lib/import.js`: CSV/TSV parser and importer for submissions and optional parity leaderboards
+* `server.js`: static files plus a JSON API (`/api/state`, `/api/settings`, `/api/upload`, `/api/template/submissions`, `/api/demo`, `/api/cache`)
+* `lib/import.js`: CSV/TSV parser and importer for contest submissions
 * `lib/store.js`: settings and cache on disk (`DATA_DIR`, default `./data`)
 * `lib/demo.js`: demo contest generator
-* `public/js/model.js`: scoring, parity checking, and the resolver state machine (shared by the browser and tests)
+* `public/js/model.js`: scoring and the resolver state machine (shared by the browser and tests)
 * `public/js/app.js`, `public/resolver.css`: the presentation screen
 * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `public/admin.html`, `public/js/admin.js`: the admin page
