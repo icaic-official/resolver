@@ -1,9 +1,0 @@
-.git
-.gitignore
-.dockerignore
-Dockerfile
-compose.yaml
-README.md
-node_modules
-test
-data

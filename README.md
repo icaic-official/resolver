@@ -1,32 +1,32 @@
 # ICPC-style Contest Resolver
 
-A small, dependency-free web app that imports contest submission data and plays it back as an ICPC-style
-resolver for a prize ceremony. The board starts at the frozen standings, and frozen submissions are revealed
-one by one from the bottom up. Teams move up as they gain places, and each prize winner gets a full-screen
-award card once their place is final.
+A small, dependency-free static web app that imports contest submission data in the browser and plays it back as an
+ICPC-style resolver for a prize ceremony. The board starts at the frozen standings, and frozen submissions are revealed
+one by one from the bottom up. Teams move up as they gain places, and each prize winner gets a full-screen award card
+once their place is final.
 
-Designed to work with **any competition platform** using a fixed CSV/TSV upload format (easy to produce from
-Yandex Contest exports or custom scripts).
+Designed to work with **any competition platform** using a fixed CSV/TSV upload format (easy to produce from Yandex
+Contest exports or custom scripts).
 
-No dependencies. It needs only Node.js 18 or newer.
+No backend and no runtime dependencies. Everything runs client-side in the browser—uploaded CSV/JSON files and settings
+are cached locally in the browser (`IndexedDB` + `localStorage`), so the app can be hosted directly on **GitHub Pages**
+or any static file host.
+
+## Deployment (GitHub Pages)
+
+This repository includes `.github/workflows/pages.yml`, which automatically deploys `public/` to GitHub Pages on every
+push to `main`.
+
+To run locally for development (optional, uses Node.js 18+ only as a static file server):
 
 ```bash
-npm start                 # http://localhost:3000  (admin: http://localhost:3000/admin)
-ADMIN_PASSWORD=secret npm start   # recommended: the cached results are spoilers
+npm start                 # http://localhost:3000  (admin: http://localhost:3000/admin.html)
 npm test
-```
-
-Or run with Docker Compose (persists settings and cached contest data in a named volume):
-
-```bash
-docker compose up         # http://localhost:3000  (admin: http://localhost:3000/admin)
-ADMIN_PASSWORD=secret docker compose up
 ```
 
 ## Upload format (CSV / TSV)
 
-Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. A starter template can be
-downloaded from `/api/template/submissions`.
+Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported.
 
 ### Submissions CSV
 
@@ -67,9 +67,9 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 
 ## Presentation workflow
 
-1. Open `/admin`. Upload your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
-   and scoring mode.
-2. Open `/` on the projector and press **F11** for fullscreen.
+1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
+   and scoring mode. Data is parsed and cached locally in your browser—nothing is sent to a server.
+2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
 
 | Key | Action |
 |---|---|
@@ -80,7 +80,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 | R R | restart |
 | Esc | dismiss award or stop autoplay |
 
-Progress is saved in the browser's localStorage, so an accidental reload resumes where you left off.
+Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
 
 ### Awards
 
@@ -114,33 +114,18 @@ One award per line: `place[-place]: Title #color`, for example:
   * Full IEEE 754 double precision is used for normalization, summation, and ranking; scores display to 4 decimal places.
   * Ties are broken by lower total submission time summed across tasks that beat the baseline (using the earlier
     submission if two earn the same task score; other tasks and failed runs add no time). Remaining ties share a rank.
-* Submissions still being judged, or after the contest end (upsolving), are ignored. You can include
-  post-end submissions in the settings.
-* Set **Freeze time, minutes from start** in the admin page (for example `240` for the last hour of a
-  5-hour contest).
-
-## Cache format
-
-`data/cache.json` (the previous one is kept as `cache.previous.json`):
-
-```jsonc
-{
-  "source": "upload", "contestId": "icaic-2026", "fetchedAt": "…",
-  "contest": { "name": "…", "startTime": null, "duration": 18000, "freezeTime": null, "standingsPlugin": "acm" },
-  "problems": [{ "alias": "A", "name": "A" }],
-  "participants": [{ "id": "team01", "login": "team01", "name": "…" }],
-  "submissions": [{ "id": 1, "participantId": "team01", "problem": "A", "timeMs": 123456, "verdict": "OK", "score": null }],
-  "warnings": []
-}
-```
+* Submissions still being judged, or after the contest end (upsolving), are ignored.
 
 ## Layout
 
-* `server.js`: static files plus a JSON API (`/api/state`, `/api/settings`, `/api/upload`, `/api/template/submissions`, `/api/demo`, `/api/cache`)
-* `lib/import.js`: CSV/TSV parser and importer for contest submissions
-* `lib/store.js`: settings and cache on disk (`DATA_DIR`, default `./data`)
-* `lib/demo.js`: demo contest generator
-* `public/js/model.js`: scoring and the resolver state machine (shared by the browser and tests)
-* `public/js/app.js`, `public/resolver.css`: the presentation screen
-* `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
-* `public/admin.html`, `public/js/admin.js`: the admin page
+* `public/`: static site deployed to GitHub Pages
+  * `public/index.html`, `public/js/app.js`, `public/resolver.css`: the presentation screen
+  * `public/admin.html`, `public/js/admin.js`, `public/admin.css`: the admin page
+  * `public/js/import.js`: client-side CSV/TSV parser and importer for contest submissions
+  * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
+  * `public/js/model.js`: scoring and the resolver state machine (shared by the browser and tests)
+  * `public/js/demo.js`: demo contest generator
+  * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
+* `server.js`: optional zero-dependency static file server for local development
+* `.github/workflows/pages.yml`: GitHub Actions workflow to deploy `public/` to GitHub Pages
+* `data/`: example submissions CSV files

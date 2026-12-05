@@ -8,9 +8,9 @@ import {
   parseTimeMs,
   parseSubmissionsCsv,
   SUBMISSIONS_TEMPLATE,
-} from '../lib/import.js';
+} from '../public/js/import.js';
 import { buildModel, rank, countPendingCells } from '../public/js/model.js';
-import { generateDemo } from '../lib/demo.js';
+import { generateDemo } from '../public/js/demo.js';
 
 function finalRanking(model) {
   const all = {};

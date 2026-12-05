@@ -1,12 +1,8 @@
+import { parseSubmissionsCsv } from './import.js';
+import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
+
 const $ = (id) => document.getElementById(id);
 let state = null;
-
-async function api(path, opts = {}) {
-  const res = await fetch(path, { cache: 'no-store', headers: { 'Content-Type': 'application/json' }, ...opts });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-  return body;
-}
 
 function setStatus(el, text, kind = '') {
   el.textContent = text;
@@ -26,7 +22,7 @@ function renderDataStatus() {
     `${d.participants?.length || 0} teams`,
     `${d.submissions?.length || 0} submissions`,
   ];
-  setStatus(el, `Loaded: ${parts.join(' · ')}`);
+  setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }
 
 function syncModeFields() {
@@ -35,7 +31,7 @@ function syncModeFields() {
 }
 
 async function load() {
-  state = await api('/api/state');
+  state = await loadState();
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
   $('mode').value = state.settings?.mode ?? 'auto';
@@ -52,14 +48,11 @@ $('settingsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
-    await api('/api/settings', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: $('title').value,
-        subtitle: $('subtitle').value,
-        mode: $('mode').value,
-        icaicTasks: $('icaicTasks').value,
-      }),
+    saveSettings({
+      title: $('title').value,
+      subtitle: $('subtitle').value,
+      mode: $('mode').value,
+      icaicTasks: $('icaicTasks').value,
     });
     await load();
     setStatus($('saved'), 'Saved', 'ok');
@@ -82,16 +75,23 @@ $('dataForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   setStatus($('dataStatus'), 'Loading…');
   try {
+    const text = await subFile.text();
+    let data;
     if (subFile.name.toLowerCase().endsWith('.json')) {
-      await api('/api/cache', { method: 'POST', body: await subFile.text() });
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error('Invalid JSON file.');
+      }
+      const err = validateCache(data);
+      if (err) throw new Error(`Invalid cache file: ${err}`);
+      data.importedAt = new Date().toISOString();
     } else {
-      const submissionsCsv = await subFile.text();
+      if (!text.trim()) throw new Error('Please select a non-empty submissions CSV file.');
       const contestName = $('title').value.trim() || subFile.name.replace(/\.[^.]+$/, '');
-      await api('/api/upload', {
-        method: 'POST',
-        body: JSON.stringify({ submissionsCsv, contestName }),
-      });
+      data = parseSubmissionsCsv(text, { contestName });
     }
+    await saveCache(data);
     $('submissionsFile').value = '';
     await load();
   } catch (err) {

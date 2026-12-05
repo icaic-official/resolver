@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel, rank, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
-import { generateDemo } from '../lib/demo.js';
+import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
 

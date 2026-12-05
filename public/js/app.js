@@ -1,4 +1,5 @@
 import { buildModel, rank, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes } from './model.js';
+import { loadState } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,8 +22,7 @@ let resetArmed = 0;
 const rowEls = new Map();
 
 async function init() {
-  const res = await fetch('/api/state', { cache: 'no-store' });
-  const state = await res.json();
+  const state = await loadState();
   settings = state.settings;
   if (!state.data) {
     $('app').classList.add('hidden');

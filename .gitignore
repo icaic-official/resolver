@@ -1,6 +1,1 @@
 node_modules/
-# Local runtime settings and cached contest results
-data/settings.json
-data/cache.json
-data/cache.previous.json
-data/*.tmp
