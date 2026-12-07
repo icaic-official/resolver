@@ -38,9 +38,13 @@
       <label>
         <span>Score sort order</span>
         <select id="scoreSort">
-          <option value="desc">Descending (highest first)</option>
-          <option value="asc">Ascending (lowest first)</option>
+          <option value="desc">Descending (higher score is better)</option>
+          <option value="asc">Ascending (lower score is better)</option>
         </select>
+      </label>
+      <label id="startingScoreWrap" hidden>
+        <span>Starting score <small>(initial score per problem for ascending sort)</small></span>
+        <input id="startingScore" type="number" step="any" placeholder="e.g. 100">
       </label>
       <label id="icaicTasksWrap" hidden>
         <span>ICAIC task normalization <small>(alias: higher|lower baseline sc)</small></span>

@@ -1,5 +1,5 @@
 import { parseSubmissionsCsv } from './import.js';
-import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs } from './model.js';
+import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs, parseStartingScore } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,10 @@ function renderDataStatus() {
 
 function syncModeFields() {
   const mode = $('mode').value;
+  const sort = $('scoreSort').value;
   $('icaicTasksWrap').hidden = mode !== 'icaic' && !$('icaicTasks').value.trim();
+  $('startingScoreWrap').hidden = sort !== 'asc';
+  $('startingScore').required = sort === 'asc';
 }
 
 async function load() {
@@ -47,16 +50,25 @@ async function load() {
   $('mode').value = state.settings?.mode ?? 'auto';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   $('scoreSort').value = state.settings?.scoreSort === 'asc' ? 'asc' : 'desc';
+  $('startingScore').value = state.settings?.startingScore ?? '';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
   syncModeFields();
   renderDataStatus();
 }
 
 $('mode').addEventListener('change', syncModeFields);
+$('scoreSort').addEventListener('change', syncModeFields);
 
 $('settingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('saveSettings');
+  const scoreSort = $('scoreSort').value === 'asc' ? 'asc' : 'desc';
+  const startingScoreRaw = $('startingScore').value.trim();
+  if (scoreSort === 'asc' && parseStartingScore(startingScoreRaw) == null) {
+    setStatus($('saved'), 'Enter a valid numeric starting score for ascending sort.', 'error');
+    $('startingScore').focus();
+    return;
+  }
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
@@ -70,7 +82,8 @@ $('settingsForm').addEventListener('submit', async (e) => {
       subtitle: $('subtitle').value,
       mode: $('mode').value,
       freezeMinutes: freezeRaw,
-      scoreSort: $('scoreSort').value,
+      scoreSort,
+      startingScore: startingScoreRaw,
       icaicTasks: $('icaicTasks').value,
     });
     await load();

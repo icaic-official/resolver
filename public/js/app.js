@@ -1,4 +1,4 @@
-import { buildModel, rank, sortRanking, normalizeScoreSort, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes, formatTimeMs } from './model.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, parseStartingScore, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes, formatTimeMs } from './model.js';
 import { loadState, saveSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,7 +9,7 @@ const msSetting = (val, fallback) => {
   return val !== '' && val != null && Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 
-let model, resolver, settings, storageKey;
+let rawData, model, resolver, settings, storageKey;
 let sortOrder = 'desc';
 let rowH = 48;
 let busy = false;
@@ -22,6 +22,18 @@ let podiumPlaces = [];
 let resetArmed = 0;
 const rowEls = new Map();
 
+function setupModel() {
+  model = buildModel(rawData, settings);
+  resolver = new Resolver(model);
+  sortOrder = normalizeScoreSort(settings.scoreSort);
+  totalPending = countPendingCells(model);
+  const progressSettings = model.mode === 'score'
+    ? settings
+    : (({ scoreSort: _ignoredSort, startingScore: _ignoredStart, ...rest }) => rest)(settings);
+  storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(progressSettings))}`;
+  restore();
+}
+
 async function init() {
   const state = await loadState();
   settings = state.settings;
@@ -30,13 +42,8 @@ async function init() {
     $('empty').classList.remove('hidden');
     return;
   }
-  model = buildModel(state.data, settings);
-  resolver = new Resolver(model);
-  sortOrder = normalizeScoreSort(settings.scoreSort);
-  totalPending = countPendingCells(model);
-  const { scoreSort: _ignoredSort, ...progressSettings } = settings;
-  storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${state.data.importedAt || ''}:${hash(JSON.stringify(progressSettings))}`;
-  restore();
+  rawData = state.data;
+  setupModel();
 
   document.title = model.title;
   $('title').textContent = model.title;
@@ -148,20 +155,50 @@ function flagHtml(team) {
   return `<span class="team-flag"${title}>${esc(team.flag)}</span>`;
 }
 
+function orderedRows(ranking) {
+  return model.mode === 'score' ? ranking : sortRanking(ranking, sortOrder);
+}
+
 function updateSortButton() {
   const btn = $('sortScoreBtn');
   if (!btn) return;
   const label = model.mode === 'icpc' ? 'solved' : 'score';
   const asc = sortOrder === 'asc';
   btn.querySelector('.sort-arrow').textContent = asc ? '↑' : '↓';
-  btn.setAttribute('aria-label', `Sort by ${label}: ${asc ? 'ascending (lowest first)' : 'descending (highest first)'}`);
+  const descText = model.mode === 'score'
+    ? (asc ? 'ascending (lower is better)' : 'descending (higher is better)')
+    : (asc ? 'ascending (lowest first)' : 'descending (highest first)');
+  btn.setAttribute('aria-label', `Sort by ${label}: ${descText}`);
   btn.parentElement?.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
 }
 
 function toggleSortOrder() {
   if (busy) return;
-  sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
-  try { settings = saveSettings({ scoreSort: sortOrder }); } catch { settings = { ...settings, scoreSort: sortOrder }; }
+  const nextSort = sortOrder === 'asc' ? 'desc' : 'asc';
+  const patch = { scoreSort: nextSort };
+  if (model.mode === 'score' && nextSort === 'asc' && parseStartingScore(settings.startingScore) == null) {
+    const input = window.prompt('Enter starting score per problem for ascending sort (e.g. 100):', '');
+    if (input === null) return;
+    if (parseStartingScore(input.trim()) == null) {
+      toast('Enter a valid numeric starting score');
+      return;
+    }
+    patch.startingScore = input.trim();
+  }
+  sortOrder = nextSort;
+  try { settings = saveSettings(patch); } catch { settings = { ...settings, ...patch }; }
+  if (model.mode === 'score') {
+    if (overlayAct) hideOverlay();
+    if (autoplay) setAutoplay(false);
+    setupModel();
+    buildBoard();
+    layout();
+    drawInstant();
+    toast(sortOrder === 'asc'
+      ? `Score order: ascending (lower is better · start ${formatScore(model.startingScore)})`
+      : 'Score order: descending (higher is better)');
+    return;
+  }
   updateSortButton();
   draw();
   const label = model.mode === 'icpc' ? 'Solved' : 'Score';
@@ -171,14 +208,14 @@ function toggleSortOrder() {
 /**
  * Renders the board.
  * opts.revealed – revealed set to show (defaults to current state)
- * opts.order    – ranking rows defining vertical positions (defaults to sorted ranking of opts.revealed)
+ * opts.order    – ranking rows defining vertical positions (defaults to ordered ranking of opts.revealed)
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate; opts.moving – team id
  */
 function draw(opts = {}) {
   lastDrawOpts = opts;
   const revealed = opts.revealed || resolver.state.revealed;
   const ranking = rank(model, revealed);
-  const order = opts.order || sortRanking(ranking, sortOrder);
+  const order = opts.order || orderedRows(ranking);
   const pos = new Map(order.map((r, i) => [r.team.id, i]));
   const byTeam = new Map(ranking.map((r) => [r.team.id, r]));
   const cursorId = 'cursorId' in opts ? opts.cursorId : resolver.cursorTeamId();
@@ -238,10 +275,22 @@ function draw(opts = {}) {
           main = `−${v.attempts}`;
         }
       } else if (v.attempts) {
-        const max = model.maxScore[p.alias] || 0;
-        if (v.full) cls += ' solved';
-        else if (v.score > 0) { cls += ' partial'; cell.style.setProperty('--pct', max ? Math.round((v.score / max) * 100) : 50); }
-        else cls += ' zero';
+        if (model.mode === 'score' && model.scoreSort === 'asc') {
+          const start = model.startingScore;
+          const best = model.minScore?.[p.alias] ?? start;
+          if (v.full) cls += ' solved';
+          else if (v.score < start) {
+            cls += ' partial';
+            const span = start - best;
+            const pct = span > 0 ? Math.max(0, Math.min(100, Math.round(((start - v.score) / span) * 100))) : 50;
+            cell.style.setProperty('--pct', pct);
+          } else cls += ' zero';
+        } else {
+          const max = model.maxScore[p.alias] || 0;
+          if (v.full) cls += ' solved';
+          else if (v.score > 0) { cls += ' partial'; cell.style.setProperty('--pct', max ? Math.round((v.score / max) * 100) : 50); }
+          else cls += ' zero';
+        }
         main = formatScore(v.score, model.mode);
         sub = v.attempts > 1 ? `${v.attempts} tries` : '';
       }
@@ -253,12 +302,12 @@ function draw(opts = {}) {
     });
   }
 
-  // keep the cursor row on screen (~70% down in descending order, ~30% down in ascending order)
+  // keep the cursor row on screen (~70% down normally, ~30% down if display-reversed)
   const visible = Math.max(1, Math.floor($('viewport').clientHeight / rowH));
   const maxScroll = Math.max(0, model.teams.length - visible);
   let top = 0;
   const focusId = opts.moving ?? cursorId;
-  const anchor = sortOrder === 'asc' ? 0.3 : 0.7;
+  const anchor = model.mode !== 'score' && sortOrder === 'asc' ? 0.3 : 0.7;
   if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * anchor)));
   $('rows').style.transform = `translateY(${-top * rowH}px)`;
 
@@ -353,7 +402,7 @@ async function next() {
   const gen = ++animGen;
   try {
     const prevRevealed = { ...resolver.state.revealed };
-    const prevOrder = sortRanking(rank(model, prevRevealed), sortOrder);
+    const prevOrder = orderedRows(rank(model, prevRevealed));
     const act = resolver.next();
     persist();
     if (act.type === 'reveal') {
@@ -367,6 +416,9 @@ async function next() {
         if (model.mode === 'icpc') {
           const diff = nextRow.totals.solved - prevRow.totals.solved;
           if (diff > 0) showDelta(`+${diff} solved`);
+        } else if (model.mode === 'score' && model.scoreSort === 'asc') {
+          const diff = prevRow.totals.score - nextRow.totals.score;
+          if (diff > 0) showDelta(`−${formatScore(diff, model.mode)} pts`);
         } else {
           const diff = nextRow.totals.score - prevRow.totals.score;
           if (diff > 0) showDelta(`+${formatScore(diff, model.mode)} pts`);

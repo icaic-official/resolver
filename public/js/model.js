@@ -9,7 +9,8 @@ export const DEFAULT_SETTINGS = {
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
-  scoreSort: 'desc',         // display order: 'desc' (highest first) | 'asc' (lowest first)
+  scoreSort: 'desc',         // 'desc' (higher score is better) | 'asc' (lower score is better)
+  startingScore: '',         // manual initial score per problem when scoreSort === 'asc'
   icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
@@ -253,7 +254,10 @@ export function buildModel(data, settingsIn = {}) {
     ? a - b
     : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
+  const scoreSort = normalizeScoreSort(settings.scoreSort);
+  const startingScore = scoreSort === 'asc' ? (parseStartingScore(settings.startingScore) ?? 0) : 0;
   const maxScore = {};
+  const minScore = {};
   let icaicUseTestEval = false;
   for (const s of subs) {
     if (!aliases.has(s.problem)) continue;
@@ -283,7 +287,10 @@ export function buildModel(data, settingsIn = {}) {
       selected,
       frozen: s.timeMs >= freezeMs,
     });
-    if (Number(s.score) > (maxScore[s.problem] ?? 0)) maxScore[s.problem] = Number(s.score);
+    if (rawScore != null) {
+      if (rawScore > (maxScore[s.problem] ?? 0)) maxScore[s.problem] = rawScore;
+      if (minScore[s.problem] == null || rawScore < minScore[s.problem]) minScore[s.problem] = rawScore;
+    }
   }
 
   // ICAIC Section 2.7 & 2.8: submission selection and per-task normalization targets
@@ -345,6 +352,8 @@ export function buildModel(data, settingsIn = {}) {
 
   const model = {
     mode,
+    scoreSort,
+    startingScore,
     settings,
     title: settings.title || contest.name || 'Contest',
     subtitle: settings.subtitle,
@@ -353,6 +362,7 @@ export function buildModel(data, settingsIn = {}) {
     hasFreeze: Number.isFinite(freezeMs),
     penaltyMinutes: Number(settings.penaltyMinutes) || 0,
     maxScore,
+    minScore,
     icaic,
     icaicUseTestEval,
     awards: parseAwards(settings.awards),
@@ -376,7 +386,13 @@ export function buildModel(data, settingsIn = {}) {
       }
       let pending = all.length - before.length;
       if (mode === 'icpc' && frozen.solved) pending = 0;
-      if (mode === 'score' && maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) pending = 0;
+      if (mode === 'score') {
+        if (scoreSort === 'asc') {
+          if (minScore[p.alias] != null && frozen.bestMs != null && frozen.score <= minScore[p.alias]) pending = 0;
+        } else if (maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) {
+          pending = 0;
+        }
+      }
       if (mode === 'icaic' && frozen.score >= 100) pending = 0;
       cells[p.alias] = { frozen, final, pending, triesBefore: before.length };
     }
@@ -424,6 +440,18 @@ export function evalCell(model, alias, subs) {
     }
     return { score: bestScore, bestMs, attempts: subs.length, full: bestScore >= 100 };
   }
+  if (model.scoreSort === 'asc') {
+    let score = model.startingScore;
+    let bestMs = null;
+    for (const s of subs) {
+      if (s.rawScore != null && s.rawScore < score) {
+        score = s.rawScore;
+        bestMs = s.timeMs;
+      }
+    }
+    const best = model.minScore?.[alias];
+    return { score, bestMs, attempts: subs.length, full: bestMs != null && best != null && score <= best };
+  }
   let score = 0;
   let bestMs = null;
   for (const s of subs) {
@@ -466,7 +494,9 @@ function totals(model, team, revealed) {
   for (const p of model.problems) {
     const v = cellView(team, p.alias, revealed);
     score += v.score;
-    if (v.score > 0 && v.bestMs != null) lastMs = Math.max(lastMs, v.bestMs);
+    if (v.bestMs != null && (model.scoreSort === 'asc' ? v.score < model.startingScore : v.score > 0)) {
+      lastMs = Math.max(lastMs, v.bestMs);
+    }
     if (v.pending) pending++;
   }
   return { score: Math.round(score * 1e6) / 1e6, lastMs, pending };
@@ -478,7 +508,7 @@ function compareKey(model, a, b) {
     if (b.score !== a.score) return b.score - a.score;
     return a.totalTimeMs - b.totalTimeMs;
   }
-  const d = b.score - a.score;
+  const d = model.scoreSort === 'asc' ? a.score - b.score : b.score - a.score;
   if (d) return d;
   return model.settings.scoreTiebreak === 'lastImprovement' ? a.lastMs - b.lastMs : 0;
 }
@@ -501,6 +531,12 @@ export function rank(model, revealed = {}) {
 
 export function normalizeScoreSort(value) {
   return value === 'asc' ? 'asc' : 'desc';
+}
+
+export function parseStartingScore(value) {
+  if (value === '' || value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 /** Orders ranked rows for display: 'desc' (highest score first) or 'asc' (lowest score first). */
