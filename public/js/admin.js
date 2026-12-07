@@ -1,4 +1,5 @@
 import { parseSubmissionsCsv } from './import.js';
+import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,15 @@ function renderDataStatus() {
     `${d.participants?.length || 0} teams`,
     `${d.submissions?.length || 0} submissions`,
   ];
+  try {
+    const model = buildModel(d, state.settings);
+    if (model.hasFreeze) {
+      const pending = countPendingCells(model);
+      const isManual = parseFreezeMs(state.settings?.freezeMinutes) != null;
+      const suffix = isManual ? '' : ' (auto)';
+      parts.push(`Frozen at ${formatTimeMs(model.freezeMs)}${suffix} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
+    }
+  } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }
 
@@ -35,6 +45,7 @@ async function load() {
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
   $('mode').value = state.settings?.mode ?? 'auto';
+  $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   $('scoreSort').value = state.settings?.scoreSort === 'asc' ? 'asc' : 'desc';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
   syncModeFields();
@@ -49,10 +60,16 @@ $('settingsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
+    const freezeRaw = $('freezeMinutes').value.trim();
+    const parsedFreeze = parseFreezeMs(freezeRaw);
+    if (freezeRaw && !Number.isFinite(parsedFreeze)) {
+      throw new Error('Invalid freeze time. Use HH:MM:SS, HH:MM, or minutes from start (e.g. 04:00:00 or 240).');
+    }
     saveSettings({
       title: $('title').value,
       subtitle: $('subtitle').value,
       mode: $('mode').value,
+      freezeMinutes: freezeRaw,
       scoreSort: $('scoreSort').value,
       icaicTasks: $('icaicTasks').value,
     });

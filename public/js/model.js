@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   subtitle: 'Final Results',
   mode: 'auto',              // 'auto' | 'icpc' | 'score' | 'icaic'
   durationMinutes: '',       // contest duration in minutes; '' = use the contest's duration (or unlimited)
-  freezeMinutes: '',         // minutes from start; '' = use the contest's freezeTime
+  freezeMinutes: '',         // freeze time from start (HH:MM:SS, HH:MM, or minutes); '' = contest default
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
@@ -149,6 +149,53 @@ function parseNameOverrides(text) {
   return map;
 }
 
+/**
+ * Parses a manual freeze time from contest start into milliseconds.
+ * Accepted formats:
+ *  - empty / null / undefined: returns null (use contest default)
+ *  - HH:MM:SS or HH:MM:SS.sss (e.g. "04:00:00", "3:30:15")
+ *  - HH:MM (e.g. "4:00", "03:30")
+ *  - explicit units: "<num>h", "<num>m"/"<num>min", "<num>s"/"<num>sec", "<num>ms"
+ *  - plain non-negative number: minutes from contest start (e.g. "240" or 240)
+ * Returns NaN for unrecognized or negative values.
+ */
+export function parseFreezeMs(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 60000) : NaN;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+
+  const hms = /^(\d+):([0-5]?\d):([0-5]?\d(?:\.\d+)?)$/.exec(s);
+  if (hms) {
+    return Math.round(((Number(hms[1]) * 3600) + (Number(hms[2]) * 60) + Number(hms[3])) * 1000);
+  }
+
+  const hm = /^(\d+):([0-5]?\d)$/.exec(s);
+  if (hm) {
+    return Math.round(((Number(hm[1]) * 3600) + (Number(hm[2]) * 60)) * 1000);
+  }
+
+  const withUnit = /^(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds|ms)$/i.exec(s);
+  if (withUnit) {
+    const val = Number(withUnit[1]);
+    if (!Number.isFinite(val)) return NaN;
+    const unit = withUnit[2].toLowerCase();
+    if (unit === 'ms') return Math.round(val);
+    if (unit.startsWith('s')) return Math.round(val * 1000);
+    if (unit.startsWith('h')) return Math.round(val * 3600000);
+    return Math.round(val * 60000);
+  }
+
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const val = Number(s);
+    return Number.isFinite(val) ? Math.round(val * 60000) : NaN;
+  }
+
+  return NaN;
+}
+
 /** Builds the immutable contest model from cached data + settings. */
 export function buildModel(data, settingsIn = {}) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
@@ -160,8 +207,9 @@ export function buildModel(data, settingsIn = {}) {
   }
 
   let freezeMs = Infinity;
-  if (settings.freezeMinutes !== '' && settings.freezeMinutes != null && Number.isFinite(Number(settings.freezeMinutes))) {
-    freezeMs = Number(settings.freezeMinutes) * 60000;
+  const parsedFreeze = parseFreezeMs(settings.freezeMinutes);
+  if (parsedFreeze != null && Number.isFinite(parsedFreeze)) {
+    freezeMs = parsedFreeze;
   } else if (contest.freezeTime != null && contest.freezeTime > 0 && contest.freezeTime * 1000 < durationMs) {
     freezeMs = contest.freezeTime * 1000;
   }
@@ -577,4 +625,13 @@ export function formatMinutes(min) {
   const h = Math.floor(min / 60);
   const m = Math.floor(min % 60);
   return `${h}:${String(m).padStart(2, '0')}`;
+}
+
+export function formatTimeMs(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const hm = `${h}:${String(m).padStart(2, '0')}`;
+  return s ? `${hm}:${String(s).padStart(2, '0')}` : hm;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, sortRanking, normalizeScoreSort, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, Resolver, parseAwards, parseIcaicTasks, parseFreezeMs, countPendingCells, formatScore, formatTimeMs, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -380,4 +380,58 @@ test('sortRanking orders rows descending (default) or ascending while preserving
   ]);
   // Original array is not mutated
   assert.deepEqual(rows.map((r) => r.team.name), ['X', 'Y', 'Z']);
+});
+
+test('parseFreezeMs and formatTimeMs handle HH:MM:SS, HH:MM, units, minutes, zero, and invalid inputs', () => {
+  assert.equal(parseFreezeMs(''), null);
+  assert.equal(parseFreezeMs('   '), null);
+  assert.equal(parseFreezeMs(null), null);
+  assert.equal(parseFreezeMs(240), 240 * 60000);
+  assert.equal(parseFreezeMs('240'), 240 * 60000);
+  assert.equal(parseFreezeMs(0), 0);
+  assert.equal(parseFreezeMs('0'), 0);
+  assert.equal(parseFreezeMs('00:00:00'), 0);
+  assert.equal(parseFreezeMs('04:00:00'), 4 * 3600000);
+  assert.equal(parseFreezeMs('03:30:15'), (3 * 3600 + 30 * 60 + 15) * 1000);
+  assert.equal(parseFreezeMs('4:00'), 4 * 3600000);
+  assert.equal(parseFreezeMs('3:45'), (3 * 60 + 45) * 60000);
+  assert.equal(parseFreezeMs('4h'), 4 * 3600000);
+  assert.equal(parseFreezeMs('210m'), 210 * 60000);
+  assert.equal(parseFreezeMs('90s'), 90000);
+  assert.equal(parseFreezeMs('5000ms'), 5000);
+  assert.ok(Number.isNaN(parseFreezeMs('-5')));
+  assert.ok(Number.isNaN(parseFreezeMs('abc')));
+  assert.ok(Number.isNaN(parseFreezeMs('1:99:00')));
+
+  assert.equal(formatTimeMs(0), '0:00');
+  assert.equal(formatTimeMs(4 * 3600000), '4:00');
+  assert.equal(formatTimeMs((3 * 3600 + 30 * 60 + 15) * 1000), '3:30:15');
+});
+
+test('manual freeze time starts resolver from the frozen state at that exact time', () => {
+  const data = contest([
+    { participantId: 1, problem: 'A', timeMs: min(30), verdict: 'OK' },
+    { participantId: 2, problem: 'A', timeMs: min(120), verdict: 'OK' },
+    { participantId: 2, problem: 'B', timeMs: min(150), verdict: 'OK' },
+    { participantId: 3, problem: 'A', timeMs: min(200), verdict: 'OK' },
+  ]);
+
+  // Manual freeze at 02:00:00 (120 min): submission at 30m is visible, submissions at >= 120m are frozen.
+  const m = buildModel(data, { freezeMinutes: '02:00:00' });
+  assert.equal(m.hasFreeze, true);
+  assert.equal(m.freezeMs, 120 * 60000);
+  assert.equal(countPendingCells(m), 3);
+
+  const initial = rank(m);
+  assert.deepEqual(initial.map((r) => [r.team.name, r.totals.solved, r.totals.pending]), [
+    ['X', 1, 0],
+    ['Y', 0, 2],
+    ['Z', 0, 1],
+  ]);
+
+  // Manual freeze at 00:00:00 freezes all submissions.
+  const mZero = buildModel(data, { freezeMinutes: '00:00:00' });
+  assert.equal(mZero.freezeMs, 0);
+  assert.equal(countPendingCells(mZero), 4);
+  assert.deepEqual(rank(mZero).map((r) => r.totals.solved), [0, 0, 0]);
 });

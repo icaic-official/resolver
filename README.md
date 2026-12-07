@@ -68,7 +68,9 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 ## Presentation workflow
 
 1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
-   and scoring mode. Data is parsed and cached locally in your browser—nothing is sent to a server.
+   scoring mode, and **Freeze time** (`HH:MM:SS`, `HH:MM`, or minutes from contest start). The resolver starts from
+   the frozen standings at that time, with submissions at or after the freeze time hidden until revealed. Data is
+   parsed and cached locally in your browser—nothing is sent to a server.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
 
 | Key | Action |

@@ -1,4 +1,4 @@
-import { buildModel, rank, sortRanking, normalizeScoreSort, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes } from './model.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes, formatTimeMs } from './model.js';
 import { loadState, saveSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -268,7 +268,7 @@ function draw(opts = {}) {
   if (resolver.state.done) { st.className = 'status final'; stText.textContent = 'Final standings'; }
   else if (resolver.state.cursor == null) {
     st.className = 'status frozen';
-    stText.textContent = model.hasFreeze ? `Frozen at ${formatMinutes(model.freezeMs / 60000)} · ${pendingLeft} to reveal` : 'Standings';
+    stText.textContent = model.hasFreeze ? `Frozen at ${formatTimeMs(model.freezeMs)} · ${pendingLeft} to reveal` : 'Standings';
   } else { st.className = 'status resolving'; stText.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
   $('bar').style.width = `${totalPending ? ((totalPending - pendingLeft) / totalPending) * 100 : resolver.state.done ? 100 : 0}%`;
   drawSide(ranking, cursorId, revealed, pendingLeft, opts.selected);
