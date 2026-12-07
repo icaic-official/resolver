@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, sortRanking, normalizeScoreSort, parseStartingScore, Resolver, parseAwards, parseIcaicTasks, parseFreezeMs, countPendingCells, formatScore, formatTimeMs, countryToFlag } from '../public/js/model.js';
+import { buildModel, rank, normalizeScoreDirection, parseStartingScore, Resolver, parseAwards, parseIcaicTasks, parseFreezeMs, countPendingCells, formatScore, formatTimeMs, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -353,33 +353,37 @@ test('countryToFlag converts ISO codes to flag emojis and preserves raw flags or
   assert.equal(m.teams.find((t) => t.id === 2).flag, '');
 });
 
-test('sortRanking orders rows descending (default) or ascending while preserving places', () => {
-  const m = buildModel(contest([
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 100 },
+test('score mode ascending (default): #1 is the highest score, last is the lowest, problems start at 0', () => {
+  assert.equal(normalizeScoreDirection('lower'), 'lower');
+  assert.equal(normalizeScoreDirection('higher'), 'higher');
+  assert.equal(normalizeScoreDirection('invalid'), 'higher');
+
+  const subs = [
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'PT', score: 25 },
     { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'PT', score: 60 },
-    { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'PT', score: 25 },
-  ]), { mode: 'score' });
-  const rows = rank(m);
-
-  assert.equal(normalizeScoreSort('asc'), 'asc');
-  assert.equal(normalizeScoreSort('desc'), 'desc');
-  assert.equal(normalizeScoreSort('invalid'), 'desc');
-
-  const desc = sortRanking(rows, 'desc');
-  assert.deepEqual(desc.map((r) => [r.team.name, r.totals.score, r.place]), [
-    ['X', 100, 1],
+    { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'OK', score: 100 },
+    { participantId: 3, problem: 'B', timeMs: min(30), verdict: 'PT', score: 5 },
+  ];
+  const m = buildModel(contest(subs), { mode: 'score' });
+  assert.equal(m.lowerIsBetter, false);
+  assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [
+    ['Z', 105, 1],
     ['Y', 60, 2],
-    ['Z', 25, 3],
+    ['X', 25, 3],
   ]);
+  // A starting score has no effect unless lower-is-better is selected.
+  const withStart = buildModel(contest(subs), { mode: 'score', scoreDirection: 'higher', startingScore: '100' });
+  assert.deepEqual(rank(withStart).map((r) => r.totals.score), [105, 60, 25]);
+});
 
-  const asc = sortRanking(rows, 'asc');
-  assert.deepEqual(asc.map((r) => [r.team.name, r.totals.score, r.place]), [
-    ['Z', 25, 3],
-    ['Y', 60, 2],
-    ['X', 100, 1],
-  ]);
-  // Original array is not mutated
-  assert.deepEqual(rows.map((r) => r.team.name), ['X', 'Y', 'Z']);
+test('score direction only applies to scoring mode', () => {
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK' },
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'WA' },
+  ]), { mode: 'icpc', scoreDirection: 'lower' });
+  assert.equal(m.lowerIsBetter, false);
+  assert.equal(m.needsStartingScore, false);
+  assert.deepEqual(rank(m).slice(0, 2).map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 2]]);
 });
 
 test('parseFreezeMs and formatTimeMs handle HH:MM:SS, HH:MM, units, minutes, zero, and invalid inputs', () => {
@@ -436,9 +440,10 @@ test('manual freeze time starts resolver from the frozen state at that exact tim
   assert.deepEqual(rank(mZero).map((r) => r.totals.solved), [0, 0, 0]);
 });
 
-test('score mode ascending: lower score ranks #1, unattempted problems use manual startingScore, resolver moves improved teams up', () => {
+test('score mode descending (loss): lowest score ranks #1, every problem defaults to the starting score, resolver starts from the freeze and moves improved teams up', () => {
   assert.equal(parseStartingScore('100'), 100);
-  assert.equal(parseStartingScore('0'), 0);
+  assert.equal(parseStartingScore('-2.5'), -2.5);
+  assert.equal(parseStartingScore('0'), null); // the default must not be 0
   assert.equal(parseStartingScore(''), null);
   assert.equal(parseStartingScore('abc'), null);
 
@@ -456,7 +461,13 @@ test('score mode ascending: lower score ranks #1, unattempted problems use manua
     // Team Z: A=120 (worse than startingScore 100 -> stays 100), B=50 -> total 150
     { participantId: 3, problem: 'A', timeMs: min(30), verdict: 'PT', score: 120 },
     { participantId: 3, problem: 'B', timeMs: min(35), verdict: 'PT', score: 50 },
-  ]), { mode: 'score', scoreSort: 'asc', startingScore: '100', awards: '1: 1st Place\n2: 2nd Place' });
+  ]), { mode: 'score', scoreDirection: 'lower', startingScore: '100', awards: '1: 1st Place\n2: 2nd Place' });
+  assert.equal(m.lowerIsBetter, true);
+  assert.equal(m.needsStartingScore, false);
+  // Y's post-freeze submissions are hidden at the start: B still shows the default.
+  const y = m.teams.find((t) => t.id === 2);
+  assert.deepEqual([y.cells.A.frozen.score, y.cells.B.frozen.score, y.cells.B.frozen.attempts], [40, 100, 0]);
+  assert.equal(countPendingCells(m), 2);
 
   // Frozen standings: X (10, #1), Y (140, #2), Z (150, #3)
   assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [
@@ -481,4 +492,16 @@ test('score mode ascending: lower score ranks #1, unattempted problems use manua
     ['X', 2, 10],
     ['Y', 1, 0],
   ]);
+});
+
+test('descending scoring without a valid starting score is flagged instead of silently using 0', () => {
+  const subs = [{ participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 3 }];
+  for (const startingScore of ['', '0', 'abc']) {
+    assert.equal(buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore }).needsStartingScore, true);
+  }
+  const ok = buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50' });
+  assert.equal(ok.needsStartingScore, false);
+  // Teams without any submission sit at the default on every problem (2 problems x 50).
+  const all = buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50', showInactive: true });
+  assert.deepEqual(rank(all).map((r) => [r.team.name, r.totals.score, r.place]), [['X', 53, 1], ['Y', 100, 2], ['Z', 100, 2]]);
 });

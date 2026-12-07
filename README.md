@@ -68,7 +68,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 ## Presentation workflow
 
 1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
-   scoring mode, and **Freeze time** (`HH:MM:SS`, `HH:MM`, or minutes from contest start). The resolver starts from
+   scoring mode, score direction, and **Freeze time** (`HH:MM:SS`, `HH:MM`, or minutes from contest start). The resolver starts from
    the frozen standings at that time, with submissions at or after the freeze time hidden until revealed. Data is
    parsed and cached locally in your browser—nothing is sent to a server.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
@@ -79,7 +79,6 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 | ← / Backspace | undo |
 | F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place) |
 | A | autoplay on/off (pauses at each award) |
-| S | toggle score sort order between descending (higher is better) and ascending (lower is better, with a manually configured starting score per problem); also clickable on the Score header or configurable in `admin.html` |
 | R R | restart |
 | Esc | dismiss award or stop autoplay |
 
@@ -100,7 +99,17 @@ One award per line: `place[-place]: Title #color`, for example:
 
 * **ICPC**: problems solved, then penalty (solve minute + 20 per earlier rejected attempt). Compilation
   errors are ignored unless you enable counting them. Equal solved and penalty share a place.
-* **Scoring**: sum of the best score per problem. In **descending** mode (default), higher scores are better and problems start at `0`. In **ascending** mode (for loss/error metrics), lower scores are better (`0` ranks `#1`), and the user manually configures the **Starting score** per problem. Ties share a place, or are optionally broken by the earlier time of the last improvement. A problem counts as "full" at the best score anyone achieved on it.
+* **Scoring**: sum of the best score per problem, with the **Score direction** set on the admin page:
+  * **Ascending** (default, higher is better): every problem starts at `0`, the best submission is the highest one,
+    `#1` is the highest total and the last place the lowest.
+  * **Descending** (lower is better, for loss/error values): every team starts every problem at the **Starting score**
+    set on the admin page (required, must not be `0`), the best submission is the lowest one, `#1` is the lowest
+    total and the last place the highest. A submission worse than the starting score does not change it. The resolver
+    refuses to start until a starting score is set.
+
+  Ties share a place, or are optionally broken by the earlier time of the last improvement. A problem counts as
+  "full" at the best score anyone achieved on it. The direction is ignored in ICPC and ICAIC modes, which define
+  their own ordering.
 * **ICAIC** (`mode: "icaic"`): implements the [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html):
   * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
     to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,

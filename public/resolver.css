@@ -134,23 +134,6 @@ html, body {
 .row.head > div { text-align: center; overflow: hidden; }
 .row.head .c-team { text-align: left; padding-left: .8em; }
 .row.head .c-total { color: var(--nus-orange-soft); font-weight: 800; }
-.sort-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: .18em;
-  width: 100%; padding: .18em .15em; margin: 0;
-  background: transparent; border: 1px solid transparent; border-radius: 5px;
-  color: inherit; font: inherit; text-transform: inherit; letter-spacing: .04em;
-  cursor: pointer; white-space: nowrap;
-  transition: background-color .2s, border-color .2s, color .2s;
-}
-.sort-btn:hover, .sort-btn:focus-visible {
-  background: rgba(255, 122, 0, 0.14);
-  border-color: rgba(255, 122, 0, 0.45);
-  color: #fff;
-  outline: none;
-}
-.sort-btn .sort-arrow {
-  font-size: 1.05em; line-height: 1; color: var(--nus-orange-soft);
-}
 .row.head .c-prob { line-height: 1; letter-spacing: .04em; font-size: min(1em, calc(var(--cellw) * .32)); }
 .row.head .c-prob small {
   display: block; font-size: .56em; font-weight: 500; text-transform: none; letter-spacing: 0;

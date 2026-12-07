@@ -9,8 +9,9 @@ export const DEFAULT_SETTINGS = {
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
-  scoreSort: 'desc',         // 'desc' (higher score is better) | 'asc' (lower score is better)
-  startingScore: '',         // manual initial score per problem when scoreSort === 'asc'
+  scoreDirection: 'higher',  // score mode: 'higher' (ascending scores, #1 = highest total)
+                             //           | 'lower' (descending loss values, #1 = lowest total)
+  startingScore: '',         // 'lower' only: non-zero default score of every team on every problem
   icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
@@ -254,8 +255,10 @@ export function buildModel(data, settingsIn = {}) {
     ? a - b
     : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
-  const scoreSort = normalizeScoreSort(settings.scoreSort);
-  const startingScore = scoreSort === 'asc' ? (parseStartingScore(settings.startingScore) ?? 0) : 0;
+  // The direction only applies to plain scoring; ICPC and ICAIC define their own ordering.
+  const lowerIsBetter = mode === 'score' && normalizeScoreDirection(settings.scoreDirection) === 'lower';
+  const parsedStart = lowerIsBetter ? parseStartingScore(settings.startingScore) : null;
+  const startingScore = parsedStart ?? 0;
   const maxScore = {};
   const minScore = {};
   let icaicUseTestEval = false;
@@ -352,8 +355,10 @@ export function buildModel(data, settingsIn = {}) {
 
   const model = {
     mode,
-    scoreSort,
+    lowerIsBetter,
     startingScore,
+    // Lower-is-better needs a default score from the admin page; without it the board is meaningless.
+    needsStartingScore: lowerIsBetter && parsedStart == null,
     settings,
     title: settings.title || contest.name || 'Contest',
     subtitle: settings.subtitle,
@@ -387,7 +392,7 @@ export function buildModel(data, settingsIn = {}) {
       let pending = all.length - before.length;
       if (mode === 'icpc' && frozen.solved) pending = 0;
       if (mode === 'score') {
-        if (scoreSort === 'asc') {
+        if (lowerIsBetter) {
           if (minScore[p.alias] != null && frozen.bestMs != null && frozen.score <= minScore[p.alias]) pending = 0;
         } else if (maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) {
           pending = 0;
@@ -440,7 +445,8 @@ export function evalCell(model, alias, subs) {
     }
     return { score: bestScore, bestMs, attempts: subs.length, full: bestScore >= 100 };
   }
-  if (model.scoreSort === 'asc') {
+  if (model.lowerIsBetter) {
+    // Every team starts the problem at the configured default; only a lower submission improves it.
     let score = model.startingScore;
     let bestMs = null;
     for (const s of subs) {
@@ -494,7 +500,7 @@ function totals(model, team, revealed) {
   for (const p of model.problems) {
     const v = cellView(team, p.alias, revealed);
     score += v.score;
-    if (v.bestMs != null && (model.scoreSort === 'asc' ? v.score < model.startingScore : v.score > 0)) {
+    if (v.bestMs != null && (model.lowerIsBetter ? v.score < model.startingScore : v.score > 0)) {
       lastMs = Math.max(lastMs, v.bestMs);
     }
     if (v.pending) pending++;
@@ -508,12 +514,12 @@ function compareKey(model, a, b) {
     if (b.score !== a.score) return b.score - a.score;
     return a.totalTimeMs - b.totalTimeMs;
   }
-  const d = model.scoreSort === 'asc' ? a.score - b.score : b.score - a.score;
+  const d = model.lowerIsBetter ? a.score - b.score : b.score - a.score;
   if (d) return d;
   return model.settings.scoreTiebreak === 'lastImprovement' ? a.lastMs - b.lastMs : 0;
 }
 
-/** Returns teams ordered best-first, each with { team, totals, place }. */
+/** Returns teams ordered best-first (#1 first), each with { team, totals, place }. */
 export function rank(model, revealed = {}) {
   const rows = model.teams.map((team) => ({ team, totals: totals(model, team, revealed) }));
   // Among tied teams, those with unrevealed cells go last: they are resolved first, so when the
@@ -529,19 +535,15 @@ export function rank(model, revealed = {}) {
   return rows;
 }
 
-export function normalizeScoreSort(value) {
-  return value === 'asc' ? 'asc' : 'desc';
+export function normalizeScoreDirection(value) {
+  return value === 'lower' ? 'lower' : 'higher';
 }
 
+/** Default score for lower-is-better scoring: any finite number except 0, else null. */
 export function parseStartingScore(value) {
-  if (value === '' || value == null) return null;
+  if (value == null || String(value).trim() === '') return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** Orders ranked rows for display: 'desc' (highest score first) or 'asc' (lowest score first). */
-export function sortRanking(rows, order = 'desc') {
-  return normalizeScoreSort(order) === 'asc' ? [...rows].reverse() : [...rows];
+  return Number.isFinite(n) && n !== 0 ? n : null;
 }
 
 export function countPendingCells(model) {

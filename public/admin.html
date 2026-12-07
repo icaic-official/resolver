@@ -36,14 +36,14 @@
         <input id="freezeMinutes" autocomplete="off" placeholder="e.g. 04:00:00 or 240">
       </label>
       <label>
-        <span>Score sort order</span>
-        <select id="scoreSort">
-          <option value="desc">Descending (higher score is better)</option>
-          <option value="asc">Ascending (lower score is better)</option>
+        <span>Score direction <small>(Scoring mode)</small></span>
+        <select id="scoreDirection">
+          <option value="higher">Ascending: higher is better (#1 = highest score)</option>
+          <option value="lower">Descending: lower is better, e.g. loss (#1 = lowest score)</option>
         </select>
       </label>
       <label id="startingScoreWrap" hidden>
-        <span>Starting score <small>(initial score per problem for ascending sort)</small></span>
+        <span>Starting score <small>(every team starts each problem at this value; must not be 0)</small></span>
         <input id="startingScore" type="number" step="any" placeholder="e.g. 100">
       </label>
       <label id="icaicTasksWrap" hidden>
@@ -74,7 +74,6 @@
         <li><span class="keys"><kbd>←</kbd> <kbd>Backspace</kbd></span><span>Undo last step</span></li>
         <li><span class="keys"><kbd>A</kbd></span><span>Toggle autoplay</span></li>
         <li><span class="keys"><kbd>F</kbd></span><span>Skip to award zone</span></li>
-        <li><span class="keys"><kbd>S</kbd></span><span>Toggle ascending / descending score sort</span></li>
         <li><span class="keys"><kbd>R</kbd> <kbd>R</kbd></span><span>Restart from frozen standings</span></li>
         <li><span class="keys"><kbd>Esc</kbd></span><span>Dismiss award or stop autoplay</span></li>
         <li><span class="keys"><kbd>F11</kbd></span><span>Toggle fullscreen</span></li>

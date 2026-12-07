@@ -1,5 +1,5 @@
 import { parseSubmissionsCsv } from './import.js';
-import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs, parseStartingScore } from './model.js';
+import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs, parseStartingScore, resolveMode } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,7 @@ function renderDataStatus() {
   ];
   try {
     const model = buildModel(d, state.settings);
+    if (model.needsStartingScore) parts.push('Starting score missing: set it before opening the resolver');
     if (model.hasFreeze) {
       const pending = countPendingCells(model);
       const isManual = parseFreezeMs(state.settings?.freezeMinutes) != null;
@@ -35,12 +36,20 @@ function renderDataStatus() {
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }
 
+/** Lower-is-better scoring is chosen and applies to the selected (or auto-detected) scoring mode. */
+function lowerIsBetterSelected() {
+  if ($('scoreDirection').value !== 'lower') return false;
+  const mode = $('mode').value;
+  if (mode === 'auto' && state?.data) return resolveMode({ mode }, state.data.contest) === 'score';
+  return mode === 'auto' || mode === 'score';
+}
+
 function syncModeFields() {
   const mode = $('mode').value;
-  const sort = $('scoreSort').value;
+  const lower = lowerIsBetterSelected();
   $('icaicTasksWrap').hidden = mode !== 'icaic' && !$('icaicTasks').value.trim();
-  $('startingScoreWrap').hidden = sort !== 'asc';
-  $('startingScore').required = sort === 'asc';
+  $('startingScoreWrap').hidden = !lower;
+  $('startingScore').required = lower;
 }
 
 async function load() {
@@ -49,7 +58,7 @@ async function load() {
   $('subtitle').value = state.settings?.subtitle ?? '';
   $('mode').value = state.settings?.mode ?? 'auto';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
-  $('scoreSort').value = state.settings?.scoreSort === 'asc' ? 'asc' : 'desc';
+  $('scoreDirection').value = state.settings?.scoreDirection === 'lower' ? 'lower' : 'higher';
   $('startingScore').value = state.settings?.startingScore ?? '';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
   syncModeFields();
@@ -57,15 +66,15 @@ async function load() {
 }
 
 $('mode').addEventListener('change', syncModeFields);
-$('scoreSort').addEventListener('change', syncModeFields);
+$('scoreDirection').addEventListener('change', syncModeFields);
 
 $('settingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('saveSettings');
-  const scoreSort = $('scoreSort').value === 'asc' ? 'asc' : 'desc';
+  const scoreDirection = $('scoreDirection').value === 'lower' ? 'lower' : 'higher';
   const startingScoreRaw = $('startingScore').value.trim();
-  if (scoreSort === 'asc' && parseStartingScore(startingScoreRaw) == null) {
-    setStatus($('saved'), 'Enter a valid numeric starting score for ascending sort.', 'error');
+  if (lowerIsBetterSelected() && parseStartingScore(startingScoreRaw) == null) {
+    setStatus($('saved'), 'Enter a non-zero starting score for descending (lower is better) scoring.', 'error');
     $('startingScore').focus();
     return;
   }
@@ -82,7 +91,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
       subtitle: $('subtitle').value,
       mode: $('mode').value,
       freezeMinutes: freezeRaw,
-      scoreSort,
+      scoreDirection,
       startingScore: startingScoreRaw,
       icaicTasks: $('icaicTasks').value,
     });
