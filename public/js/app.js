@@ -162,6 +162,8 @@ function flagHtml(team) {
  * Renders the board.
  * opts.revealed – revealed set to show (defaults to current state)
  * opts.order    – ranking rows defining vertical positions (defaults to the ranking of opts.revealed, #1 on top)
+ * opts.places   – ranking rows whose place numbers are shown (defaults to the ranking of opts.revealed),
+ *                  so a team's new place can appear only once it has slid there
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate; opts.moving – team id
  */
 function draw(opts = {}) {
@@ -171,6 +173,7 @@ function draw(opts = {}) {
   const order = opts.order || ranking;
   const pos = new Map(order.map((r, i) => [r.team.id, i]));
   const byTeam = new Map(ranking.map((r) => [r.team.id, r]));
+  const placeOf = new Map((opts.places || ranking).map((r) => [r.team.id, r.place]));
   const cursorId = 'cursorId' in opts ? opts.cursorId : resolver.cursorTeamId();
 
   // first solver per problem among visible results
@@ -194,7 +197,8 @@ function draw(opts = {}) {
     ui.el.classList.toggle('awarded', Boolean(awarded));
     if (awarded?.color) ui.el.style.setProperty('--award', awarded.color); else ui.el.style.removeProperty('--award');
 
-    ui.place.textContent = r.place;
+    const shownPlace = String(placeOf.get(team.id) ?? r.place);
+    if (ui.place.textContent !== shownPlace) ui.place.textContent = shownPlace;
     if (model.mode === 'icpc') {
       ui.total.textContent = r.totals.solved;
       ui.pen.textContent = r.totals.penalty;
@@ -276,7 +280,7 @@ function draw(opts = {}) {
     stText.textContent = `${model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Contest start'} · ${pendingLeft} to reveal`;
   } else { st.className = 'status resolving'; stText.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
   $('bar').style.width = `${totalPending ? ((totalPending - pendingLeft) / totalPending) * 100 : resolver.state.done ? 100 : 0}%`;
-  drawSide(ranking, cursorId, revealed, pendingLeft, opts.selected);
+  drawSide(ranking, cursorId, revealed, pendingLeft, opts.selected, placeOf);
 }
 
 function statsText(totals) {
@@ -300,13 +304,13 @@ function showDelta(text) {
 }
 
 /** Side panel: the team being resolved, and the award places decided so far. */
-function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null) {
+function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null, placeOf = null) {
   const cur = cursorId != null ? ranking.find((r) => r.team.id === cursorId) : null;
   const done = resolver.state.done;
   const doneReveals = Math.max(0, totalPending - pendingLeft);
   $('spotK').textContent = done ? 'Resolved' : cur ? 'Resolving Now' : model.freezeMs > 0 ? 'Standings Frozen' : 'Contest Start';
   $('spotCount').textContent = totalPending ? `${doneReveals} / ${totalPending}` : '';
-  $('spotRank').innerHTML = cur ? `#${cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
+  $('spotRank').innerHTML = cur ? `#${placeOf?.get(cur.team.id) ?? cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
   $('spotName').innerHTML = cur
     ? `${flagHtml(cur.team)}${esc(cur.team.name)}`
     : esc(done ? 'Final standings' : `${pendingLeft} hidden ${pendingLeft === 1 ? 'result' : 'results'}`);
@@ -380,11 +384,12 @@ async function next() {
           if (diff > 0) showDelta(`+${formatScore(diff, model.mode)} pts`);
         }
       }
-      draw({ order: prevOrder, cursorId: act.teamId, flash: k });
+      // Scores update now, but places keep their old numbers until the row has slid into its new spot.
+      draw({ order: prevOrder, places: prevOrder, cursorId: act.teamId, flash: k });
       if (act.toIndex !== act.fromIndex) {
         await sleep(550);
         if (gen !== animGen) return;
-        draw({ cursorId: act.teamId, moving: act.teamId });
+        draw({ cursorId: act.teamId, moving: act.teamId, places: prevOrder });
         await sleep(1100);
         if (gen !== animGen) return;
         draw();
