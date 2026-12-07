@@ -77,7 +77,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 | ← / Backspace | undo |
 | F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place) |
 | A | autoplay on/off (pauses at each award) |
-| S | toggle score sort order between descending (highest first) and ascending (lowest first); also clickable on the Score header or configurable in `admin.html` |
+| S | toggle score sort order between descending (higher is better) and ascending (lower is better, with a manually configured starting score per problem); also clickable on the Score header or configurable in `admin.html` |
 | R R | restart |
 | Esc | dismiss award or stop autoplay |
 
@@ -98,8 +98,7 @@ One award per line: `place[-place]: Title #color`, for example:
 
 * **ICPC**: problems solved, then penalty (solve minute + 20 per earlier rejected attempt). Compilation
   errors are ignored unless you enable counting them. Equal solved and penalty share a place.
-* **Scoring**: sum of the best score per problem. Ties share a place, or are optionally broken by the
-  earlier time of the last improvement. A problem counts as "full" at the highest score anyone achieved on it.
+* **Scoring**: sum of the best score per problem. In **descending** mode (default), higher scores are better and problems start at `0`. In **ascending** mode (for loss/error metrics), lower scores are better (`0` ranks `#1`), and the user manually configures the **Starting score** per problem. Ties share a place, or are optionally broken by the earlier time of the last improvement. A problem counts as "full" at the best score anyone achieved on it.
 * **ICAIC** (`mode: "icaic"`): implements the [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html):
   * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
     to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,

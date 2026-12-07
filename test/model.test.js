@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, sortRanking, normalizeScoreSort, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, parseStartingScore, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -380,4 +380,51 @@ test('sortRanking orders rows descending (default) or ascending while preserving
   ]);
   // Original array is not mutated
   assert.deepEqual(rows.map((r) => r.team.name), ['X', 'Y', 'Z']);
+});
+
+test('score mode ascending: lower score ranks #1, unattempted problems use manual startingScore, resolver moves improved teams up', () => {
+  assert.equal(parseStartingScore('100'), 100);
+  assert.equal(parseStartingScore('0'), 0);
+  assert.equal(parseStartingScore(''), null);
+  assert.equal(parseStartingScore('abc'), null);
+
+  const m = buildModel(contest([
+    // Team X: A=0 (perfect loss) before freeze, B=10 before freeze -> total 10
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0 },
+    { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'PT', score: 10 },
+    // Team Y: A=40 before freeze, B unattempted before freeze (starts at 100) -> frozen total 140;
+    // blank-score WA must NOT count as 0!
+    // After freeze: A=0, B=0 -> final total 0 -> jumps to #1!
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'WA', score: null },
+    { participantId: 2, problem: 'A', timeMs: min(25), verdict: 'PT', score: 40 },
+    { participantId: 2, problem: 'A', timeMs: min(250), verdict: 'OK', score: 0 },
+    { participantId: 2, problem: 'B', timeMs: min(260), verdict: 'OK', score: 0 },
+    // Team Z: A=120 (worse than startingScore 100 -> stays 100), B=50 -> total 150
+    { participantId: 3, problem: 'A', timeMs: min(30), verdict: 'PT', score: 120 },
+    { participantId: 3, problem: 'B', timeMs: min(35), verdict: 'PT', score: 50 },
+  ]), { mode: 'score', scoreSort: 'asc', startingScore: '100', awards: '1: 1st Place\n2: 2nd Place' });
+
+  // Frozen standings: X (10, #1), Y (140, #2), Z (150, #3)
+  assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [
+    ['X', 10, 1],
+    ['Y', 140, 2],
+    ['Z', 150, 3],
+  ]);
+  assert.equal(m.teams.find((t) => t.id === 1).cells.A.final.full, true);
+
+  // Resolve step by step: Y drops from 140 -> 0 and takes #1 ahead of X (10)
+  const r = new Resolver(m);
+  const awards = [];
+  for (let a = r.next(); a.type !== 'done'; a = r.next()) {
+    if (a.type === 'award') awards.push([a.team.name, a.place, a.totals.score]);
+  }
+  assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, x.totals.score, x.place]), [
+    ['Y', 0, 1],
+    ['X', 10, 2],
+    ['Z', 150, 3],
+  ]);
+  assert.deepEqual(awards, [
+    ['X', 2, 10],
+    ['Y', 1, 0],
+  ]);
 });
