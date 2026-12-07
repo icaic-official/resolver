@@ -26,12 +26,9 @@ function renderDataStatus() {
   try {
     const model = buildModel(d, state.settings);
     if (model.needsStartingScore) parts.push('Starting score missing: set it before opening the resolver');
-    if (model.hasFreeze) {
-      const pending = countPendingCells(model);
-      const isManual = parseFreezeMs(state.settings?.freezeMinutes) != null;
-      const suffix = isManual ? '' : ' (auto)';
-      parts.push(`Frozen at ${formatTimeMs(model.freezeMs)}${suffix} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
-    }
+    const pending = countPendingCells(model);
+    const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
+    parts.push(`${from} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }
@@ -40,8 +37,8 @@ function renderDataStatus() {
 function lowerIsBetterSelected() {
   if ($('scoreDirection').value !== 'lower') return false;
   const mode = $('mode').value;
-  if (mode === 'auto' && state?.data) return resolveMode({ mode }, state.data.contest) === 'score';
-  return mode === 'auto' || mode === 'score';
+  if (mode === 'auto' && state?.data) return resolveMode({ mode }, state.data.contest) !== 'icpc';
+  return mode !== 'icpc';
 }
 
 function syncModeFields() {

@@ -32,11 +32,11 @@
         </select>
       </label>
       <label>
-        <span>Freeze time <small>(HH:MM:SS, HH:MM, or minutes from start)</small></span>
-        <input id="freezeMinutes" autocomplete="off" placeholder="e.g. 04:00:00 or 240">
+        <span>Freeze time <small>(optional: HH:MM:SS, HH:MM, or minutes from start; blank = start from contest start)</small></span>
+        <input id="freezeMinutes" autocomplete="off" placeholder="blank, or e.g. 04:00:00 or 240">
       </label>
       <label>
-        <span>Score direction <small>(Scoring mode)</small></span>
+        <span>Score direction <small>(Scoring and ICAIC modes)</small></span>
         <select id="scoreDirection">
           <option value="higher">Ascending: higher is better (#1 = highest score)</option>
           <option value="lower">Descending: lower is better, e.g. loss (#1 = lowest score)</option>
@@ -74,7 +74,7 @@
         <li><span class="keys"><kbd>←</kbd> <kbd>Backspace</kbd></span><span>Undo last step</span></li>
         <li><span class="keys"><kbd>A</kbd></span><span>Toggle autoplay</span></li>
         <li><span class="keys"><kbd>F</kbd></span><span>Skip to award zone</span></li>
-        <li><span class="keys"><kbd>R</kbd> <kbd>R</kbd></span><span>Restart from frozen standings</span></li>
+        <li><span class="keys"><kbd>R</kbd> <kbd>R</kbd></span><span>Restart from the beginning</span></li>
         <li><span class="keys"><kbd>Esc</kbd></span><span>Dismiss award or stop autoplay</span></li>
         <li><span class="keys"><kbd>F11</kbd></span><span>Toggle fullscreen</span></li>
       </ul>

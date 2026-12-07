@@ -4,6 +4,8 @@ import { buildModel, rank, normalizeScoreDirection, parseStartingScore, Resolver
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
+// Most tests were written against a 4h freeze; without a freeze time the model starts at contest start.
+const build = (data, settings = {}) => buildModel(data, { freezeMinutes: 240, ...settings });
 
 function contest(subs, extra = {}) {
   return {
@@ -16,7 +18,7 @@ function contest(subs, extra = {}) {
 }
 
 test('ICPC penalty: minute of AC + 20 per earlier rejection, CE ignored', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'WA' },
     { participantId: 1, problem: 'A', timeMs: min(12), verdict: 'CE' },
     { participantId: 1, problem: 'A', timeMs: min(30.5), verdict: 'OK' },
@@ -28,7 +30,7 @@ test('ICPC penalty: minute of AC + 20 per earlier rejection, CE ignored', () => 
 });
 
 test('submissions after freeze are hidden until revealed; final ranking uses them', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(50), verdict: 'OK' },
     { participantId: 2, problem: 'A', timeMs: min(250), verdict: 'OK' },
     { participantId: 2, problem: 'B', timeMs: min(260), verdict: 'OK' },
@@ -42,7 +44,7 @@ test('submissions after freeze are hidden until revealed; final ranking uses the
 });
 
 test('resolver reveals bottom-up, moves teams, gives awards, and finishes at final standings', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(50), verdict: 'OK' },
     { participantId: 2, problem: 'A', timeMs: min(250), verdict: 'OK' },
     { participantId: 2, problem: 'B', timeMs: min(260), verdict: 'OK' },
@@ -62,7 +64,7 @@ test('resolver reveals bottom-up, moves teams, gives awards, and finishes at fin
 });
 
 test('score mode: best score per problem, frozen submissions pending', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'PT', score: 40 },
     { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'PT', score: 30 },
     { participantId: 2, problem: 'A', timeMs: min(10), verdict: 'OK', score: 100 },
@@ -83,7 +85,7 @@ test('awards parser', () => {
 
 test('demo data resolves fully to the same standings as revealing everything', () => {
   for (const mode of ['icpc', 'score', 'icaic']) {
-    const m = buildModel(generateDemo(mode), { awards: '1-10: Top' });
+    const m = build(generateDemo(mode), { awards: '1-10: Top' });
     const r = new Resolver(m);
     const all = {};
     for (const t of m.teams) for (const p of m.problems) all[`${t.id}|${p.alias}`] = true;
@@ -101,7 +103,7 @@ test('demo data resolves fully to the same standings as revealing everything', (
 
 test('fastForward never reveals a cell that leaves a team inside the award zone', () => {
   for (const mode of ['icpc', 'score', 'icaic']) {
-    const m = buildModel(generateDemo(mode), { awards: '1-3: Top' });
+    const m = build(generateDemo(mode), { awards: '1-3: Top' });
     const r = new Resolver(m);
     r.fastForward();
     const rows = r.ranking();
@@ -126,10 +128,10 @@ test('virtual participants are excluded by default and included when enabled', (
       { id: 2, login: 'virt', name: 'Virtual Team', virtual: true },
     ],
   });
-  const mDefault = buildModel(data);
+  const mDefault = build(data);
   assert.deepEqual(mDefault.teams.map((t) => t.name), ['Real Team']);
 
-  const mIncluded = buildModel(data, { includeVirtual: true });
+  const mIncluded = build(data, { includeVirtual: true });
   assert.deepEqual(rank(mIncluded).map((r) => r.team.name), ['Virtual Team', 'Real Team']);
 });
 
@@ -143,13 +145,13 @@ test('excluded accounts do not inflate maxScore in scoring mode', () => {
       { id: 2, login: 'jury', name: 'Jury' },
     ],
   });
-  const m = buildModel(data, { mode: 'score', excluded: 'jury' });
+  const m = build(data, { mode: 'score', excluded: 'jury' });
   assert.equal(m.maxScore.A, 60);
   assert.equal(m.teams[0].cells.A.final.full, true);
 });
 
 test('Yandex full-name CE and internal error verdicts do not add ICPC penalty', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(5), verdict: 'CompilationError' },
     { participantId: 1, problem: 'A', timeMs: min(6), verdict: 'PrecompileCheckFailed' },
     { participantId: 1, problem: 'A', timeMs: min(7), verdict: 'IT' },
@@ -167,7 +169,7 @@ test('nameOverrides matches non-numeric participant IDs case-insensitively', () 
   ], {
     participants: [{ id: 'TeamABC', login: '', name: 'Old Name' }],
   });
-  const m = buildModel(data, { nameOverrides: 'TeamABC = New Name' });
+  const m = build(data, { nameOverrides: 'TeamABC = New Name' });
   assert.equal(m.teams[0].name, 'New Name');
 });
 
@@ -175,7 +177,7 @@ test('ICAIC mode: official higher-is-better (accuracy) and lower-is-better (RMSE
   // Worked examples from https://icaic-official.github.io/docs/contest-rules.html Section 2.8:
   // Task A (accuracy, higher is better): sub 0.85, baseline 0.60, SC 0.95, max 0.90 -> 79.365079... (79.3651)
   // Task B (RMSE, lower is better): sub 3, baseline 5, SC 2, max 2.5 -> 74.074074... (74.0741)
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.85 },
     { participantId: 2, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.90 },
     { participantId: 1, problem: 'B', timeMs: min(40), verdict: 'OK', score: 3 },
@@ -198,7 +200,7 @@ test('ICAIC mode: official higher-is-better (accuracy) and lower-is-better (RMSE
 });
 
 test('ICAIC mode: participant exceeding Reference_Score raises Max_Score, and scores clamp to 0-100', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     // Reference_Score = 0.60 + 0.9*(0.95-0.60) = 0.915, Max_Submission = 0.98 > 0.915 -> Max_Score = 0.98
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.98 },
     { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.79 },
@@ -222,7 +224,7 @@ test('ICAIC mode: participant exceeding Reference_Score raises Max_Score, and sc
 });
 
 test('ICAIC mode: failed submissions receive 0, excluded participants do not affect normalization', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(5), verdict: 'TL', score: 0.99 },
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'RE', score: 0.99 },
     { participantId: 1, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.85 },
@@ -250,7 +252,7 @@ test('ICAIC mode: failed submissions receive 0, excluded participants do not aff
 });
 
 test('ICAIC mode: tiebreaker sums submission times of tasks beating baseline, uses earlier on equal score, shares rank on exact tie', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     // Team X: Task A=0.80 at 10m and 0.80 again at 50m (use earlier 10m); Task B=0.80 at 40m -> sum = 50m
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.80 },
     { participantId: 1, problem: 'A', timeMs: min(50), verdict: 'OK', score: 0.80 },
@@ -277,7 +279,7 @@ test('ICAIC mode: tiebreaker sums submission times of tasks beating baseline, us
 });
 
 test('ICAIC mode: full IEEE 754 precision ranking even when 4-decimal displayed scores are equal', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.8000001 },
     { participantId: 2, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.8000000 },
   ]), {
@@ -292,7 +294,7 @@ test('ICAIC mode: full IEEE 754 precision ranking even when 4-decimal displayed 
 });
 
 test('ICAIC mode: Section 2.7 submission selection and test normalization across selected submissions only', () => {
-  const m = buildModel(contest([
+  const m = build(contest([
     // Team X: 0 explicit selections. Validations: 0.70@10m, 0.80@20m, 0.80@30m, 0.85@40m
     // Auto-select top 2 by val score, breaking ties in favor of LATER submission -> 0.85@40m and 0.80@30m.
     // Note: 0.80@20m has a huge testScore 0.99, but is NOT selected so it must NOT count or affect Max_Submission!
@@ -347,7 +349,7 @@ test('countryToFlag converts ISO codes to flag emojis and preserves raw flags or
       { id: 2, login: 't2', name: 'Two' },
     ],
   });
-  const m = buildModel(data);
+  const m = build(data);
   assert.equal(m.teams.find((t) => t.id === 1).flag, '🇸🇬');
   assert.equal(m.teams.find((t) => t.id === 1).country, 'SG');
   assert.equal(m.teams.find((t) => t.id === 2).flag, '');
@@ -364,7 +366,7 @@ test('score mode ascending (default): #1 is the highest score, last is the lowes
     { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'OK', score: 100 },
     { participantId: 3, problem: 'B', timeMs: min(30), verdict: 'PT', score: 5 },
   ];
-  const m = buildModel(contest(subs), { mode: 'score' });
+  const m = build(contest(subs), { mode: 'score' });
   assert.equal(m.lowerIsBetter, false);
   assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [
     ['Z', 105, 1],
@@ -372,12 +374,12 @@ test('score mode ascending (default): #1 is the highest score, last is the lowes
     ['X', 25, 3],
   ]);
   // A starting score has no effect unless lower-is-better is selected.
-  const withStart = buildModel(contest(subs), { mode: 'score', scoreDirection: 'higher', startingScore: '100' });
+  const withStart = build(contest(subs), { mode: 'score', scoreDirection: 'higher', startingScore: '100' });
   assert.deepEqual(rank(withStart).map((r) => r.totals.score), [105, 60, 25]);
 });
 
-test('score direction only applies to scoring mode', () => {
-  const m = buildModel(contest([
+test('score direction does not apply to ICPC mode', () => {
+  const m = build(contest([
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK' },
     { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'WA' },
   ]), { mode: 'icpc', scoreDirection: 'lower' });
@@ -421,7 +423,7 @@ test('manual freeze time starts resolver from the frozen state at that exact tim
   ]);
 
   // Manual freeze at 02:00:00 (120 min): submission at 30m is visible, submissions at >= 120m are frozen.
-  const m = buildModel(data, { freezeMinutes: '02:00:00' });
+  const m = build(data, { freezeMinutes: '02:00:00' });
   assert.equal(m.hasFreeze, true);
   assert.equal(m.freezeMs, 120 * 60000);
   assert.equal(countPendingCells(m), 3);
@@ -434,7 +436,7 @@ test('manual freeze time starts resolver from the frozen state at that exact tim
   ]);
 
   // Manual freeze at 00:00:00 freezes all submissions.
-  const mZero = buildModel(data, { freezeMinutes: '00:00:00' });
+  const mZero = build(data, { freezeMinutes: '00:00:00' });
   assert.equal(mZero.freezeMs, 0);
   assert.equal(countPendingCells(mZero), 4);
   assert.deepEqual(rank(mZero).map((r) => r.totals.solved), [0, 0, 0]);
@@ -447,7 +449,7 @@ test('score mode descending (loss): lowest score ranks #1, every problem default
   assert.equal(parseStartingScore(''), null);
   assert.equal(parseStartingScore('abc'), null);
 
-  const m = buildModel(contest([
+  const m = build(contest([
     // Team X: A=0 (perfect loss) before freeze, B=10 before freeze -> total 10
     { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0 },
     { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'PT', score: 10 },
@@ -497,11 +499,68 @@ test('score mode descending (loss): lowest score ranks #1, every problem default
 test('descending scoring without a valid starting score is flagged instead of silently using 0', () => {
   const subs = [{ participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 3 }];
   for (const startingScore of ['', '0', 'abc']) {
-    assert.equal(buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore }).needsStartingScore, true);
+    assert.equal(build(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore }).needsStartingScore, true);
   }
-  const ok = buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50' });
+  const ok = build(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50' });
   assert.equal(ok.needsStartingScore, false);
   // Teams without any submission sit at the default on every problem (2 problems x 50).
-  const all = buildModel(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50', showInactive: true });
+  const all = build(contest(subs), { mode: 'score', scoreDirection: 'lower', startingScore: '50', showInactive: true });
   assert.deepEqual(rank(all).map((r) => [r.team.name, r.totals.score, r.place]), [['X', 53, 1], ['Y', 100, 2], ['Z', 100, 2]]);
+});
+
+test('without a freeze time the resolver starts at contest start: everything hidden, teams alphabetical', () => {
+  const data = contest([
+    { participantId: 3, problem: 'A', timeMs: min(5), verdict: 'OK', score: 90 },
+    { participantId: 2, problem: 'A', timeMs: min(10), verdict: 'OK', score: 50 },
+    { participantId: 1, problem: 'B', timeMs: min(250), verdict: 'OK', score: 10 },
+  ]);
+  for (const mode of ['icpc', 'score', 'icaic']) {
+    const m = buildModel(data, { mode });
+    assert.equal(m.freezeMs, 0);
+    assert.equal(countPendingCells(m), 3);
+    assert.deepEqual(rank(m).map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 1], ['Z', 1]]);
+  }
+  // The contest's own freeze time no longer applies implicitly; a manual one still does.
+  assert.equal(countPendingCells(buildModel(data, { mode: 'score', freezeMinutes: '4:00' })), 1);
+
+  const m = buildModel(data, { mode: 'score', awards: '' });
+  const r = new Resolver(m);
+  while (r.next().type !== 'done');
+  assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, x.totals.score]), [['Z', 90], ['Y', 50], ['X', 10]]);
+});
+
+test('ICAIC descending (loss): raw values, default starting score, lowest total is #1, ties by total time', () => {
+  const data = contest([
+    // X: A=0.30, B=0.50 -> 0.80, time 10+20
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.3 },
+    { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'OK', score: 0.5 },
+    // Y: A=0.20 (later worse run ignored, failed run ignored), B untouched (2) -> 2.20
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.2 },
+    { participantId: 2, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.9 },
+    { participantId: 2, problem: 'A', timeMs: min(40), verdict: 'RE', score: 0.01 },
+    // Z: A=0.50, B=0.30 -> 0.80, time 50+60 -> loses the tie to X
+    { participantId: 3, problem: 'A', timeMs: min(50), verdict: 'OK', score: 0.5 },
+    { participantId: 3, problem: 'B', timeMs: min(60), verdict: 'OK', score: 0.3 },
+    { participantId: 3, problem: 'B', timeMs: min(70), verdict: 'OK', score: 5 }, // worse than the default
+  ], { contest: { name: 'T', duration: 300 * 60, standingsPlugin: 'icaic' } });
+  const settings = { scoreDirection: 'lower', startingScore: '2', awards: '' };
+
+  assert.equal(buildModel(data, { scoreDirection: 'lower' }).needsStartingScore, true);
+  const m = buildModel(data, settings);
+  assert.equal(m.mode, 'icaic');
+  assert.equal(m.lowerIsBetter, true);
+  // Contest start: every team holds the default on both tasks.
+  assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [['X', 4, 1], ['Y', 4, 1], ['Z', 4, 1]]);
+
+  const r = new Resolver(m);
+  while (r.next().type !== 'done');
+  const final = rank(m, r.state.revealed).map((x) => [x.team.name, Math.round(x.totals.score * 1e6) / 1e6, x.place]);
+  assert.deepEqual(final, [['X', 0.8, 1], ['Z', 0.8, 2], ['Y', 2.2, 3]]);
+  assert.equal(m.teams.find((t) => t.id === 2).cells.A.final.full, true);
+  assert.equal(m.teams.find((t) => t.id === 3).cells.B.final.bestMs, min(60));
+
+  // Higher-is-better ICAIC is unchanged by a stray starting score.
+  const hi = buildModel(data, { startingScore: '2', freezeMinutes: 240 });
+  assert.equal(hi.lowerIsBetter, false);
+  assert.equal(rank(hi)[0].team.name, 'Z');
 });

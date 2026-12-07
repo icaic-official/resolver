@@ -25,7 +25,7 @@ function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new Resolver(model);
   totalPending = countPendingCells(model);
-  const progressSettings = model.mode === 'score'
+  const progressSettings = model.mode !== 'icpc'
     ? settings
     : (({ scoreDirection: _ignoredDirection, startingScore: _ignoredStart, ...rest }) => rest)(settings);
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(progressSettings))}`;
@@ -230,7 +230,7 @@ function draw(opts = {}) {
       } else if (model.lowerIsBetter && !v.attempts) {
         // Nothing submitted: the team still holds the default score, which counts towards its total.
         cls += ' zero';
-        main = formatScore(model.startingScore);
+        main = formatScore(model.startingScore, model.mode);
       } else if (v.attempts) {
         if (model.lowerIsBetter) {
           const start = model.startingScore;
@@ -273,7 +273,7 @@ function draw(opts = {}) {
   if (resolver.state.done) { st.className = 'status final'; stText.textContent = 'Final standings'; }
   else if (resolver.state.cursor == null) {
     st.className = 'status frozen';
-    stText.textContent = model.hasFreeze ? `Frozen at ${formatTimeMs(model.freezeMs)} · ${pendingLeft} to reveal` : 'Standings';
+    stText.textContent = `${model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Contest start'} · ${pendingLeft} to reveal`;
   } else { st.className = 'status resolving'; stText.textContent = `Resolving · ${pendingLeft} left${autoplay ? ' · auto' : ''}`; }
   $('bar').style.width = `${totalPending ? ((totalPending - pendingLeft) / totalPending) * 100 : resolver.state.done ? 100 : 0}%`;
   drawSide(ranking, cursorId, revealed, pendingLeft, opts.selected);
@@ -304,7 +304,7 @@ function drawSide(ranking, cursorId, revealed, pendingLeft, selectedKey = null) 
   const cur = cursorId != null ? ranking.find((r) => r.team.id === cursorId) : null;
   const done = resolver.state.done;
   const doneReveals = Math.max(0, totalPending - pendingLeft);
-  $('spotK').textContent = done ? 'Resolved' : cur ? 'Resolving Now' : model.hasFreeze ? 'Standings Frozen' : 'Standings';
+  $('spotK').textContent = done ? 'Resolved' : cur ? 'Resolving Now' : model.freezeMs > 0 ? 'Standings Frozen' : 'Contest Start';
   $('spotCount').textContent = totalPending ? `${doneReveals} / ${totalPending}` : '';
   $('spotRank').innerHTML = cur ? `#${cur.place}<small>of ${model.teams.length}</small>` : done ? 'FIN' : '❄';
   $('spotName').innerHTML = cur
