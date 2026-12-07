@@ -77,6 +77,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 | ← / Backspace | undo |
 | F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place) |
 | A | autoplay on/off (pauses at each award) |
+| S | toggle score sort order between descending (highest first) and ascending (lowest first); also clickable on the Score header or configurable in `admin.html` |
 | R R | restart |
 | Esc | dismiss award or stop autoplay |
 

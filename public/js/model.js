@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
+  scoreSort: 'desc',         // display order: 'desc' (highest first) | 'asc' (lowest first)
   icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
@@ -448,6 +449,15 @@ export function rank(model, revealed = {}) {
     r.place = i > 0 && compareKey(model, rows[i - 1].totals, r.totals) === 0 ? rows[i - 1].place : i + 1;
   });
   return rows;
+}
+
+export function normalizeScoreSort(value) {
+  return value === 'asc' ? 'asc' : 'desc';
+}
+
+/** Orders ranked rows for display: 'desc' (highest score first) or 'asc' (lowest score first). */
+export function sortRanking(rows, order = 'desc') {
+  return normalizeScoreSort(order) === 'asc' ? [...rows].reverse() : [...rows];
 }
 
 export function countPendingCells(model) {

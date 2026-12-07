@@ -1,5 +1,5 @@
-import { buildModel, rank, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes } from './model.js';
-import { loadState } from './storage.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, cellView, Resolver, awardForPlace, countPendingCells, formatScore, formatMinutes } from './model.js';
+import { loadState, saveSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,6 +10,7 @@ const msSetting = (val, fallback) => {
 };
 
 let model, resolver, settings, storageKey;
+let sortOrder = 'desc';
 let rowH = 48;
 let busy = false;
 let animGen = 0;
@@ -31,8 +32,10 @@ async function init() {
   }
   model = buildModel(state.data, settings);
   resolver = new Resolver(model);
+  sortOrder = normalizeScoreSort(settings.scoreSort);
   totalPending = countPendingCells(model);
-  storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${state.data.importedAt || ''}:${hash(JSON.stringify(settings))}`;
+  const { scoreSort: _ignoredSort, ...progressSettings } = settings;
+  storageKey = `resolver:${state.data.contestId}:${state.data.fetchedAt}:${state.data.importedAt || ''}:${hash(JSON.stringify(progressSettings))}`;
   restore();
 
   document.title = model.title;
@@ -45,7 +48,7 @@ async function init() {
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
-  document.addEventListener('click', (e) => { if (!e.target.closest('a')) next(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('a, button')) next(); });
 }
 
 function hash(str) {
@@ -86,9 +89,12 @@ function buildBoard() {
   const head = $('head');
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
+  const totalLabel = model.mode === 'icpc' ? 'Solved' : 'Score';
   h('c-place', '#');
   h('c-team', 'Team');
-  h('c-total', model.mode === 'icpc' ? 'Solved' : 'Score');
+  h('c-total', `<button type="button" id="sortScoreBtn" class="sort-btn" title="Toggle sort order (S)"><span>${totalLabel}</span><span class="sort-arrow" aria-hidden="true"></span></button>`);
+  $('sortScoreBtn').addEventListener('click', toggleSortOrder);
+  updateSortButton();
   h('c-pen', showTotalsPen() ? (model.mode === 'score' ? 'Last' : 'Time') : '');
   for (const p of model.problems) {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
@@ -121,7 +127,7 @@ function layout() {
   const w = vp.clientWidth;
   const u = Math.min(rowH, w / 18);
   const place = u * 1.4;
-  const total = u * (model.mode === 'icpc' ? 1.4 : model.mode === 'icaic' ? 2.6 : 2);
+  const total = Math.max(58, u * (model.mode === 'icpc' ? 1.85 : model.mode === 'icaic' ? 2.6 : 2.2));
   const pen = showTotalsPen() ? u * 1.8 : 0;
   const teamMin = Math.max(u * 4, w * 0.24);
   const minCell = u * (model.mode === 'icaic' ? 1.05 : 0.6);
@@ -142,17 +148,37 @@ function flagHtml(team) {
   return `<span class="team-flag"${title}>${esc(team.flag)}</span>`;
 }
 
+function updateSortButton() {
+  const btn = $('sortScoreBtn');
+  if (!btn) return;
+  const label = model.mode === 'icpc' ? 'solved' : 'score';
+  const asc = sortOrder === 'asc';
+  btn.querySelector('.sort-arrow').textContent = asc ? '↑' : '↓';
+  btn.setAttribute('aria-label', `Sort by ${label}: ${asc ? 'ascending (lowest first)' : 'descending (highest first)'}`);
+  btn.parentElement?.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+}
+
+function toggleSortOrder() {
+  if (busy) return;
+  sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+  try { settings = saveSettings({ scoreSort: sortOrder }); } catch { settings = { ...settings, scoreSort: sortOrder }; }
+  updateSortButton();
+  draw();
+  const label = model.mode === 'icpc' ? 'Solved' : 'Score';
+  toast(`${label} order: ${sortOrder === 'asc' ? 'ascending (lowest first)' : 'descending (highest first)'}`);
+}
+
 /**
  * Renders the board.
  * opts.revealed – revealed set to show (defaults to current state)
- * opts.order    – ranking rows defining vertical positions (defaults to ranking of opts.revealed)
+ * opts.order    – ranking rows defining vertical positions (defaults to sorted ranking of opts.revealed)
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate; opts.moving – team id
  */
 function draw(opts = {}) {
   lastDrawOpts = opts;
   const revealed = opts.revealed || resolver.state.revealed;
   const ranking = rank(model, revealed);
-  const order = opts.order || ranking;
+  const order = opts.order || sortRanking(ranking, sortOrder);
   const pos = new Map(order.map((r, i) => [r.team.id, i]));
   const byTeam = new Map(ranking.map((r) => [r.team.id, r]));
   const cursorId = 'cursorId' in opts ? opts.cursorId : resolver.cursorTeamId();
@@ -227,12 +253,13 @@ function draw(opts = {}) {
     });
   }
 
-  // keep the cursor row on screen, ~70% down the viewport
+  // keep the cursor row on screen (~70% down in descending order, ~30% down in ascending order)
   const visible = Math.max(1, Math.floor($('viewport').clientHeight / rowH));
   const maxScroll = Math.max(0, model.teams.length - visible);
   let top = 0;
   const focusId = opts.moving ?? cursorId;
-  if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * 0.7)));
+  const anchor = sortOrder === 'asc' ? 0.3 : 0.7;
+  if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * anchor)));
   $('rows').style.transform = `translateY(${-top * rowH}px)`;
 
   const st = $('status');
@@ -326,7 +353,7 @@ async function next() {
   const gen = ++animGen;
   try {
     const prevRevealed = { ...resolver.state.revealed };
-    const prevOrder = rank(model, prevRevealed);
+    const prevOrder = sortRanking(rank(model, prevRevealed), sortOrder);
     const act = resolver.next();
     persist();
     if (act.type === 'reveal') {
@@ -434,6 +461,7 @@ function onKey(e) {
   else if (k === 'ArrowLeft' || k === 'Backspace' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); undo(); }
   else if (k === 'a' || k === 'A') setAutoplay(!autoplay);
   else if (k === 'f' || k === 'F') fastForward();
+  else if (k === 's' || k === 'S') toggleSortOrder();
   else if (k === 'Escape') {
     if (overlayAct) hideOverlay();
     if (autoplay) setAutoplay(false);

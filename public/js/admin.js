@@ -35,6 +35,7 @@ async function load() {
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
   $('mode').value = state.settings?.mode ?? 'auto';
+  $('scoreSort').value = state.settings?.scoreSort === 'asc' ? 'asc' : 'desc';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
   syncModeFields();
   renderDataStatus();
@@ -52,6 +53,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
       title: $('title').value,
       subtitle: $('subtitle').value,
       mode: $('mode').value,
+      scoreSort: $('scoreSort').value,
       icaicTasks: $('icaicTasks').value,
     });
     await load();

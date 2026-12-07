@@ -31,6 +31,13 @@
           <option value="icaic">ICAIC</option>
         </select>
       </label>
+      <label>
+        <span>Score sort order</span>
+        <select id="scoreSort">
+          <option value="desc">Descending (highest first)</option>
+          <option value="asc">Ascending (lowest first)</option>
+        </select>
+      </label>
       <label id="icaicTasksWrap" hidden>
         <span>ICAIC task normalization <small>(alias: higher|lower baseline sc)</small></span>
         <textarea id="icaicTasks" rows="4" placeholder="A: higher 0.60 0.95&#10;B: lower 5 2"></textarea>
@@ -59,6 +66,7 @@
         <li><span class="keys"><kbd>←</kbd> <kbd>Backspace</kbd></span><span>Undo last step</span></li>
         <li><span class="keys"><kbd>A</kbd></span><span>Toggle autoplay</span></li>
         <li><span class="keys"><kbd>F</kbd></span><span>Skip to award zone</span></li>
+        <li><span class="keys"><kbd>S</kbd></span><span>Toggle ascending / descending score sort</span></li>
         <li><span class="keys"><kbd>R</kbd> <kbd>R</kbd></span><span>Restart from frozen standings</span></li>
         <li><span class="keys"><kbd>Esc</kbd></span><span>Dismiss award or stop autoplay</span></li>
         <li><span class="keys"><kbd>F11</kbd></span><span>Toggle fullscreen</span></li>

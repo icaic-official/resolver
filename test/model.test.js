@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
+import { buildModel, rank, sortRanking, normalizeScoreSort, Resolver, parseAwards, parseIcaicTasks, countPendingCells, formatScore, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -351,4 +351,33 @@ test('countryToFlag converts ISO codes to flag emojis and preserves raw flags or
   assert.equal(m.teams.find((t) => t.id === 1).flag, '🇸🇬');
   assert.equal(m.teams.find((t) => t.id === 1).country, 'SG');
   assert.equal(m.teams.find((t) => t.id === 2).flag, '');
+});
+
+test('sortRanking orders rows descending (default) or ascending while preserving places', () => {
+  const m = buildModel(contest([
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 100 },
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'PT', score: 60 },
+    { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'PT', score: 25 },
+  ]), { mode: 'score' });
+  const rows = rank(m);
+
+  assert.equal(normalizeScoreSort('asc'), 'asc');
+  assert.equal(normalizeScoreSort('desc'), 'desc');
+  assert.equal(normalizeScoreSort('invalid'), 'desc');
+
+  const desc = sortRanking(rows, 'desc');
+  assert.deepEqual(desc.map((r) => [r.team.name, r.totals.score, r.place]), [
+    ['X', 100, 1],
+    ['Y', 60, 2],
+    ['Z', 25, 3],
+  ]);
+
+  const asc = sortRanking(rows, 'asc');
+  assert.deepEqual(asc.map((r) => [r.team.name, r.totals.score, r.place]), [
+    ['Z', 25, 3],
+    ['Y', 60, 2],
+    ['X', 100, 1],
+  ]);
+  // Original array is not mutated
+  assert.deepEqual(rows.map((r) => r.team.name), ['X', 'Y', 'Z']);
 });

@@ -32,15 +32,17 @@ test('loadSettings and saveSettings merge with defaults and ignore unknown keys'
   const store = memoryStorage();
   assert.deepEqual(loadSettings(store), DEFAULT_SETTINGS);
 
-  const saved = saveSettings({ title: 'ICAIC 2026', mode: 'icaic', unknownKey: 123 }, store);
+  const saved = saveSettings({ title: 'ICAIC 2026', mode: 'icaic', scoreSort: 'asc', unknownKey: 123 }, store);
   assert.equal(saved.title, 'ICAIC 2026');
   assert.equal(saved.mode, 'icaic');
+  assert.equal(saved.scoreSort, 'asc');
   assert.equal(saved.subtitle, DEFAULT_SETTINGS.subtitle);
   assert.equal('unknownKey' in saved, false);
 
   const reloaded = loadSettings(store);
   assert.equal(reloaded.title, 'ICAIC 2026');
   assert.equal(reloaded.mode, 'icaic');
+  assert.equal(reloaded.scoreSort, 'asc');
 });
 
 test('saveCache / loadCache / clearCache / loadState work via localStorage fallback when IndexedDB is absent', async () => {
