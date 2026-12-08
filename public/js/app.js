@@ -25,7 +25,7 @@ function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new Resolver(model);
   totalPending = countPendingCells(model);
-  const progressSettings = model.mode !== 'icpc'
+  const progressSettings = model.mode === 'score'
     ? settings
     : (({ scoreDirection: _ignoredDirection, startingScore: _ignoredStart, ...rest }) => rest)(settings);
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(progressSettings))}`;

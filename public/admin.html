@@ -35,8 +35,8 @@
         <span>Freeze time <small>(optional: HH:MM:SS, HH:MM, or minutes from start; blank = start from contest start)</small></span>
         <input id="freezeMinutes" autocomplete="off" placeholder="blank, or e.g. 04:00:00 or 240">
       </label>
-      <label>
-        <span>Score direction <small>(Scoring and ICAIC modes)</small></span>
+      <label id="scoreDirectionWrap">
+        <span>Score direction <small>(Scoring mode)</small></span>
         <select id="scoreDirection">
           <option value="higher">Ascending: higher is better (#1 = highest score)</option>
           <option value="lower">Descending: lower is better, e.g. loss (#1 = lowest score)</option>

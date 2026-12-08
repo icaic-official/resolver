@@ -26,6 +26,10 @@ function renderDataStatus() {
   try {
     const model = buildModel(d, state.settings);
     if (model.needsStartingScore) parts.push('Starting score missing: set it before opening the resolver');
+    if (model.mode === 'icaic') {
+      const missing = model.problems.filter((p) => !model.icaic[p.alias]?.hasNorm).map((p) => p.alias);
+      if (missing.length) parts.push(`No baseline/SC score for ${missing.join(', ')}: raw scores are used as 0–100 points without normalization`);
+    }
     const pending = countPendingCells(model);
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
     parts.push(`${from} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
@@ -33,18 +37,27 @@ function renderDataStatus() {
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }
 
-/** Lower-is-better scoring is chosen and applies to the selected (or auto-detected) scoring mode. */
-function lowerIsBetterSelected() {
-  if ($('scoreDirection').value !== 'lower') return false;
+/** Scoring mode in effect: the selected one, or the one detected from the loaded data ('' if unknown). */
+function effectiveMode() {
   const mode = $('mode').value;
-  if (mode === 'auto' && state?.data) return resolveMode({ mode }, state.data.contest) !== 'icpc';
-  return mode !== 'icpc';
+  if (mode !== 'auto') return mode;
+  return state?.data ? resolveMode({ mode }, state.data.contest) : '';
+}
+
+/** The score direction (and its starting score) only exists in plain scoring mode. */
+function directionApplies() {
+  const mode = effectiveMode();
+  return mode === 'score' || mode === '';
+}
+
+function lowerIsBetterSelected() {
+  return directionApplies() && $('scoreDirection').value === 'lower';
 }
 
 function syncModeFields() {
-  const mode = $('mode').value;
   const lower = lowerIsBetterSelected();
-  $('icaicTasksWrap').hidden = mode !== 'icaic' && !$('icaicTasks').value.trim();
+  $('icaicTasksWrap').hidden = effectiveMode() !== 'icaic' && !$('icaicTasks').value.trim();
+  $('scoreDirectionWrap').hidden = !directionApplies();
   $('startingScoreWrap').hidden = !lower;
   $('startingScore').required = lower;
 }

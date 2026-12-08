@@ -69,7 +69,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 ## Presentation workflow
 
 1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and configure the title, subtitle,
-   scoring mode, score direction, and optionally a **Freeze time** (`HH:MM:SS`, `HH:MM`, or minutes from contest
+   scoring mode, score direction (Scoring mode only), and optionally a **Freeze time** (`HH:MM:SS`, `HH:MM`, or minutes from contest
    start). With no freeze time the resolver starts from the start of the contest: all teams are tied, listed
    alphabetically, and every submission is revealed during the ceremony. With a freeze time it starts from the
    standings at that time, with submissions at or after it hidden until revealed. Data is parsed and cached locally
@@ -111,7 +111,8 @@ One award per line: `place[-place]: Title #color`, for example:
     refuses to start until a starting score is set.
 
   Ties share a place, or are optionally broken by the earlier time of the last improvement. A problem counts as
-  "full" at the best score anyone achieved on it. The direction is ignored in ICPC mode.
+  "full" at the best score anyone achieved on it. The direction applies to Scoring mode only; ICPC and ICAIC
+  define their own ordering.
 * **ICAIC** (`mode: "icaic"`): implements the [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html):
   * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
     to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,
@@ -127,9 +128,9 @@ One award per line: `place[-place]: Title #color`, for example:
   * Full IEEE 754 double precision is used for normalization, summation, and ranking; scores display to 4 decimal places.
   * Ties are broken by lower total submission time summed across tasks that beat the baseline (using the earlier
     submission if two earn the same task score; other tasks and failed runs add no time). Remaining ties share a rank.
-  * With **Score direction** set to **Descending** (loss values, e.g. a practice session), normalization is skipped:
-    each task counts its lowest valid raw value, every team starts every task at the **Starting score**, `#1` is the
-    lowest total, and ties are still broken by lower total submission time.
+  * The ranking always puts the higher normalized total first. The admin page's **Score direction** and
+    **Starting score** do not apply: a lower-is-better metric is declared per task (`lower`) and negated before
+    normalization, as the rules specify.
 * Submissions still being judged, or after the contest end (upsolving), are ignored.
 
 ## Layout

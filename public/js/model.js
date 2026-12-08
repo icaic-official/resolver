@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   penaltyMinutes: 20,        // ICPC penalty per rejected attempt
   countCE: false,            // count compilation errors as rejected attempts
   scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
-  scoreDirection: 'higher',  // score and ICAIC modes: 'higher' (ascending scores, #1 = highest total)
+  scoreDirection: 'higher',  // score mode only: 'higher' (ascending scores, #1 = highest total)
                              //           | 'lower' (descending loss values, #1 = lowest total)
   startingScore: '',         // 'lower' only: non-zero default score of every team on every problem
   icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
@@ -252,8 +252,9 @@ export function buildModel(data, settingsIn = {}) {
     ? a - b
     : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
-  // The direction applies to plain scoring and ICAIC; ICPC defines its own ordering.
-  const lowerIsBetter = mode !== 'icpc' && normalizeScoreDirection(settings.scoreDirection) === 'lower';
+  // The direction applies to plain scoring only: ICPC and ICAIC define their own ordering
+  // (ICAIC sets the metric direction per task and always ranks the higher normalized total first).
+  const lowerIsBetter = mode === 'score' && normalizeScoreDirection(settings.scoreDirection) === 'lower';
   const parsedStart = lowerIsBetter ? parseStartingScore(settings.startingScore) : null;
   const startingScore = parsedStart ?? 0;
   const maxScore = {};
@@ -306,7 +307,6 @@ export function buildModel(data, settingsIn = {}) {
       const hasNorm = baseline != null && sc != null;
 
       let maxSubmission = null;
-      let minRaw = null;
       for (const t of activeTeams) {
         const all = t.subs[p.alias];
         let pool = all;
@@ -335,12 +335,8 @@ export function buildModel(data, settingsIn = {}) {
           if (!isIcaicValidVerdict(evVerdict) || evRaw == null) continue;
           const subScore = toHigherIsBetter(evRaw, direction);
           if (maxSubmission == null || subScore > maxSubmission) maxSubmission = subScore;
-          if (minRaw == null || evRaw < minRaw) minRaw = evRaw;
         }
       }
-      // Lower-is-better ranks raw loss values: the best result is the lowest evaluated value.
-      if (lowerIsBetter) minScore[p.alias] = minRaw;
-
       if (hasNorm) {
         const minScore = toHigherIsBetter(baseline, direction);
         const scScore = toHigherIsBetter(sc, direction);
@@ -415,20 +411,6 @@ export function evalCell(model, alias, subs) {
       rejected++;
     }
     return { solved: false, attempts: rejected };
-  }
-  if (model.mode === 'icaic' && model.lowerIsBetter) {
-    // Loss values: no normalization. Every team starts the task at the configured default and
-    // only a valid, lower evaluated value improves it (the earlier submission wins a tie).
-    let score = model.startingScore;
-    let bestMs = null;
-    for (const s of subs) {
-      const evVerdict = model.icaicUseTestEval && s.testVerdict != null ? s.testVerdict : s.verdict;
-      const evRaw = model.icaicUseTestEval ? s.testScore : s.rawScore;
-      if (!isIcaicValidVerdict(evVerdict) || evRaw == null) continue;
-      if (evRaw < score) { score = evRaw; bestMs = s.timeMs; }
-    }
-    const best = model.minScore?.[alias];
-    return { score, bestMs, attempts: subs.length, full: bestMs != null && best != null && score <= best };
   }
   if (model.mode === 'icaic') {
     const cfg = model.icaic?.[alias] || { direction: 'higher', hasNorm: false, minScore: 0, maxScore: 100 };
@@ -523,8 +505,8 @@ function totals(model, team, revealed) {
 function compareKey(model, a, b) {
   if (model.mode === 'icpc') return b.solved - a.solved || a.penalty - b.penalty;
   if (model.mode === 'icaic') {
-    if (b.score !== a.score) return model.lowerIsBetter ? a.score - b.score : b.score - a.score;
-    return a.totalTimeMs - b.totalTimeMs;
+    // Section 2.8: higher full-precision total first, then lower total submission time.
+    return b.score - a.score || a.totalTimeMs - b.totalTimeMs;
   }
   const d = model.lowerIsBetter ? a.score - b.score : b.score - a.score;
   if (d) return d;

@@ -529,38 +529,27 @@ test('without a freeze time the resolver starts at contest start: everything hid
   assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, x.totals.score]), [['Z', 90], ['Y', 50], ['X', 10]]);
 });
 
-test('ICAIC descending (loss): raw values, default starting score, lowest total is #1, ties by total time', () => {
+test('ICAIC ignores the score direction and starting score: per-task direction, normalized, highest total is #1', () => {
   const data = contest([
-    // X: A=0.30, B=0.50 -> 0.80, time 10+20
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.3 },
-    { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'OK', score: 0.5 },
-    // Y: A=0.20 (later worse run ignored, failed run ignored), B untouched (2) -> 2.20
-    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.2 },
-    { participantId: 2, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.9 },
-    { participantId: 2, problem: 'A', timeMs: min(40), verdict: 'RE', score: 0.01 },
-    // Z: A=0.50, B=0.30 -> 0.80, time 50+60 -> loses the tie to X
-    { participantId: 3, problem: 'A', timeMs: min(50), verdict: 'OK', score: 0.5 },
-    { participantId: 3, problem: 'B', timeMs: min(60), verdict: 'OK', score: 0.3 },
-    { participantId: 3, problem: 'B', timeMs: min(70), verdict: 'OK', score: 5 }, // worse than the default
+    // Task A is lower-is-better (baseline 5, SC 2): Max_Score is the reference -2.3 (above Y's -2.5),
+    // so X 3 -> 100 * 2 / 2.7 = 74.0741 and Y 2.5 -> 100 * 2.5 / 2.7 = 92.5926.
+    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 3 },
+    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 2.5 },
+    { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'OK', score: 6 }, // worse than the baseline -> 0
   ], { contest: { name: 'T', duration: 300 * 60, standingsPlugin: 'icaic' } });
-  const settings = { scoreDirection: 'lower', startingScore: '2', awards: '' };
+  const expected = [['Y', '92.5926', 1], ['X', '74.0741', 2], ['Z', '0.0000', 3]];
 
-  assert.equal(buildModel(data, { scoreDirection: 'lower' }).needsStartingScore, true);
-  const m = buildModel(data, settings);
-  assert.equal(m.mode, 'icaic');
-  assert.equal(m.lowerIsBetter, true);
-  // Contest start: every team holds the default on both tasks.
-  assert.deepEqual(rank(m).map((r) => [r.team.name, r.totals.score, r.place]), [['X', 4, 1], ['Y', 4, 1], ['Z', 4, 1]]);
-
-  const r = new Resolver(m);
-  while (r.next().type !== 'done');
-  const final = rank(m, r.state.revealed).map((x) => [x.team.name, Math.round(x.totals.score * 1e6) / 1e6, x.place]);
-  assert.deepEqual(final, [['X', 0.8, 1], ['Z', 0.8, 2], ['Y', 2.2, 3]]);
-  assert.equal(m.teams.find((t) => t.id === 2).cells.A.final.full, true);
-  assert.equal(m.teams.find((t) => t.id === 3).cells.B.final.bestMs, min(60));
-
-  // Higher-is-better ICAIC is unchanged by a stray starting score.
-  const hi = buildModel(data, { startingScore: '2', freezeMinutes: 240 });
-  assert.equal(hi.lowerIsBetter, false);
-  assert.equal(rank(hi)[0].team.name, 'Z');
+  for (const extra of [{}, { scoreDirection: 'lower' }, { scoreDirection: 'lower', startingScore: '2' }]) {
+    const m = buildModel(data, { icaicTasks: 'A: lower 5 2', awards: '', ...extra });
+    assert.equal(m.mode, 'icaic');
+    assert.equal(m.lowerIsBetter, false);
+    assert.equal(m.needsStartingScore, false);
+    // Contest start: nothing revealed, every task scores 0.
+    assert.deepEqual(rank(m).map((r) => [r.totals.score, r.place]), [[0, 1], [0, 1], [0, 1]]);
+    const r = new Resolver(m);
+    while (r.next().type !== 'done');
+    assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, formatScore(x.totals.score, 'icaic'), x.place]), expected);
+    // A task that does not beat the baseline adds no submission time.
+    assert.equal(rank(m, r.state.revealed)[2].totals.totalTimeMs, 0);
+  }
 });
