@@ -3,7 +3,7 @@
 export const DEFAULT_SETTINGS = {
   title: '',                 // overrides the contest name on screen
   subtitle: 'Final Results',
-  durationMinutes: '',       // contest duration in minutes; '' = use the contest's duration (or unlimited)
+  durationMinutes: '',       // contest duration (HH:MM:SS, HH:MM, or minutes); '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // freeze time from start (HH:MM:SS, HH:MM, or minutes); '' = contest start (everything hidden)
   icaicTasks: '',            // per-task normalization: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
@@ -170,9 +170,8 @@ export function buildModel(data, settingsIn = {}) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
   const contest = data.contest || {};
   let durationMs = contest.duration ? contest.duration * 1000 : Infinity;
-  if (settings.durationMinutes !== '' && settings.durationMinutes != null && Number.isFinite(Number(settings.durationMinutes)) && Number(settings.durationMinutes) > 0) {
-    durationMs = Number(settings.durationMinutes) * 60000;
-  }
+  const parsedDuration = parseFreezeMs(settings.durationMinutes);
+  if (parsedDuration > 0) durationMs = parsedDuration;
 
   // The scoreboard freeze. Without one every submission counts as made after it: the validation
   // stages have nothing to show and every flagged submission is revealed one by one.
@@ -273,6 +272,7 @@ export function buildModel(data, settingsIn = {}) {
     title: settings.title || contest.name || 'Contest',
     subtitle: settings.subtitle,
     problems,
+    durationMs,
     freezeMs,
     icaic,
     teams: [],

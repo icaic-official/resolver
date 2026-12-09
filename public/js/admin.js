@@ -42,6 +42,7 @@ async function load() {
   state = await loadState();
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
+  $('durationMinutes').value = state.settings?.durationMinutes ?? '';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
   renderDataStatus();
@@ -53,6 +54,10 @@ $('settingsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
+    const durationRaw = $('durationMinutes').value.trim();
+    if (durationRaw && !(parseFreezeMs(durationRaw) > 0)) {
+      throw new Error('Invalid contest duration. Use HH:MM:SS, HH:MM, or minutes (e.g. 05:00:00 or 300).');
+    }
     const freezeRaw = $('freezeMinutes').value.trim();
     const parsedFreeze = parseFreezeMs(freezeRaw);
     if (freezeRaw && !Number.isFinite(parsedFreeze)) {
@@ -61,6 +66,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
     saveSettings({
       title: $('title').value,
       subtitle: $('subtitle').value,
+      durationMinutes: durationRaw,
       freezeMinutes: freezeRaw,
       icaicTasks: $('icaicTasks').value,
     });

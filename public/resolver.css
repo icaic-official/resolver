@@ -104,6 +104,21 @@ html, body {
 .status.final .dot {
   background: var(--solved); box-shadow: 0 0 10px var(--solved);
 }
+@property --fill { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+.clock {
+  flex: none; display: inline-flex; align-items: center; gap: .7em; margin-left: auto;
+  font-size: clamp(12px, 1.9vh, 18px); font-weight: 700; letter-spacing: .06em; white-space: nowrap;
+  color: var(--muted);
+}
+.clock b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 800; }
+.clock-face {
+  --fill: 360deg;
+  width: 2.3em; height: 2.3em; border-radius: 50%; flex: none;
+  background: conic-gradient(var(--nus-orange) var(--fill), rgba(255, 255, 255, 0.08) 0);
+  border: 2px solid rgba(255, 157, 59, 0.6);
+  box-shadow: 0 0 12px rgba(255, 122, 0, 0.35);
+  transition: --fill .6s;
+}
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .32; } }
 
 .bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: rgba(255, 255, 255, 0.06); }
@@ -173,9 +188,8 @@ html, body {
 .c-team .team-name {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.c-total, .c-pen { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
+.c-total { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
 .c-total { font-weight: 800; color: #fff; font-size: .96em; }
-.c-pen { color: var(--muted); font-size: .78em; }
 
 .team-row.cursor {
   z-index: 4;
@@ -371,5 +385,5 @@ html, body {
   .brand { flex: 1 1 100%; }
   .title { font-size: clamp(20px, 3.2vh, 30px); }
   .subtitle { font-size: clamp(10px, 1.4vh, 13px); }
-  .status { font-size: clamp(11px, 1.6vh, 14px); }
+  .status, .clock { font-size: clamp(11px, 1.6vh, 14px); }
 }

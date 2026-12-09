@@ -61,6 +61,9 @@ runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
    **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes from contest start) and the
    **Task normalization** (one line per task: `alias: higher|lower baseline sc`, e.g. `A: higher 0.60 0.95` or
    `B: lower 5 2`). Data is parsed and cached locally in your browser—nothing is sent to a server.
+   Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
+   resolver's header: it follows the contest time of the latest revealed submission, is full with an hour
+   or more left and empty at the end of the contest. Submissions after the end are dropped.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
 
 | Key | Action |

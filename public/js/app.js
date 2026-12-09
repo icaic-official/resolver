@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, MEDALS, countReveals, formatScore, formatMinutes, formatTimeMs } from './model.js';
+import { buildModel, StagedResolver, MEDALS, countReveals, formatScore, formatTimeMs } from './model.js';
 import { loadState } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,12 +78,11 @@ function buildBoard() {
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
   h('c-place', '#');
   h('c-team', 'Team');
-  h('c-total', 'Score');
-  h('c-pen', 'Time');
   for (const p of model.problems) {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
   }
+  h('c-total', 'Score');
 
   const rows = $('rows');
   rows.innerHTML = '';
@@ -91,10 +90,10 @@ function buildBoard() {
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span></div><div class="c-total"></div><div class="c-pen"></div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}`;
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span></div>${
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}<div class="c-total"></div>`;
     rows.appendChild(el);
-    rowEls.set(team.id, { el, place: el.children[0], total: el.children[2], pen: el.children[3], probs: [...el.querySelectorAll('.c-prob')] });
+    rowEls.set(team.id, { el, place: el.children[0], total: el.querySelector('.c-total'), probs: [...el.querySelectorAll('.c-prob')] });
   }
 }
 
@@ -105,19 +104,18 @@ function layout() {
   const root = document.documentElement.style;
   root.setProperty('--rowh', `${rowH}px`);
 
-  // Columns: place | team | total | time | tasks. Sized from the row height, or from the width
+  // Columns: place | team | tasks | total. Sized from the row height, or from the width
   // on narrow screens, and task cells shrink so the team name keeps room.
   const probs = Math.max(1, model.problems.length);
   const w = vp.clientWidth;
   const u = Math.min(rowH, w / 18);
   const place = u * 1.4;
   const total = Math.max(58, u * 2.6);
-  const pen = u * 1.8;
   const teamMin = Math.max(u * 4, w * 0.24);
-  const cellW = Math.max(u * 1.05, Math.min(u * 1.45, (w - place - total - pen - teamMin) / probs));
+  const cellW = Math.max(u * 1.05, Math.min(u * 1.45, (w - place - total - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
-  root.setProperty('--cols', `${place}px minmax(0, 1fr) ${total}px ${pen}px repeat(${probs}, ${cellW}px)`);
+  root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px) ${total}px`);
 }
 
 function esc(s) {
@@ -181,7 +179,6 @@ function draw(opts = {}) {
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     ui.total.textContent = r.totals ? formatScore(r.totals.score) : '';
-    ui.pen.textContent = r.totals?.totalTimeMs ? formatMinutes(r.totals.totalTimeMs / 60000) : '';
 
     model.problems.forEach((p, j) => {
       const k = keyOf(team.id, p.alias);
@@ -231,6 +228,32 @@ function draw(opts = {}) {
   $('bar').style.width = `${steps.length ? (cur.pos / steps.length) * 100 : 100}%`;
 
   drawSide(cur, content, cursorId, placeOf, label, revealsLeft);
+  drawClock(cur);
+}
+
+/**
+ * Contest time the board has reached: the freeze until submissions are revealed, then the time of
+ * the latest revealed submission, and the end of the contest once the final standings are shown.
+ */
+function boardTimeMs(cur) {
+  if (cur.medals) return model.durationMs;
+  for (let i = cur.pos - 1; i >= 0; i--) {
+    const s = resolver.steps[i];
+    if (s.type === 'reveal') return Math.max(model.freezeMs, s.timeMs);
+  }
+  return model.freezeMs;
+}
+
+/** Countdown clock: full with an hour or more left, empty at the end of the contest. */
+function drawClock(cur) {
+  const box = $('clock');
+  if (!Number.isFinite(model.durationMs)) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const left = Math.max(0, model.durationMs - boardTimeMs(cur));
+  const frac = Math.min(1, left / 3600000);
+  $('clockFace').style.setProperty('--fill', `${(frac * 360).toFixed(2)}deg`);
+  const sec = Math.floor(left / 1000);
+  $('clockText').textContent = `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} secs`;
 }
 
 /** Side panel: the current stage or the team being resolved, and the medals once they are shown. */
