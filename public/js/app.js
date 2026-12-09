@@ -125,6 +125,7 @@ function esc(s) {
  *                appear only once the rows have slid into position
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate;
  * opts.flashAlias – task column to animate for every team; opts.moving – team id
+ * opts.lifted   – team ids raised out of the board while the rows sort
  * opts.popIds   – limits opts.flashAlias to these teams (and pops their total when there is no alias)
  * opts.scrollTop – first visible row, overriding the automatic scroll; opts.scrollMs /
  *                  opts.scrollEase – duration and easing of that scroll
@@ -153,6 +154,7 @@ function draw(opts = {}) {
     ui.el.classList.toggle('spotlight', spotlight);
     drawBadges(ui, r.best || [], spotlight ? bestStep.alias : null);
     ui.el.classList.toggle('moving', team.id === opts.moving);
+    ui.el.classList.toggle('lifted', Boolean(opts.lifted?.has(team.id)));
     ui.el.classList.toggle('unranked', content.phase === 'test' && !r.promoted);
     const medal = content.medals ? r.medal : null;
     ui.el.classList.toggle('awarded', Boolean(medal));
@@ -163,7 +165,9 @@ function draw(opts = {}) {
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     ui.total.textContent = r.totals ? formatScore(r.totals.score) : '';
-    ui.total.classList.toggle('flash', Boolean(opts.popIds?.has(team.id) && !opts.flashAlias && r.totals));
+    const totalPop = Boolean(opts.popIds?.has(team.id) && !opts.flashAlias && r.totals);
+    const totalCls = `c-total${totalPop ? ` flash${popTone(ui.total, opts.popDelta?.get(team.id))}` : ''}`;
+    if (ui.total.className !== totalCls) ui.total.className = totalCls;
 
     model.problems.forEach((p, j) => {
       const k = keyOf(team.id, p.alias);
@@ -187,7 +191,9 @@ function draw(opts = {}) {
       if (spotlight && p.alias === bestStep.alias) cls += ' best-cell';
       if (opts.selected === k) cls += ' selected';
       const popped = !opts.popIds || opts.popIds.has(team.id);
-      if (opts.flash === k || (popped && opts.flashAlias === p.alias && c.kind !== 'hidden')) cls += ' flash';
+      if (opts.flash === k || (popped && opts.flashAlias === p.alias && c.kind !== 'hidden')) {
+        cls += ' flash' + popTone(cell, opts.popDelta?.get(team.id));
+      }
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
     });
@@ -205,6 +211,39 @@ function draw(opts = {}) {
   rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
   drawClock(cur);
+}
+
+/**
+ * Colour of a score pop: green when the row's score went up, red when it went down, stronger the
+ * bigger the change (a full task, 100 points, is full strength). Returns the extra class names.
+ */
+function popTone(el, delta) {
+  if (delta == null || !Number.isFinite(delta) || Math.abs(delta) < 1e-9) return '';
+  const strength = Math.min(1, 0.22 + 0.78 * Math.sqrt(Math.abs(delta) / 100));
+  el.style.setProperty('--pop-a', strength.toFixed(3));
+  return delta > 0 ? ' up' : ' down';
+}
+
+/**
+ * A row's comparable score: its flagged (test) total once it has one, otherwise the sum of the
+ * normalized validation scores shown; null when it has neither (nothing to compare against).
+ */
+function rowScore(r) {
+  if (!r) return null;
+  if (r.totals) return r.totals.score;
+  let sum = null;
+  for (const c of Object.values(r.cells)) if (c.kind === 'val') sum = (sum ?? 0) + (c.score ?? 0);
+  return sum;
+}
+
+/** Score change per team between two views (null where either side has no comparable score). */
+function scoreDeltas(prev, cur) {
+  const before = new Map(prev.rows.map((r) => [r.team.id, rowScore(r)]));
+  return new Map(cur.rows.map((r) => {
+    const a = before.get(r.team.id);
+    const b = rowScore(r);
+    return [r.team.id, a == null || b == null ? null : b - a];
+  }));
 }
 
 /** Rows that fit on screen and the furthest the board can scroll, in rows. */
@@ -228,39 +267,64 @@ async function animateBatch(prev, cur, alias, gen) {
   const glanceMs = (rows) => Math.min(6000, Math.max(900, rows * 140));
   const base = { cursorId: null };
 
-  // 1. Glance over the current standings, top to bottom.
+  // 1. Fly down over the current standings, fast.
   draw({ ...base, content: prev, scrollTop: 0 });
   await sleep(PAUSE);
   if (!alive()) return;
   if (maxScroll > 0) {
-    const ms = glanceMs(maxScroll);
+    const ms = Math.min(900, Math.max(350, maxScroll * 30));
     draw({ ...base, content: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
     await sleep(ms + PAUSE);
     if (!alive()) return;
   }
 
-  // 2. Fly up from the bottom; rows show their new scores as the scroll passes them.
+  // 2. Fly up from the bottom at a reading pace; rows show their new scores as the scroll
+  //    passes them, at irregular intervals so the pops do not tick like a metronome.
   const prevById = new Map(prev.rows.map((r) => [r.team.id, r]));
   const popIds = new Set();
   const n = prev.rows.length;
-  const tick = Math.min(160, Math.max(45, 4500 / Math.max(1, n)));
-  const centerOf = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
-  for (let i = n - 1; i >= 0; i--) {
-    popIds.add(prev.rows[i].team.id);
+  const gaps = popGaps(n, Math.min(450, Math.max(220, 9000 / Math.max(1, n))));
+  const popDelta = scoreDeltas(prev, cur);
+  const popAt = [];
+  for (let k = 0, t = 0; k < n; t += gaps[k], k++) popAt.push(t);
+  // The scroll runs while the popping row can sit mid-screen: from the first row above the
+  // bottom screenful to the last row below the top one.
+  const half = Math.floor(visible / 2);
+  const kStart = Math.min(n - 1, Math.max(0, n - 1 - half - maxScroll));
+  const kEnd = Math.min(n - 1, Math.max(kStart, n - 1 - half));
+  const scrollMs = Math.max(1, popAt[kEnd] - popAt[kStart]);
+  for (let k = 0; k < n; k++) {
+    popIds.add(prev.rows[n - 1 - k].team.id);
     const mixed = { ...cur, rows: cur.rows.map((r) => (popIds.has(r.team.id) ? r : prevById.get(r.team.id))) };
-    draw({ ...base, content: mixed, order: prev, places: prev, popIds, flashAlias: alias, scrollTop: centerOf(i), scrollMs: tick, scrollEase: 'linear' });
-    await sleep(tick);
+    const scrolling = maxScroll > 0 && k >= kStart;
+    draw({
+      ...base, content: mixed, order: prev, places: prev, popIds, popDelta, flashAlias: alias,
+      scrollTop: scrolling ? 0 : maxScroll, scrollMs: scrolling ? scrollMs : null, scrollEase: 'linear',
+    });
+    await sleep(gaps[k]);
     if (!alive()) return;
   }
   await sleep(PAUSE);
   if (!alive()) return;
 
-  // 3. Sort into the new order while scrolling down.
-  const moved = cur.rows.some((r, i) => prev.rows[i].team.id !== r.team.id);
-  if (moved || maxScroll > 0) {
-    const ms = Math.max(1200, glanceMs(maxScroll));
-    draw({ ...base, content: cur, places: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
+  // 3. Sort while scrolling down, both taking the same time: the rows that change place lift
+  //    out, glide to their new positions, and settle back in.
+  const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
+  const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
+  if (lifted.size || maxScroll > 0) {
+    const ms = Math.max(1600, glanceMs(maxScroll));
+    const root = document.documentElement.style;
+    if (lifted.size) {
+      draw({ ...base, content: cur, order: prev, places: prev, lifted, scrollTop: 0 });
+      await sleep(350);
+      if (!alive()) return;
+    }
+    root.setProperty('--move-ms', `${ms}ms`);
+    root.setProperty('--move-ease', 'cubic-bezier(.45, 0, .25, 1)');
+    draw({ ...base, content: cur, places: prev, lifted, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
     await sleep(ms);
+    root.removeProperty('--move-ms');
+    root.removeProperty('--move-ease');
     if (!alive()) return;
     draw({ ...base, content: cur, scrollTop: maxScroll });
     await sleep(PAUSE);
@@ -275,6 +339,22 @@ async function animateBatch(prev, cur, alias, gen) {
     if (!alive()) return;
   }
   draw();
+}
+
+/**
+ * n irregular intervals averaging `avg` ms. Weights are normalized within groups of four, so the
+ * rhythm varies (quick bursts, short holds) while the overall pace stays even and the popping
+ * row never drifts far from the steady scroll.
+ */
+function popGaps(n, avg) {
+  const gaps = [];
+  for (let i = 0; i < n; i += 4) {
+    const size = Math.min(4, n - i);
+    const w = Array.from({ length: size }, () => 0.3 + Math.random() * 1.4);
+    const sum = w.reduce((a, b) => a + b, 0);
+    for (const x of w) gaps.push(avg * size * (x / sum));
+  }
+  return gaps;
 }
 
 /**
@@ -342,7 +422,8 @@ async function next() {
       draw({ content: prev, cursorId: act.teamId, selected: k });
       await sleep(delay);
       if (gen !== animGen) return;
-      draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k });
+      const popDelta = new Map([[act.teamId, (act.after?.score ?? 0) - (act.before?.score ?? 0)]]);
+      draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k, popDelta });
       const from = prev.rows.findIndex((r) => r.team.id === act.teamId);
       const to = cur.rows.findIndex((r) => r.team.id === act.teamId);
       if (from !== to) {

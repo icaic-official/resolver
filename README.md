@@ -105,9 +105,12 @@ Each press of Space is one step:
    their name. Badges stack. Tasks where nobody scored above `0` are skipped.
 8. **Medals**: the final standings with gold, silver and bronze.
 
-The whole-board steps (2–5) each play in four moves, with a short pause between them: the board scrolls from
-top to bottom over the standings as they are, flies back up with each row's new scores popping out as it
-passes, sorts into the new order while scrolling down, and scrolls back up over the new rankings.
+The whole-board steps (2–5) each play in four moves, with a short pause between them: the board flies quickly
+from top to bottom over the standings as they are; flies back up at a reading pace, each row's new scores
+popping out at irregular intervals as it passes; sorts into the new order while scrolling down, the rows that
+change place lifting out, gliding to their new spots over the length of the scroll, and settling back in; and
+scrolls back up over the new rankings. Pops are tinted by the change in the row's score: green when it went up,
+red when it went down, stronger the bigger the change (single-submission reveals are tinted the same way).
 
 ### Scoring rules
 

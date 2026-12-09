@@ -120,7 +120,7 @@ html, body {
   color: #5f7399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .25em; margin-top: .2em;
 }
 
-.viewport { position: relative; flex: 1; overflow: hidden; }
+.viewport { position: relative; flex: 1; clip-path: inset(0 -2.2vw); } /* clips rows vertically only, so lifted rows can spill sideways */
 .rows { position: absolute; inset: 0 0 auto 0; transition: transform 1.05s cubic-bezier(.22, 1, .36, 1); }
 
 /* ── team rows ── */
@@ -132,7 +132,8 @@ html, body {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: max(6px, calc(var(--rowh) * .16));
-  transition: transform var(--move-ms, 950ms) cubic-bezier(.22, 1, .36, 1),
+  transition: transform var(--move-ms, 950ms) var(--move-ease, cubic-bezier(.22, 1, .36, 1)),
+    scale .35s cubic-bezier(.2, 1.4, .4, 1),
     background-color .28s, border-color .28s, box-shadow .28s;
 }
 .team-row.alt { background: rgba(11, 20, 42, 0.88); }
@@ -218,6 +219,13 @@ html, body {
 .team-row.moving .c-place { background: var(--nus-orange); color: #070b16; }
 .team-row.moving .c-total { color: var(--nus-orange-soft); }
 
+.team-row.lifted {
+  z-index: 5;
+  scale: 1.03;
+  border-color: var(--nus-blue-bright, #3b82f6);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(59, 130, 246, 0.35);
+}
+
 .team-row.awarded {
   background: linear-gradient(90deg, color-mix(in srgb, var(--award, #fbbf24) 24%, var(--panel-solid)), var(--panel) 50%);
   border-color: color-mix(in srgb, var(--award, #fbbf24) 48%, transparent);
@@ -280,6 +288,18 @@ html, body {
 @keyframes slide { to { background-position: -32px 0; } }
 @keyframes pulse { from { transform: scale(1.06); } to { transform: scale(1.16); filter: brightness(1.18); } }
 @keyframes pop { 0% { transform: scale(1.32); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
+
+/* Score pops tinted by the change: green up, red down; --pop-a (0–1) sets the strength. */
+.c-prob.flash.up, .c-total.flash.up { --pop-rgb: 34, 197, 94; animation: pop-tone 1.3s ease-out; }
+.c-prob.flash.down, .c-total.flash.down { --pop-rgb: 239, 68, 68; animation: pop-tone 1.3s ease-out; }
+@keyframes pop-tone {
+  0% {
+    transform: scale(1.32); filter: brightness(1.5);
+    background-color: rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .85));
+    box-shadow: 0 0 0 2px rgba(var(--pop-rgb), var(--pop-a, .6)), 0 0 calc(var(--u, 40px) * .7) rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .9));
+  }
+  35% { transform: scale(1); filter: none; }
+}
 
 /* ── empty state ── */
 .empty {
