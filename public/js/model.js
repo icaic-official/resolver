@@ -32,20 +32,6 @@ const FAILED = new Set([
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
 
 /**
- * Converts an ISO 3166-1 alpha-2 country code (e.g. "SG") into its regional indicator
- * flag emoji ("🇸🇬"). Passes through flag emojis or other non-empty strings unchanged.
- */
-export function countryToFlag(raw) {
-  const s = String(raw ?? '').trim();
-  if (!s) return '';
-  if (/^[a-z]{2}$/i.test(s)) {
-    const up = s.toUpperCase();
-    return String.fromCodePoint(0x1f1e6 + up.charCodeAt(0) - 65, 0x1f1e6 + up.charCodeAt(1) - 65);
-  }
-  return s;
-}
-
-/**
  * Parses per-task ICAIC normalization config lines:
  *   "A: higher 0.60 0.95"
  *   "B: lower 5 2"
@@ -212,13 +198,10 @@ export function buildModel(data, settingsIn = {}) {
   const addTeam = (p) => {
     if (teams.has(p.id)) return teams.get(p.id);
     const login = p.login || '';
-    const country = String(p.country || p.flag || '').trim();
     const t = {
       id: p.id,
       login,
       name: names.get(login.toLowerCase()) || names.get(String(p.id).toLowerCase()) || p.name || login || `#${p.id}`,
-      country,
-      flag: countryToFlag(country),
       subs: Object.fromEntries(problems.map((pr) => [pr.alias, []])),
       excluded: isExcluded(p),
       active: false,
@@ -296,7 +279,7 @@ export function buildModel(data, settingsIn = {}) {
     steps: [],
   };
   for (const t of shown) {
-    model.teams.push({ id: t.id, login: t.login, name: t.name, country: t.country, flag: t.flag, icaic: icaicTeam(model, t) });
+    model.teams.push({ id: t.id, login: t.login, name: t.name, icaic: icaicTeam(model, t) });
   }
   model.steps = buildIcaicSteps(model);
   return model;

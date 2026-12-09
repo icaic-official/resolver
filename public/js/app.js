@@ -91,7 +91,7 @@ function buildBoard() {
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team">${flagHtml(team)}<span class="team-name">${esc(team.name)}</span></div><div class="c-total"></div><div class="c-pen"></div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span></div><div class="c-total"></div><div class="c-pen"></div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}`;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], total: el.children[2], pen: el.children[3], probs: [...el.querySelectorAll('.c-prob')] });
@@ -122,12 +122,6 @@ function layout() {
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function flagHtml(team) {
-  if (!team?.flag) return '';
-  const title = team.country && team.country !== team.flag ? ` title="${esc(team.country)}"` : '';
-  return `<span class="team-flag"${title}>${esc(team.flag)}</span>`;
 }
 
 /** What the board is showing after the last step, for the status line and the side panel. */
@@ -246,7 +240,7 @@ function drawSide(cur, content, cursorId, placeOf, label, revealsLeft) {
   if (row) {
     $('spotK').textContent = 'Resolving Now';
     $('spotRank').innerHTML = `#${placeOf.get(row.team.id) ?? row.place}<small>of ${model.teams.length}</small>`;
-    $('spotName').innerHTML = `${flagHtml(row.team)}${esc(row.team.name)}`;
+    $('spotName').innerHTML = `${esc(row.team.name)}`;
     const bits = [];
     if (cur.step?.type === 'reveal') bits.push(`Task ${cur.step.alias} at ${formatTimeMs(cur.step.timeMs)}`);
     if (row.totals) bits.push(`${formatScore(row.totals.score)} pts`);
@@ -264,7 +258,7 @@ function drawSide(cur, content, cursorId, placeOf, label, revealsLeft) {
     const winners = cur.medals ? cur.rows.filter((r) => r.medal === medal) : [];
     if (winners.length) {
       for (const r of winners) {
-        items.push(`<li class="set" style="--c:${esc(medal.color)}"><b>${r.place}</b><span class="p-name">${flagHtml(r.team)}${esc(r.team.name)}</span><span class="p-pts">${esc(formatScore(r.totals.score))}</span></li>`);
+        items.push(`<li class="set" style="--c:${esc(medal.color)}"><b>${r.place}</b><span class="p-name">${esc(r.team.name)}</span><span class="p-pts">${esc(formatScore(r.totals.score))}</span></li>`);
       }
     } else if (!cur.medals) {
       items.push(`<li style="--c:${esc(medal.color)}"><b>${esc(medal.title[0])}</b><span class="p-name">${esc(medal.title)} · places ${medal.from}–${medal.to}</span><span class="p-pts"></span></li>`);

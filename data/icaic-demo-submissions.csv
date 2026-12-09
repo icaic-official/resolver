@@ -1,43 +1,43 @@
-runId,login,name,country,problem,chosen,privateScore,publicScore,verdict,timeFromStart
-3001,icaic_sg,Merlion Neural,SG,A,true,70.1250,72.5000,OK,00:22:10
-3002,icaic_jp,Sakura Gradients,JP,A,true,83.4125,84.2000,OK,00:28:45
-3003,icaic_cn,Jade Transformers,CN,A,false,,,RE,00:35:00
-3004,icaic_cn,Jade Transformers,CN,A,true,92.3651,91.0000,OK,00:44:20
-3005,icaic_us,Cascade Tensors,US,A,true,79.8000,78.4000,OK,00:51:15
-3006,icaic_kr,Han River AI,KR,A,true,86.5000,88.0000,OK,00:59:30
-3007,icaic_de,Rhine Kernels,DE,A,true,64.0000,65.2500,OK,01:08:12
-3008,icaic_pl,Vistula Solvers,PL,A,true,79.8000,79.8000,OK,01:15:40
-3009,icaic_in,Deccan Vectors,IN,A,false,,,TL,01:21:05
-3010,icaic_in,Deccan Vectors,IN,A,true,55.2500,58.6000,OK,01:34:50
-3011,icaic_sg,Merlion Neural,SG,A,true,95.2500,94.1000,OK,01:42:00
-3012,icaic_jp,Sakura Gradients,JP,B,true,74.0741,76.4000,OK,01:50:30
-3013,icaic_cn,Jade Transformers,CN,B,true,80.5000,82.0000,OK,02:01:15
-3014,icaic_us,Cascade Tensors,US,B,true,70.2000,70.0000,OK,02:10:00
-3015,icaic_pl,Vistula Solvers,PL,B,true,70.2000,70.0000,OK,02:14:20
-3016,icaic_kr,Han River AI,KR,B,false,,,ML,02:22:45
-3017,icaic_kr,Han River AI,KR,B,true,81.1250,79.5000,OK,02:35:10
-3018,icaic_de,Rhine Kernels,DE,B,true,62.3750,61.0000,OK,02:44:00
-3019,icaic_sg,Merlion Neural,SG,B,true,88.4500,85.0000,OK,02:51:30
-3020,icaic_in,Deccan Vectors,IN,B,true,46.7500,48.2000,OK,03:02:15
-3021,icaic_jp,Sakura Gradients,JP,C,true,90.1250,88.5000,OK,03:11:00
-3022,icaic_cn,Jade Transformers,CN,C,true,72.5000,74.0000,OK,03:19:40
-3023,icaic_sg,Merlion Neural,SG,C,true,78.9000,80.0000,OK,03:27:25
-3024,icaic_kr,Han River AI,KR,C,true,69.8000,71.2500,OK,03:34:50
-3025,icaic_us,Cascade Tensors,US,C,true,66.5000,68.0000,OK,03:41:10
-3026,icaic_pl,Vistula Solvers,PL,C,true,66.5000,68.0000,OK,03:44:00
-3027,icaic_de,Rhine Kernels,DE,C,true,52.1250,54.0000,OK,03:49:30
-3028,icaic_in,Deccan Vectors,IN,C,true,38.5000,40.0000,OK,03:54:15
-3029,icaic_jp,Sakura Gradients,JP,D,true,62.0000,64.0000,OK,03:57:00
-3030,icaic_cn,Jade Transformers,CN,D,true,58.2500,60.0000,OK,03:58:30
-3031,icaic_de,Rhine Kernels,DE,D,true,75.0000,73.5000,OK,04:05:20
-3032,icaic_in,Deccan Vectors,IN,D,true,60.5000,62.0000,OK,04:12:40
-3033,icaic_us,Cascade Tensors,US,D,true,83.5000,80.0000,OK,04:18:15
-3034,icaic_pl,Vistula Solvers,PL,D,true,83.5000,80.0000,OK,04:22:00
-3035,icaic_kr,Han River AI,KR,D,true,91.2500,88.0000,OK,04:27:30
-3036,icaic_sg,Merlion Neural,SG,C,true,96.7500,95.0000,OK,04:33:10
-3037,icaic_cn,Jade Transformers,CN,C,true,94.6000,93.0000,OK,04:39:45
-3038,icaic_jp,Sakura Gradients,JP,B,true,93.8000,92.0000,OK,04:44:20
-3039,icaic_sg,Merlion Neural,SG,D,true,100.0000,97.5000,OK,04:49:50
-3040,icaic_cn,Jade Transformers,CN,D,true,98.4000,96.0000,OK,04:53:15
-3041,icaic_jp,Sakura Gradients,JP,D,true,92.7500,91.0000,OK,04:56:40
-3042,icaic_kr,Han River AI,KR,C,true,85.4000,84.0000,OK,04:58:10
+runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
+3001,icaic_sg,Merlion Neural,A,true,70.1250,72.5000,OK,00:22:10
+3002,icaic_jp,Sakura Gradients,A,true,83.4125,84.2000,OK,00:28:45
+3003,icaic_cn,Jade Transformers,A,false,,,RE,00:35:00
+3004,icaic_cn,Jade Transformers,A,true,92.3651,91.0000,OK,00:44:20
+3005,icaic_us,Cascade Tensors,A,true,79.8000,78.4000,OK,00:51:15
+3006,icaic_kr,Han River AI,A,true,86.5000,88.0000,OK,00:59:30
+3007,icaic_de,Rhine Kernels,A,true,64.0000,65.2500,OK,01:08:12
+3008,icaic_pl,Vistula Solvers,A,true,79.8000,79.8000,OK,01:15:40
+3009,icaic_in,Deccan Vectors,A,false,,,TL,01:21:05
+3010,icaic_in,Deccan Vectors,A,true,55.2500,58.6000,OK,01:34:50
+3011,icaic_sg,Merlion Neural,A,true,95.2500,94.1000,OK,01:42:00
+3012,icaic_jp,Sakura Gradients,B,true,74.0741,76.4000,OK,01:50:30
+3013,icaic_cn,Jade Transformers,B,true,80.5000,82.0000,OK,02:01:15
+3014,icaic_us,Cascade Tensors,B,true,70.2000,70.0000,OK,02:10:00
+3015,icaic_pl,Vistula Solvers,B,true,70.2000,70.0000,OK,02:14:20
+3016,icaic_kr,Han River AI,B,false,,,ML,02:22:45
+3017,icaic_kr,Han River AI,B,true,81.1250,79.5000,OK,02:35:10
+3018,icaic_de,Rhine Kernels,B,true,62.3750,61.0000,OK,02:44:00
+3019,icaic_sg,Merlion Neural,B,true,88.4500,85.0000,OK,02:51:30
+3020,icaic_in,Deccan Vectors,B,true,46.7500,48.2000,OK,03:02:15
+3021,icaic_jp,Sakura Gradients,C,true,90.1250,88.5000,OK,03:11:00
+3022,icaic_cn,Jade Transformers,C,true,72.5000,74.0000,OK,03:19:40
+3023,icaic_sg,Merlion Neural,C,true,78.9000,80.0000,OK,03:27:25
+3024,icaic_kr,Han River AI,C,true,69.8000,71.2500,OK,03:34:50
+3025,icaic_us,Cascade Tensors,C,true,66.5000,68.0000,OK,03:41:10
+3026,icaic_pl,Vistula Solvers,C,true,66.5000,68.0000,OK,03:44:00
+3027,icaic_de,Rhine Kernels,C,true,52.1250,54.0000,OK,03:49:30
+3028,icaic_in,Deccan Vectors,C,true,38.5000,40.0000,OK,03:54:15
+3029,icaic_jp,Sakura Gradients,D,true,62.0000,64.0000,OK,03:57:00
+3030,icaic_cn,Jade Transformers,D,true,58.2500,60.0000,OK,03:58:30
+3031,icaic_de,Rhine Kernels,D,true,75.0000,73.5000,OK,04:05:20
+3032,icaic_in,Deccan Vectors,D,true,60.5000,62.0000,OK,04:12:40
+3033,icaic_us,Cascade Tensors,D,true,83.5000,80.0000,OK,04:18:15
+3034,icaic_pl,Vistula Solvers,D,true,83.5000,80.0000,OK,04:22:00
+3035,icaic_kr,Han River AI,D,true,91.2500,88.0000,OK,04:27:30
+3036,icaic_sg,Merlion Neural,C,true,96.7500,95.0000,OK,04:33:10
+3037,icaic_cn,Jade Transformers,C,true,94.6000,93.0000,OK,04:39:45
+3038,icaic_jp,Sakura Gradients,B,true,93.8000,92.0000,OK,04:44:20
+3039,icaic_sg,Merlion Neural,D,true,100.0000,97.5000,OK,04:49:50
+3040,icaic_cn,Jade Transformers,D,true,98.4000,96.0000,OK,04:53:15
+3041,icaic_jp,Sakura Gradients,D,true,92.7500,91.0000,OK,04:56:40
+3042,icaic_kr,Han River AI,C,true,85.4000,84.0000,OK,04:58:10

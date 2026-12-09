@@ -173,15 +173,6 @@ html, body {
 .c-team .team-name {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.team-flag {
-  flex: none;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-weight: 400;
-  line-height: 1;
-}
-.spot-name .team-flag, .podium li .p-name .team-flag {
-  margin-right: .32em;
-}
 .c-total, .c-pen { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
 .c-total { font-weight: 800; color: #fff; font-size: .96em; }
 .c-pen { color: var(--muted); font-size: .78em; }

@@ -38,7 +38,6 @@ case-insensitive and may come in any order.
 | `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
 | `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
 | `timeFromStart` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
-| `country` (or `flag`) | No | 2-letter ISO country code (e.g. `SG`, `JP`) or flag emoji shown next to the name. |
 | `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded). |
 
 Internally `runId` is the submission `id`, `chosen` is `flagged`, `privateScore` is `testScore`,

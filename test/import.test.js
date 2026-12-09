@@ -108,7 +108,6 @@ test('example submissions CSV in ./data parses cleanly and has submissions to re
   assert.equal(data.warnings.length, 0);
   const model = buildModel(data, { freezeMinutes: '04:00:00' });
   assert.ok(countReveals(model) > 0);
-  assert.ok(model.teams.every((t) => t.country && t.flag));
 });
 
 test('demo generator produces flagged submissions before and after a 4h freeze', () => {
@@ -117,18 +116,3 @@ test('demo generator produces flagged submissions before and after a 4h freeze',
   assert.ok(countReveals(buildModel(data, { freezeMinutes: 240 })) > 0);
 });
 
-test('optional country/flag column parses from submissions', () => {
-  const subs = [
-    'login,name,flag,problem,timeFromStart,verdict',
-    't1,Team SG,sg,A,00:10:00,OK',
-    't2,Team NoFlag,,A,00:15:00,OK',
-    't3,Team Emoji,🇯🇵,A,00:20:00,OK',
-  ].join('\n');
-
-  const data = parseSubmissionsCsv(subs);
-  const model = buildModel(data);
-  assert.equal(model.teams.find((t) => t.login === 't1').flag, '🇸🇬');
-  assert.equal(model.teams.find((t) => t.login === 't2').flag, '');
-  assert.equal(model.teams.find((t) => t.login === 't3').flag, '🇯🇵');
-  assert.equal(data.participants.find((p) => p.login === 't2').country, undefined);
-});
