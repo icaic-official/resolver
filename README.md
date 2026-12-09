@@ -2,7 +2,8 @@
 
 A small, dependency-free static web app that imports ICAIC contest submissions in the browser and plays them back
 as a staged resolver for the closing ceremony: validation scores task by task, then the test scores of flagged
-submissions, then the flagged submissions made after the scoreboard freeze one by one, and finally the medals.
+submissions, then the flagged submissions made after the scoreboard freeze one by one, then the best score on
+each task, and finally the medals.
 
 Scoring follows the [ICAIC contest rules](https://icaic-official.github.io/docs/contest-rules.html).
 
@@ -75,6 +76,8 @@ runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
 | R R | restart |
 | Esc | stop autoplay |
 
+The best scores and the medals advance on Space only; autoplay stops before them.
+
 Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
 
 ### Stages
@@ -95,7 +98,10 @@ Each press of Space is one step:
    tasks. A flagged submission that does not beat what the participant already holds on that task is skipped,
    so the final board uses the better of the flagged submissions. A participant's first flagged result on a
    task is always shown, even when it scores `0`.
-7. **Medals**: the final standings with gold, silver and bronze.
+7. **Best scores**: one step per task, in task order. The board scrolls to the participant with the overall
+   best final score on that task (all of them on a tie), and a ★ badge with the task letter pops in next to
+   their name. Badges stack. Tasks where nobody scored above `0` are skipped.
+8. **Medals**: the final standings with gold, silver and bronze.
 
 ### Scoring rules
 

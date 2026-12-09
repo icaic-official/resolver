@@ -46,7 +46,7 @@ async function init() {
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
-  document.addEventListener('click', (e) => { if (!e.target.closest('a, button')) next(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('a, button') && !spaceOnly()) next(); });
 }
 
 function hash(str) {
@@ -86,10 +86,10 @@ function buildBoard() {
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span></div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span></div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}<div class="c-total"></div>`;
     rows.appendChild(el);
-    rowEls.set(team.id, { el, place: el.children[0], total: el.querySelector('.c-total'), probs: [...el.querySelectorAll('.c-prob')] });
+    rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), probs: [...el.querySelectorAll('.c-prob')] });
   }
 }
 
@@ -135,7 +135,10 @@ function draw(opts = {}) {
   const places = opts.places || content;
   const pos = new Map(order.rows.map((r, i) => [r.team.id, i]));
   const placeOf = new Map(places.rows.map((r) => [r.team.id, r.place]));
-  const cursorId = 'cursorId' in opts ? opts.cursorId : (cur.step?.type === 'reveal' ? cur.step.teamId : null);
+  const bestStep = !('cursorId' in opts) && cur.step?.type === 'best' ? cur.step : null;
+  const cursorId = 'cursorId' in opts ? opts.cursorId
+    : cur.step?.type === 'reveal' ? cur.step.teamId
+    : bestStep ? bestStep.teamIds[0] : null;
 
   for (const r of content.rows) {
     const team = r.team;
@@ -143,7 +146,10 @@ function draw(opts = {}) {
     const i = pos.get(team.id);
     ui.el.style.transform = `translateY(${i * rowH}px)`;
     ui.el.classList.toggle('alt', i % 2 === 1);
-    ui.el.classList.toggle('cursor', team.id === cursorId && !opts.moving);
+    const spotlight = Boolean(bestStep?.teamIds.includes(team.id));
+    ui.el.classList.toggle('cursor', team.id === cursorId && !opts.moving && !spotlight);
+    ui.el.classList.toggle('spotlight', spotlight);
+    drawBadges(ui, r.best || [], spotlight ? bestStep.alias : null);
     ui.el.classList.toggle('moving', team.id === opts.moving);
     ui.el.classList.toggle('unranked', content.phase === 'test' && !r.promoted);
     const medal = content.medals ? r.medal : null;
@@ -175,6 +181,7 @@ function draw(opts = {}) {
           else cls += ' zero';
         }
       }
+      if (spotlight && p.alias === bestStep.alias) cls += ' best-cell';
       if (opts.selected === k) cls += ' selected';
       if (opts.flash === k || (opts.flashAlias === p.alias && c.kind !== 'hidden')) cls += ' flash';
       if (cell.className !== cls) cell.className = cls;
@@ -194,6 +201,20 @@ function draw(opts = {}) {
   $('bar').style.width = `${steps.length ? (cur.pos / steps.length) * 100 : 100}%`;
 
   drawClock(cur);
+}
+
+/**
+ * Best-score badges (★ and the task letter) next to the team name, one per task, stacking. The badge for the task being
+ * announced pops in; badges are only rebuilt when they change so the animation plays once.
+ */
+function drawBadges(ui, aliases, popAlias) {
+  const k = `${aliases.join(',')}|${popAlias ?? ''}`;
+  if (ui.badgeKey === k) return;
+  ui.badgeKey = k;
+  ui.badges.innerHTML = aliases.map((alias) => {
+    const p = model.problems.find((x) => x.alias === alias);
+    return `<span class="badge${alias === popAlias ? ' pop' : ''}" title="Best score: ${esc(p?.name || alias)}"><b>★</b>${esc(alias)}</span>`;
+  }).join('');
 }
 
 /**
@@ -301,6 +322,12 @@ async function setAutoplay(on) {
   const gen = ++autoplayGen;
   draw(busy ? lastDrawOpts : {});
   while (autoplay && gen === autoplayGen && !resolver.state.done) {
+    if (!busy && spaceOnly()) {
+      autoplay = false;
+      draw();
+      toast(resolver.steps[resolver.state.pos].type === 'best' ? 'Press Space to reveal the best scores' : 'Press Space to reveal the medals');
+      break;
+    }
     if (!busy) await next();
     if (!autoplay || gen !== autoplayGen) break;
     await sleep(msSetting(settings.autoplayMs, 1200));
@@ -308,10 +335,18 @@ async function setAutoplay(on) {
   if (resolver.state.done && autoplay) { autoplay = false; draw(); }
 }
 
+/** The best scores and the medals that follow them only advance on Space. */
+function spaceOnly() {
+  const { pos } = resolver.state;
+  const nextType = resolver.steps[pos]?.type;
+  return nextType === 'best' || (nextType === 'medals' && resolver.steps[pos - 1]?.type === 'best');
+}
+
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
-  if (k === ' ' || k === 'Enter' || k === 'ArrowRight' || k === 'PageDown' || k === 'ArrowDown') { e.preventDefault(); next(); }
+  if (k === ' ') { e.preventDefault(); next(); }
+  else if (k === 'Enter' || k === 'ArrowRight' || k === 'PageDown' || k === 'ArrowDown') { e.preventDefault(); if (!spaceOnly()) next(); }
   else if (k === 'ArrowLeft' || k === 'Backspace' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); undo(); }
   else if (k === 'a' || k === 'A') setAutoplay(!autoplay);
   else if (k === 'f' || k === 'F') fastForward();
