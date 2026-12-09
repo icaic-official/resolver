@@ -23,31 +23,11 @@
         <input id="subtitle" autocomplete="off" placeholder="Final Results">
       </label>
       <label>
-        <span>Scoring mode</span>
-        <select id="mode">
-          <option value="auto">Auto</option>
-          <option value="icpc">ICPC</option>
-          <option value="score">Scoring</option>
-          <option value="icaic">ICAIC</option>
-        </select>
-      </label>
-      <label>
         <span>Freeze time <small>(scoreboard freeze: HH:MM:SS, HH:MM, or minutes from start; blank = start from contest start)</small></span>
         <input id="freezeMinutes" autocomplete="off" placeholder="blank, or e.g. 04:00:00 or 240">
       </label>
-      <label id="scoreDirectionWrap">
-        <span>Score direction <small>(Scoring mode)</small></span>
-        <select id="scoreDirection">
-          <option value="higher">Ascending: higher is better (#1 = highest score)</option>
-          <option value="lower">Descending: lower is better, e.g. loss (#1 = lowest score)</option>
-        </select>
-      </label>
-      <label id="startingScoreWrap" hidden>
-        <span>Starting score <small>(every team starts each problem at this value; must not be 0)</small></span>
-        <input id="startingScore" type="number" step="any" placeholder="e.g. 100">
-      </label>
-      <label id="icaicTasksWrap" hidden>
-        <span>ICAIC task normalization <small>(alias: higher|lower baseline sc)</small></span>
+      <label>
+        <span>Task normalization <small>(alias: higher|lower baseline sc)</small></span>
         <textarea id="icaicTasks" rows="4" placeholder="A: higher 0.60 0.95&#10;B: lower 5 2"></textarea>
       </label>
       <div class="actions">
@@ -70,12 +50,12 @@
     <section class="card controls">
       <h2>Presentation Controls</h2>
       <ul class="key-list">
-        <li><span class="keys"><kbd>Space</kbd> <kbd>→</kbd> <kbd>Enter</kbd> <kbd>Click</kbd></span><span>Next step (next stage or reveal, show or dismiss award)</span></li>
+        <li><span class="keys"><kbd>Space</kbd> <kbd>→</kbd> <kbd>Enter</kbd> <kbd>Click</kbd></span><span>Next step (next stage, or the next flagged submission)</span></li>
         <li><span class="keys"><kbd>←</kbd> <kbd>Backspace</kbd></span><span>Undo last step</span></li>
         <li><span class="keys"><kbd>A</kbd></span><span>Toggle autoplay</span></li>
-        <li><span class="keys"><kbd>F</kbd></span><span>Skip to award zone (ICAIC: skip to the flagged standings, then past the reveals)</span></li>
+        <li><span class="keys"><kbd>F</kbd></span><span>Skip to the flagged standings, then past the remaining reveals</span></li>
         <li><span class="keys"><kbd>R</kbd> <kbd>R</kbd></span><span>Restart from the beginning</span></li>
-        <li><span class="keys"><kbd>Esc</kbd></span><span>Dismiss award or stop autoplay</span></li>
+        <li><span class="keys"><kbd>Esc</kbd></span><span>Stop autoplay</span></li>
         <li><span class="keys"><kbd>F11</kbd></span><span>Toggle fullscreen</span></li>
       </ul>
     </section>

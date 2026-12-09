@@ -31,10 +31,6 @@ export function loadSettings(storage = globalThis.localStorage) {
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if (key in saved) next[key] = saved[key];
   }
-  // Settings saved before the direction was renamed: scoreSort 'asc' meant "lower is better".
-  if (!('scoreDirection' in saved) && 'scoreSort' in saved) {
-    next.scoreDirection = saved.scoreSort === 'asc' ? 'lower' : 'higher';
-  }
   return next;
 }
 

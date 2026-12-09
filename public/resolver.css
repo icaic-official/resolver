@@ -179,14 +179,12 @@ html, body {
   font-weight: 400;
   line-height: 1;
 }
-.spot-name .team-flag, .podium li .p-name .team-flag, .award-team .team-flag {
+.spot-name .team-flag, .podium li .p-name .team-flag {
   margin-right: .32em;
 }
 .c-total, .c-pen { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
-.c-total { font-weight: 800; color: #fff; font-size: 1.12em; }
+.c-total { font-weight: 800; color: #fff; font-size: .96em; }
 .c-pen { color: var(--muted); font-size: .78em; }
-#app.mode-icaic .c-total { font-size: .96em; }
-#app.mode-icaic .team-row .c-prob { font-size: min(calc(var(--u) * .31), calc(var(--cellw) * .22)); }
 
 .team-row.cursor {
   z-index: 4;
@@ -219,7 +217,7 @@ html, body {
   border-radius: max(4px, calc(var(--rowh) * .11));
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1.02; font-weight: 700; font-variant-numeric: tabular-nums;
-  font-size: min(calc(var(--u) * .38), calc(var(--cellw) * .34));
+  font-size: min(calc(var(--u) * .31), calc(var(--cellw) * .22));
   background: rgba(255, 255, 255, 0.032); color: #c7d5f0; overflow: hidden;
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
@@ -234,13 +232,7 @@ html, body {
 .c-prob.solved { background: rgba(16, 185, 129, 0.18); color: var(--solved-text); }
 .c-prob.solved .fill { width: 100%; background: var(--solved); }
 
-.c-prob.first {
-  background: rgba(37, 99, 235, 0.36); color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(79, 156, 255, 0.7);
-}
-.c-prob.first .fill { width: 100%; background: var(--nus-orange); }
-
-.c-prob.failed, .c-prob.zero {
+.c-prob.zero {
   background: rgba(255, 107, 107, 0.06);
   box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.38);
   color: var(--failed);
@@ -251,7 +243,7 @@ html, body {
 }
 .c-prob.partial .fill { width: calc(var(--pct, 50) * 1%); background: var(--nus-blue-bright); }
 .c-prob.raw { background: rgba(59, 130, 246, 0.14); color: #dbeafe; }
-/* ICAIC: teams without a flagged result yet wait below the ranked ones */
+/* teams without a flagged result yet wait below the ranked ones */
 .team-row.unranked .c-team, .team-row.unranked .c-place { opacity: .5; }
 
 .team-row .c-prob.pending {
@@ -355,47 +347,7 @@ html, body {
   flex: none; font-size: .86em; font-variant-numeric: tabular-nums; color: var(--muted);
 }
 
-/* ── award overlay ── */
-.overlay {
-  position: fixed; inset: 0; z-index: 50;
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
-  background: radial-gradient(circle at center, rgba(13, 26, 58, 0.92), rgba(4, 8, 20, 0.97));
-  backdrop-filter: blur(14px);
-  animation: fadein .35s ease-out;
-}
-.overlay canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.award-card {
-  position: relative; width: min(860px, 90vw); text-align: center;
-  padding: 5vh 4.5vw 4.5vh; border-radius: 20px;
-  background: linear-gradient(180deg, rgba(16, 29, 61, 0.95), rgba(8, 15, 34, 0.98));
-  border: 1px solid color-mix(in srgb, var(--award, #fbbf24) 55%, rgba(255, 255, 255, 0.16));
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8), 0 0 85px color-mix(in srgb, var(--award, #fbbf24) 30%, transparent);
-  animation: rise .48s cubic-bezier(.22, 1, .36, 1);
-}
-.award-kicker {
-  font-size: clamp(13px, 2vh, 20px); font-weight: 700; letter-spacing: .28em;
-  text-transform: uppercase; color: var(--muted);
-}
-.award-title {
-  display: inline-block; margin-top: 2vh; padding: .7vh 2vw; border-radius: 999px;
-  font-size: clamp(14px, 2.4vh, 24px); font-weight: 800; letter-spacing: .22em; text-transform: uppercase;
-  background: var(--award, #fbbf24); color: #070b16;
-}
-.award-place {
-  font-size: clamp(64px, 14vh, 130px); font-weight: 800; line-height: .92;
-  margin-top: 1.8vh; color: var(--award, #fbbf24); font-variant-numeric: tabular-nums;
-}
-.award-team {
-  font-size: clamp(32px, 6.8vh, 66px); font-weight: 800; line-height: 1.08;
-  margin-top: 1.2vh; color: #fff; overflow-wrap: anywhere;
-}
-.award-team.long { font-size: clamp(26px, 5vh, 48px); }
-.award-stats {
-  font-size: clamp(16px, 2.5vh, 24px); letter-spacing: .1em; text-transform: uppercase;
-  color: #b6c8e8; margin-top: 2vh; font-variant-numeric: tabular-nums;
-}
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-@keyframes rise { from { opacity: 0; transform: translateY(3vh) scale(.93); } to { opacity: 1; transform: none; } }
 
 /* ── toast, empty state ── */
 .toast {

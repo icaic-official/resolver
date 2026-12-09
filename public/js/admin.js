@@ -1,5 +1,5 @@
 import { parseSubmissionsCsv } from './import.js';
-import { buildModel, countPendingCells, formatTimeMs, parseFreezeMs, parseStartingScore, resolveMode } from './model.js';
+import { buildModel, countReveals, formatTimeMs, parseFreezeMs } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,77 +25,31 @@ function renderDataStatus() {
   ];
   try {
     const model = buildModel(d, state.settings);
-    if (model.needsStartingScore) parts.push('Starting score missing: set it before opening the resolver');
-    if (model.mode === 'icaic') {
-      const missing = model.problems.filter((p) => !model.icaic[p.alias]?.hasNorm).map((p) => p.alias);
-      if (missing.length) parts.push(`No baseline/SC score for ${missing.join(', ')}: raw scores are used as 0–100 points without normalization`);
-    }
-    const pending = countPendingCells(model);
+    const missing = model.problems.filter((p) => !model.icaic[p.alias]?.hasNorm).map((p) => p.alias);
+    if (missing.length) parts.push(`No baseline/SC score for ${missing.join(', ')}: raw scores are used as 0–100 points without normalization`);
+    const flagged = d.submissions.filter((s) => s.flagged).length;
+    if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "flagged" column)');
+    if (!d.submissions.some((s) => s.valScore != null)) parts.push('No valScore values: the validation stages will be empty');
+    if (!(model.freezeMs > 0)) parts.push('No freeze time: the validation stages show nothing, set one above');
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
-    if (model.mode === 'icaic') {
-      const flagged = d.submissions.filter((s) => s.flagged ?? s.selected).length;
-      if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "flagged" column)');
-      if (!d.submissions.some((s) => s.valScore != null)) parts.push('No valScore values: the validation stages will be empty');
-      if (!(model.freezeMs > 0)) parts.push('No freeze time: the validation stages show nothing, set one above');
-      parts.push(`${from} · ${flagged} flagged ${flagged === 1 ? 'submission' : 'submissions'} · ${pending} to reveal after the freeze`);
-    } else {
-      parts.push(`${from} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
-    }
+    const reveals = countReveals(model);
+    parts.push(`${from} · ${flagged} flagged ${flagged === 1 ? 'submission' : 'submissions'} · ${reveals} to reveal after the freeze`);
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
-}
-
-/** Scoring mode in effect: the selected one, or the one detected from the loaded data ('' if unknown). */
-function effectiveMode() {
-  const mode = $('mode').value;
-  if (mode !== 'auto') return mode;
-  return state?.data ? resolveMode({ mode }, state.data.contest) : '';
-}
-
-/** The score direction (and its starting score) only exists in plain scoring mode. */
-function directionApplies() {
-  const mode = effectiveMode();
-  return mode === 'score' || mode === '';
-}
-
-function lowerIsBetterSelected() {
-  return directionApplies() && $('scoreDirection').value === 'lower';
-}
-
-function syncModeFields() {
-  const lower = lowerIsBetterSelected();
-  $('icaicTasksWrap').hidden = effectiveMode() !== 'icaic' && !$('icaicTasks').value.trim();
-  $('scoreDirectionWrap').hidden = !directionApplies();
-  $('startingScoreWrap').hidden = !lower;
-  $('startingScore').required = lower;
 }
 
 async function load() {
   state = await loadState();
   $('title').value = state.settings?.title ?? '';
   $('subtitle').value = state.settings?.subtitle ?? '';
-  $('mode').value = state.settings?.mode ?? 'auto';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
-  $('scoreDirection').value = state.settings?.scoreDirection === 'lower' ? 'lower' : 'higher';
-  $('startingScore').value = state.settings?.startingScore ?? '';
   $('icaicTasks').value = state.settings?.icaicTasks ?? '';
-  syncModeFields();
   renderDataStatus();
 }
-
-$('mode').addEventListener('change', syncModeFields);
-$('scoreDirection').addEventListener('change', syncModeFields);
 
 $('settingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('saveSettings');
-  const scoreDirection = $('scoreDirection').value === 'lower' ? 'lower' : 'higher';
-  const startingScoreRaw = $('startingScore').value.trim();
-  if (lowerIsBetterSelected() && parseStartingScore(startingScoreRaw) == null) {
-    setStatus($('saved'), 'Enter a non-zero starting score for descending (lower is better) scoring.', 'error');
-    $('startingScore').focus();
-    return;
-  }
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
@@ -107,10 +61,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
     saveSettings({
       title: $('title').value,
       subtitle: $('subtitle').value,
-      mode: $('mode').value,
       freezeMinutes: freezeRaw,
-      scoreDirection,
-      startingScore: startingScoreRaw,
       icaicTasks: $('icaicTasks').value,
     });
     await load();

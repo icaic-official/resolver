@@ -9,14 +9,8 @@ import {
   parseSubmissionsCsv,
   SUBMISSIONS_TEMPLATE,
 } from '../public/js/import.js';
-import { buildModel, rank, icaicView, countPendingCells } from '../public/js/model.js';
+import { buildModel, icaicView, countReveals } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
-
-function finalRanking(model) {
-  const all = {};
-  for (const t of model.teams) for (const p of model.problems) all[`${t.id}|${p.alias}`] = true;
-  return rank(model, all);
-}
 
 test('parseCsv handles UTF-8 BOM, CRLF, quoted commas, escaped quotes, and TSV', () => {
   const csv = '\uFEFFlogin,name,problem\r\nteam01,"Alpha, ""The"" Team",A\r\n\r\nteam02,Beta,B\r\n';
@@ -44,40 +38,36 @@ test('parseTimeMs parses HH:MM:SS, units, and plain seconds', () => {
   assert.equal(parseTimeMs(''), null);
 });
 
-test('starter submissions template parses cleanly and ranks correctly', () => {
-  const data = parseSubmissionsCsv(SUBMISSIONS_TEMPLATE, {
-    contestName: 'Template Contest',
-    durationMinutes: 300,
-  });
+test('starter submissions template parses cleanly and resolves', () => {
+  const data = parseSubmissionsCsv(SUBMISSIONS_TEMPLATE, { contestName: 'Template Contest', durationMinutes: 300 });
+  assert.equal(data.warnings.length, 0);
   assert.equal(data.problems.length, 2);
   assert.equal(data.participants.length, 2);
   assert.equal(data.submissions.length, 5);
+  assert.equal(data.contest.duration, 300 * 60);
 
-  const model = buildModel(data, { freezeMinutes: 240 });
-  const rows = finalRanking(model);
-  assert.equal(rows[0].team.login, 'team02');
-  assert.equal(rows[0].totals.solved, 2);
-  assert.equal(rows[0].totals.penalty, 283);
-  assert.equal(rows[1].team.login, 'team01');
-  assert.equal(rows[1].totals.solved, 2);
-  assert.equal(rows[1].totals.penalty, 319);
+  const model = buildModel(data, { freezeMinutes: 240, icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
+  assert.equal(countReveals(model), 2);
+  const rows = icaicView(model, model.steps.length).rows;
+  assert.deepEqual(rows.map((r) => r.team.login), ['team02', 'team01']);
 });
 
-test('parseSubmissionsCsv infers scoring mode, natural problem order, and virtual flag', () => {
+test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad numbers are reported', () => {
   const csv = [
-    'login,problem,time,verdict,score,virtual',
-    'u1,P10,120000ms,PT,42.5,false',
-    'u1,P2,00:05:00,OK,100,false',
-    'u2,P2,10m,PT,80,true',
-    'u3,P2,bad-time,OK,100,false',
+    'login,problem,time,verdict,testScore,valScore,flagged,virtual',
+    'u1,P10,120000ms,OK,42.5,40,true,false',
+    'u1,P2,00:05:00,OK,100,abc,true,false',
+    'u2,P2,10m,OK,80,81,true,true',
+    'u3,P2,bad-time,OK,100,100,true,false',
   ].join('\n');
 
   const data = parseSubmissionsCsv(csv, { contestName: 'AI Cup' });
-  assert.equal(data.contest.standingsPlugin, 'scoring');
   assert.deepEqual(data.problems.map((p) => p.alias), ['P2', 'P10']);
   assert.equal(data.submissions.length, 3);
+  assert.equal(data.submissions[1].valScore, null);
   assert.equal(data.participants.find((p) => p.login === 'u2').virtual, true);
   assert.ok(data.warnings.some((w) => w.includes('unrecognized time')));
+  assert.ok(data.warnings.some((w) => w.includes('non-numeric')));
   assert.ok(data.warnings.some((w) => w.includes('virtual participation')));
 });
 
@@ -85,17 +75,7 @@ test('parseSubmissionsCsv rejects missing required columns', () => {
   assert.throws(() => parseSubmissionsCsv('login,problem,time\nu1,A,00:10:00'), /verdict/);
 });
 
-test('demo data builds valid models in ICPC, scoring, and ICAIC modes', () => {
-  for (const mode of ['icpc', 'score', 'icaic']) {
-    const data = generateDemo(mode);
-    const model = buildModel(data, { mode });
-    assert.equal(model.mode, mode);
-    assert.ok(model.teams.length > 0);
-    assert.ok(countPendingCells(model) > 0, `demo ${mode} should have frozen cells`);
-  }
-});
-
-test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitive) and infers icaic mode', () => {
+test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitive headers, any column order)', () => {
   const subs = [
     'id,login,problem,testScore,valScore,flagged,verdict,time',
     '1,t1,A,0.85,0.80,true,OK,00:20:00',
@@ -106,11 +86,9 @@ test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitiv
   ].join('\n');
 
   const data = parseSubmissionsCsv(subs, { contestName: 'ICAIC Test' });
-  assert.equal(data.contest.standingsPlugin, 'icaic');
   assert.deepEqual(data.submissions[0], { id: 1, participantId: 't1', problem: 'A', timeMs: 1200000, verdict: 'OK', testScore: 0.85, valScore: 0.80, flagged: true });
   assert.equal(data.submissions[4].flagged, false);
   const model = buildModel(data, { freezeMinutes: 60, icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
-  assert.equal(model.mode, 'icaic');
   const rows = icaicView(model, model.steps.length).rows;
   assert.equal(rows[0].team.login, 't2');
   assert.ok(Math.abs(rows[0].totals.score - 187.8307) < 1e-4);
@@ -118,30 +96,24 @@ test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitiv
   assert.ok(Math.abs(rows[1].totals.score - 153.4392) < 1e-4);
 });
 
-test('legacy column names (score, selected, test_score, val_score) are still accepted', () => {
-  const legacy = parseSubmissionsCsv('login,problem,time,verdict,score\nu1,A,00:05:00,PT,42.5\n');
-  assert.equal(legacy.submissions[0].testScore, 42.5);
-  assert.equal(legacy.contest.standingsPlugin, 'scoring');
-  const snake = parseSubmissionsCsv('login,problem,time,verdict,test_score,val_score,selected\nu1,A,00:05:00,OK,0.7,0.8,true\n');
-  assert.deepEqual([snake.submissions[0].testScore, snake.submissions[0].valScore, snake.submissions[0].flagged], [0.7, 0.8, true]);
-  assert.equal(snake.contest.standingsPlugin, 'icaic');
+test('old column names (score, selected, test_score, val_score) are no longer read', () => {
+  const data = parseSubmissionsCsv('login,problem,time,verdict,score,test_score,val_score,selected\nu1,A,00:05:00,OK,0.7,0.7,0.8,true\n');
+  assert.deepEqual(data.submissions[0], { id: 1, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: null, valScore: null, flagged: false });
 });
 
-test('example submissions CSV files in ./data parse cleanly and have frozen cells', () => {
+test('example submissions CSV in ./data parses cleanly and has submissions to reveal', () => {
   const dataDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
-  for (const [prefix, expectedMode] of [
-    ['yandex-icpc', 'icpc'],
-    ['yandex-scoring', 'score'],
-    ['icaic-demo', 'icaic'],
-  ]) {
-    const subs = fs.readFileSync(path.join(dataDir, `${prefix}-submissions.csv`), 'utf8');
-    const data = parseSubmissionsCsv(subs, { contestName: prefix });
-    assert.equal(data.warnings.length, 0, `${prefix} should have no warnings`);
-    const model = buildModel(data);
-    assert.equal(model.mode, expectedMode);
-    assert.ok(countPendingCells(model) > 0, `${prefix} should have frozen cells to resolve`);
-    assert.ok(model.teams.every((t) => t.country && t.flag), `${prefix} example teams should have country flags`);
-  }
+  const data = parseSubmissionsCsv(fs.readFileSync(path.join(dataDir, 'icaic-demo-submissions.csv'), 'utf8'), { contestName: 'demo' });
+  assert.equal(data.warnings.length, 0);
+  const model = buildModel(data, { freezeMinutes: '04:00:00' });
+  assert.ok(countReveals(model) > 0);
+  assert.ok(model.teams.every((t) => t.country && t.flag));
+});
+
+test('demo generator produces flagged submissions before and after a 4h freeze', () => {
+  const data = generateDemo();
+  assert.ok(data.submissions.some((s) => s.flagged && s.timeMs < 240 * 60000));
+  assert.ok(countReveals(buildModel(data, { freezeMinutes: 240 })) > 0);
 });
 
 test('optional country/flag column parses from submissions', () => {
@@ -153,7 +125,7 @@ test('optional country/flag column parses from submissions', () => {
   ].join('\n');
 
   const data = parseSubmissionsCsv(subs);
-  const model = buildModel(data, { mode: 'icpc' });
+  const model = buildModel(data);
   assert.equal(model.teams.find((t) => t.login === 't1').flag, '🇸🇬');
   assert.equal(model.teams.find((t) => t.login === 't2').flag, '');
   assert.equal(model.teams.find((t) => t.login === 't3').flag, '🇯🇵');

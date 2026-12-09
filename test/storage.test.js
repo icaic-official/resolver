@@ -32,29 +32,15 @@ test('loadSettings and saveSettings merge with defaults and ignore unknown keys'
   const store = memoryStorage();
   assert.deepEqual(loadSettings(store), DEFAULT_SETTINGS);
 
-  const saved = saveSettings({ title: 'ICAIC 2026', mode: 'icaic', scoreDirection: 'lower', startingScore: '100', unknownKey: 123 }, store);
+  const saved = saveSettings({ title: 'ICAIC 2026', freezeMinutes: '04:00:00', unknownKey: 123 }, store);
   assert.equal(saved.title, 'ICAIC 2026');
-  assert.equal(saved.mode, 'icaic');
-  assert.equal(saved.scoreDirection, 'lower');
-  assert.equal(saved.startingScore, '100');
+  assert.equal(saved.freezeMinutes, '04:00:00');
   assert.equal(saved.subtitle, DEFAULT_SETTINGS.subtitle);
   assert.equal('unknownKey' in saved, false);
 
   const reloaded = loadSettings(store);
   assert.equal(reloaded.title, 'ICAIC 2026');
-  assert.equal(reloaded.mode, 'icaic');
-  assert.equal(reloaded.scoreDirection, 'lower');
-  assert.equal(reloaded.startingScore, '100');
-});
-
-test('loadSettings migrates the old scoreSort setting to scoreDirection', () => {
-  const store = memoryStorage();
-  store.setItem('icaic-resolver:settings', JSON.stringify({ scoreSort: 'asc', startingScore: '100' }));
-  assert.equal(loadSettings(store).scoreDirection, 'lower');
-  store.setItem('icaic-resolver:settings', JSON.stringify({ scoreSort: 'desc' }));
-  assert.equal(loadSettings(store).scoreDirection, 'higher');
-  store.setItem('icaic-resolver:settings', JSON.stringify({ scoreSort: 'asc', scoreDirection: 'higher' }));
-  assert.equal(loadSettings(store).scoreDirection, 'higher');
+  assert.equal(reloaded.freezeMinutes, '04:00:00');
 });
 
 test('saveCache / loadCache / clearCache / loadState work via localStorage fallback when IndexedDB is absent', async () => {
@@ -67,7 +53,7 @@ test('saveCache / loadCache / clearCache / loadState work via localStorage fallb
       contest: { name: 'Client Cached Contest' },
       problems: [{ alias: 'A', name: 'A' }],
       participants: [{ id: 't1', login: 't1', name: 'Team 1' }],
-      submissions: [{ id: 1, participantId: 't1', problem: 'A', timeMs: 60000, verdict: 'OK', score: null }],
+      submissions: [{ id: 1, participantId: 't1', problem: 'A', timeMs: 60000, verdict: 'OK', testScore: 0.8, valScore: 0.82, flagged: true }],
     };
     await saveCache(sample);
     assert.deepEqual(await loadCache(), sample);

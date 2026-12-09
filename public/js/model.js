@@ -1,22 +1,14 @@
-// Scoring + resolver engine. Pure ES module, used by the browser and by the Node tests/server.
+// ICAIC scoring + staged resolver engine. Pure ES module, used by the browser and by the Node tests.
 
 export const DEFAULT_SETTINGS = {
   title: '',                 // overrides the contest name on screen
   subtitle: 'Final Results',
-  mode: 'auto',              // 'auto' | 'icpc' | 'score' | 'icaic'
   durationMinutes: '',       // contest duration in minutes; '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // freeze time from start (HH:MM:SS, HH:MM, or minutes); '' = contest start (everything hidden)
-  penaltyMinutes: 20,        // ICPC penalty per rejected attempt
-  countCE: false,            // count compilation errors as rejected attempts
-  scoreTiebreak: 'none',     // score mode: 'none' (shared place) | 'lastImprovement'
-  scoreDirection: 'higher',  // score mode only: 'higher' (ascending scores, #1 = highest total)
-                             //           | 'lower' (descending loss values, #1 = lowest total)
-  startingScore: '',         // 'lower' only: non-zero default score of every team on every problem
-  icaicTasks: '',            // ICAIC mode: "A: higher 0.60 0.95" or "B: lower 5 2" per line
+  icaicTasks: '',            // per-task normalization: "A: higher 0.60 0.95" or "B: lower 5 2" per line
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
-  awards: '1: 1st Place #f5c542\n2: 2nd Place #c9d1dc\n3: 3rd Place #d08a4a',
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   rowsOnScreen: 16,
@@ -37,8 +29,6 @@ const FAILED = new Set([
   'OL', 'OLE', 'OUTPUT LIMIT EXCEEDED', 'OUTPUTLIMITEXCEEDED',
   'FAILED', 'ERROR', 'MALFORMED',
 ]);
-const ACCEPTED = new Set(['OK', 'AC', 'ACCEPTED']);
-
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
 
 /**
@@ -53,13 +43,6 @@ export function countryToFlag(raw) {
     return String.fromCodePoint(0x1f1e6 + up.charCodeAt(0) - 65, 0x1f1e6 + up.charCodeAt(1) - 65);
   }
   return s;
-}
-
-export function resolveMode(settings, contest) {
-  if (settings.mode === 'icpc' || settings.mode === 'score' || settings.mode === 'icaic') return settings.mode;
-  const plugin = String(contest?.standingsPlugin || 'acm').toLowerCase();
-  if (plugin === 'icaic') return 'icaic';
-  return plugin === 'acm' || plugin === 'shad' ? 'icpc' : 'score';
 }
 
 /**
@@ -108,7 +91,7 @@ export function parseIcaicTasks(text) {
 
 const num = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
 
-function isIcaicValidVerdict(v) {
+function isValidVerdict(v) {
   return !PENDING.has(v) && !IGNORED.has(v) && !COMPILE_ERRORS.has(v) && !FAILED.has(v);
 }
 
@@ -121,23 +104,19 @@ function clamp100(x) {
   return x < 0 ? 0 : x > 100 ? 100 : x;
 }
 
-/** Parses lines like "1: Gold Medal #ffd700" or "4-10: Honorable Mention". */
-export function parseAwards(text) {
-  const out = [];
-  for (const raw of String(text || '').split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const m = /^(\d+)\s*(?:-\s*(\d+))?\s*:\s*(.+?)(?:\s+(#[0-9a-fA-F]{3,8}))?$/.exec(line);
-    if (!m) continue;
-    const from = Number(m[1]);
-    const to = m[2] ? Number(m[2]) : from;
-    out.push({ from: Math.min(from, to), to: Math.max(from, to), title: m[3].trim(), color: m[4] || null });
-  }
-  return out;
-}
+/**
+ * Contest rules 3.1: a planned allocation of 4 gold, 4 silver and 4 bronze medals by final rank.
+ * Participants sharing a rank at a medal boundary all receive the higher medal, so a medal goes
+ * by the shared place and the counts may exceed the plan.
+ */
+export const MEDALS = [
+  { key: 'gold', title: 'Gold', from: 1, to: 4, color: '#f5c542' },
+  { key: 'silver', title: 'Silver', from: 5, to: 8, color: '#c9d1dc' },
+  { key: 'bronze', title: 'Bronze', from: 9, to: 12, color: '#d08a4a' },
+];
 
-export function awardForPlace(awards, place) {
-  return awards.find((a) => place >= a.from && place <= a.to) || null;
+export function medalForPlace(place) {
+  return MEDALS.find((m) => place >= m.from && place <= m.to) || null;
 }
 
 function parseLines(text) {
@@ -204,14 +183,13 @@ export function parseFreezeMs(raw) {
 export function buildModel(data, settingsIn = {}) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
   const contest = data.contest || {};
-  const mode = resolveMode(settings, contest);
   let durationMs = contest.duration ? contest.duration * 1000 : Infinity;
   if (settings.durationMinutes !== '' && settings.durationMinutes != null && Number.isFinite(Number(settings.durationMinutes)) && Number(settings.durationMinutes) > 0) {
     durationMs = Number(settings.durationMinutes) * 60000;
   }
 
-  // Without a manual freeze time the resolver starts from the beginning of the contest: every
-  // submission is hidden, all teams are tied and therefore listed alphabetically.
+  // The scoreboard freeze. Without one every submission counts as made after it: the validation
+  // stages have nothing to show and every flagged submission is revealed one by one.
   const parsedFreeze = parseFreezeMs(settings.freezeMinutes);
   const freezeMs = parsedFreeze != null && Number.isFinite(parsedFreeze) ? parsedFreeze : 0;
 
@@ -222,8 +200,8 @@ export function buildModel(data, settingsIn = {}) {
     alias: p.alias,
     name: p.name || p.alias,
     direction: p.direction,
-    baseline: p.baseline ?? p.minScore ?? null,
-    sc: p.sc ?? p.scScore ?? null,
+    baseline: p.baseline ?? null,
+    sc: p.sc ?? null,
   }));
   const aliases = new Set(problems.map((p) => p.alias));
 
@@ -250,335 +228,89 @@ export function buildModel(data, settingsIn = {}) {
   };
   for (const p of data.participants || []) addTeam(p);
 
-  const cmpId = (a, b) => (typeof a === 'number' && typeof b === 'number'
-    ? a - b
-    : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
-  // The direction applies to plain scoring only: ICPC and ICAIC define their own ordering
-  // (ICAIC sets the metric direction per task and always ranks the higher normalized total first).
-  const lowerIsBetter = mode === 'score' && normalizeScoreDirection(settings.scoreDirection) === 'lower';
-  const parsedStart = lowerIsBetter ? parseStartingScore(settings.startingScore) : null;
-  const startingScore = parsedStart ?? 0;
-  const maxScore = {};
-  const minScore = {};
   for (const s of subs) {
     if (!aliases.has(s.problem)) continue;
     const v = normVerdict(s.verdict);
     if (PENDING.has(v) || IGNORED.has(v)) continue;
-    if (COMPILE_ERRORS.has(v) && !settings.countCE && mode === 'icpc') continue;
     if (s.timeMs > durationMs && !settings.includeAfterEnd) continue;
     if (s.timeMs < 0) continue;
     const team = addTeam({ id: s.participantId, login: '', name: '' });
     if (team.excluded) continue;
     team.active = true;
-    // `testScore` is the submission's score (`score` in caches saved before the rename).
-    const rawScore = num(s.testScore ?? s.score);
-    const valScore = num(s.valScore);
     team.subs[s.problem].push({
       id: s.id,
       timeMs: s.timeMs,
       verdict: v,
-      score: rawScore ?? 0,
-      rawScore,
-      valScore,
-      flagged: Boolean(s.flagged ?? s.selected),
+      testScore: num(s.testScore),
+      valScore: num(s.valScore),
+      flagged: Boolean(s.flagged),
       frozen: s.timeMs >= freezeMs,
     });
-    if (rawScore != null) {
-      if (rawScore > (maxScore[s.problem] ?? 0)) maxScore[s.problem] = rawScore;
-      if (minScore[s.problem] == null || rawScore < minScore[s.problem]) minScore[s.problem] = rawScore;
-    }
   }
+  const shown = [...teams.values()].filter((t) => !t.excluded && (t.active || settings.showInactive));
 
-  // ICAIC: per-task normalization targets. Validation scores are normalized over the submissions
-  // before the freeze (what the staged board shows); test scores over all flagged submissions.
+  // Per-task normalization targets. Validation scores are normalized over the submissions before
+  // the freeze (what the staged board shows); test scores over all flagged submissions.
   const icaic = {};
-  if (mode === 'icaic') {
-    const activeTeams = [...teams.values()].filter((t) => !t.excluded && (t.active || settings.showInactive));
-    for (const p of problems) {
-      const ov = icaicOverrides.get(p.alias);
-      const direction = (ov?.direction || p.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
-      const baseline = ov ? ov.baseline : (p.baseline != null && Number.isFinite(Number(p.baseline)) ? Number(p.baseline) : null);
-      const sc = ov ? ov.sc : (p.sc != null && Number.isFinite(Number(p.sc)) ? Number(p.sc) : null);
-      const hasNorm = baseline != null && sc != null;
-      let valMax = null;
-      let testMax = null;
-      for (const t of activeTeams) {
-        for (const sub of t.subs[p.alias]) {
-          if (!isIcaicValidVerdict(sub.verdict)) continue;
-          if (!sub.frozen && sub.valScore != null) {
-            const x = toHigherIsBetter(sub.valScore, direction);
-            if (valMax == null || x > valMax) valMax = x;
-          }
-          if (sub.flagged && sub.rawScore != null) {
-            const x = toHigherIsBetter(sub.rawScore, direction);
-            if (testMax == null || x > testMax) testMax = x;
-          }
+  for (const p of problems) {
+    const ov = icaicOverrides.get(p.alias);
+    const direction = (ov?.direction || p.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
+    const baseline = ov ? ov.baseline : num(p.baseline);
+    const sc = ov ? ov.sc : num(p.sc);
+    const hasNorm = baseline != null && sc != null;
+    let valMax = null;
+    let testMax = null;
+    for (const t of shown) {
+      for (const sub of t.subs[p.alias]) {
+        if (!isValidVerdict(sub.verdict)) continue;
+        if (!sub.frozen && sub.valScore != null) {
+          const x = toHigherIsBetter(sub.valScore, direction);
+          if (valMax == null || x > valMax) valMax = x;
+        }
+        if (sub.flagged && sub.testScore != null) {
+          const x = toHigherIsBetter(sub.testScore, direction);
+          if (testMax == null || x > testMax) testMax = x;
         }
       }
-      const minS = hasNorm ? toHigherIsBetter(baseline, direction) : 0;
-      const scScore = hasNorm ? toHigherIsBetter(sc, direction) : 100;
-      const referenceScore = hasNorm ? minS + 0.9 * (scScore - minS) : 100;
-      const target = (m) => (hasNorm ? (m != null ? Math.max(referenceScore, m) : referenceScore) : 100);
-      icaic[p.alias] = {
-        direction, hasNorm, minScore: minS, scScore, referenceScore,
-        valMaxSubmission: valMax, valMaxScore: target(valMax),
-        testMaxSubmission: testMax, testMaxScore: target(testMax),
-      };
-      maxScore[p.alias] = 100;
     }
+    const minScore = hasNorm ? toHigherIsBetter(baseline, direction) : 0;
+    const scScore = hasNorm ? toHigherIsBetter(sc, direction) : 100;
+    const referenceScore = hasNorm ? minScore + 0.9 * (scScore - minScore) : 100;
+    const target = (m) => (hasNorm ? (m != null ? Math.max(referenceScore, m) : referenceScore) : 100);
+    icaic[p.alias] = {
+      direction, hasNorm, minScore, scScore, referenceScore,
+      valMaxSubmission: valMax, valMaxScore: target(valMax),
+      testMaxSubmission: testMax, testMaxScore: target(testMax),
+    };
   }
 
   const model = {
-    mode,
-    lowerIsBetter,
-    startingScore,
-    // Lower-is-better needs a default score from the admin page; without it the board is meaningless.
-    needsStartingScore: lowerIsBetter && parsedStart == null,
     settings,
     title: settings.title || contest.name || 'Contest',
     subtitle: settings.subtitle,
     problems,
     freezeMs,
-    hasFreeze: Number.isFinite(freezeMs),
-    penaltyMinutes: Number(settings.penaltyMinutes) || 0,
-    maxScore,
-    minScore,
     icaic,
-    steps: [],
-    awards: parseAwards(settings.awards),
     teams: [],
+    steps: [],
   };
-
-  for (const t of teams.values()) {
-    if (t.excluded) continue;
-    if (!t.active && !settings.showInactive) continue;
-    if (mode === 'icaic') {
-      model.teams.push({ id: t.id, login: t.login, name: t.name, country: t.country, flag: t.flag, cells: {}, icaic: icaicTeam(model, t) });
-      continue;
-    }
-    const cells = {};
-    for (const p of problems) {
-      const all = t.subs[p.alias];
-      const before = all.filter((s) => !s.frozen);
-      const frozen = evalCell(model, p.alias, before);
-      const final = evalCell(model, p.alias, all);
-      let pending = all.length - before.length;
-      if (mode === 'icpc' && frozen.solved) pending = 0;
-      if (lowerIsBetter) {
-        if (minScore[p.alias] != null && frozen.bestMs != null && frozen.score <= minScore[p.alias]) pending = 0;
-      } else if (maxScore[p.alias] > 0 && frozen.score >= maxScore[p.alias]) pending = 0;
-      cells[p.alias] = { frozen, final, pending, triesBefore: before.length };
-    }
-    model.teams.push({ id: t.id, login: t.login, name: t.name, country: t.country, flag: t.flag, cells });
+  for (const t of shown) {
+    model.teams.push({ id: t.id, login: t.login, name: t.name, country: t.country, flag: t.flag, icaic: icaicTeam(model, t) });
   }
-  if (mode === 'icaic') model.steps = buildIcaicSteps(model);
+  model.steps = buildIcaicSteps(model);
   return model;
 }
 
-export function evalCell(model, alias, subs) {
-  if (model.mode === 'icpc') {
-    let rejected = 0;
-    for (const s of subs) {
-      if (ACCEPTED.has(s.verdict)) {
-        const minute = Math.floor(s.timeMs / 60000);
-        return { solved: true, minute, solveMs: s.timeMs, attempts: rejected + 1, penalty: minute + rejected * model.penaltyMinutes };
-      }
-      rejected++;
-    }
-    return { solved: false, attempts: rejected };
-  }
-  if (model.lowerIsBetter) {
-    // Every team starts the problem at the configured default; only a lower submission improves it.
-    let score = model.startingScore;
-    let bestMs = null;
-    for (const s of subs) {
-      if (s.rawScore != null && s.rawScore < score) {
-        score = s.rawScore;
-        bestMs = s.timeMs;
-      }
-    }
-    const best = model.minScore?.[alias];
-    return { score, bestMs, attempts: subs.length, full: bestMs != null && best != null && score <= best };
-  }
-  let score = 0;
-  let bestMs = null;
-  for (const s of subs) {
-    if (s.score > score) { score = s.score; bestMs = s.timeMs; }
-  }
-  return { score, bestMs, attempts: subs.length, full: model.maxScore[alias] > 0 && score >= model.maxScore[alias] };
-}
+const cmpId = (a, b) => (typeof a === 'number' && typeof b === 'number'
+  ? a - b
+  : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
 
 const key = (teamId, alias) => `${teamId}|${alias}`;
 
-/** Current visible value of a cell given the set of revealed cells. */
-export function cellView(team, alias, revealed) {
-  const c = team.cells[alias];
-  const isRevealed = c.pending === 0 || Boolean(revealed[key(team.id, alias)]);
-  return { ...(isRevealed ? c.final : c.frozen), pending: isRevealed ? 0 : c.pending, triesBefore: c.triesBefore, revealed: isRevealed };
-}
-
-function totals(model, team, revealed) {
-  if (model.mode === 'icpc') {
-    let solved = 0, penalty = 0, lastMs = 0, pending = 0;
-    for (const p of model.problems) {
-      const v = cellView(team, p.alias, revealed);
-      if (v.solved) { solved++; penalty += v.penalty; lastMs = Math.max(lastMs, v.solveMs); }
-      if (v.pending) pending++;
-    }
-    return { solved, penalty, lastMs, pending };
-  }
-  let score = 0, lastMs = 0, pending = 0;
-  for (const p of model.problems) {
-    const v = cellView(team, p.alias, revealed);
-    score += v.score;
-    if (v.bestMs != null && (model.lowerIsBetter ? v.score < model.startingScore : v.score > 0)) {
-      lastMs = Math.max(lastMs, v.bestMs);
-    }
-    if (v.pending) pending++;
-  }
-  return { score: Math.round(score * 1e6) / 1e6, lastMs, pending };
-}
-
-function compareKey(model, a, b) {
-  if (model.mode === 'icpc') return b.solved - a.solved || a.penalty - b.penalty;
-  const d = model.lowerIsBetter ? a.score - b.score : b.score - a.score;
-  if (d) return d;
-  return model.settings.scoreTiebreak === 'lastImprovement' ? a.lastMs - b.lastMs : 0;
-}
-
-/** Returns teams ordered best-first (#1 first), each with { team, totals, place }. ICPC and scoring modes only. */
-export function rank(model, revealed = {}) {
-  const rows = model.teams.map((team) => ({ team, totals: totals(model, team, revealed) }));
-  // Among tied teams, those with unrevealed cells go last: they are resolved first, so when the
-  // cursor reaches a fully revealed team, nobody tied above it can still change its place.
-  rows.sort((a, b) => compareKey(model, a.totals, b.totals)
-    || (a.totals.pending > 0) - (b.totals.pending > 0)
-    || a.team.name.localeCompare(b.team.name)
-    || String(a.team.id).localeCompare(String(b.team.id)));
-  rows.forEach((r, i) => {
-    r.index = i;
-    r.place = i > 0 && compareKey(model, rows[i - 1].totals, r.totals) === 0 ? rows[i - 1].place : i + 1;
-  });
-  return rows;
-}
-
-export function normalizeScoreDirection(value) {
-  return value === 'lower' ? 'lower' : 'higher';
-}
-
-/** Default score for lower-is-better scoring: any finite number except 0, else null. */
-export function parseStartingScore(value) {
-  if (value == null || String(value).trim() === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) && n !== 0 ? n : null;
-}
-
-export function countPendingCells(model) {
-  if (model.mode === 'icaic') return model.steps.filter((s) => s.type === 'reveal').length;
-  let n = 0;
-  for (const t of model.teams) for (const p of model.problems) if (t.cells[p.alias].pending) n++;
-  return n;
-}
-
-/**
- * ICPC / scoring resolver state machine (ICAIC uses StagedResolver). Each call to next() returns one visible action:
- *  - {type:'start'}                       cursor placed at the bottom
- *  - {type:'reveal', teamId, alias, ...}  one frozen cell of the cursor team is revealed
- *  - {type:'award', teamId, place, award} the cursor team is finalized inside an award range
- *  - {type:'done'}
- * The cursor walks from the last row upwards; a team below the cursor is final.
- */
-export class Resolver {
-  constructor(model) {
-    this.model = model;
-    this.history = [];
-    this.state = { revealed: {}, awarded: {}, cursor: null, done: false };
-  }
-
-  ranking(revealed = this.state.revealed) {
-    return rank(this.model, revealed);
-  }
-
-  snapshot() {
-    return { revealed: { ...this.state.revealed }, awarded: { ...this.state.awarded }, cursor: this.state.cursor, done: this.state.done };
-  }
-
-  canUndo() { return this.history.length > 0; }
-
-  undo() {
-    if (!this.history.length) return false;
-    this.state = this.history.pop();
-    return true;
-  }
-
-  reset() {
-    this.history = [];
-    this.state = { revealed: {}, awarded: {}, cursor: null, done: false };
-  }
-
-  next() {
-    if (this.state.done) return { type: 'done' };
-    this.history.push(this.snapshot());
-    const st = this.state;
-    if (st.cursor == null) {
-      st.cursor = this.model.teams.length - 1;
-      if (st.cursor >= 0) return { type: 'start' };
-    }
-    while (st.cursor >= 0) {
-      const rows = this.ranking();
-      const row = rows[st.cursor];
-      const alias = this.model.problems.map((p) => p.alias).find((a) => cellView(row.team, a, st.revealed).pending);
-      if (alias) {
-        const before = cellView(row.team, alias, st.revealed);
-        st.revealed[key(row.team.id, alias)] = true;
-        const after = cellView(row.team, alias, st.revealed);
-        const newIndex = this.ranking().findIndex((r) => r.team.id === row.team.id);
-        return { type: 'reveal', teamId: row.team.id, alias, before, after, fromIndex: st.cursor, toIndex: newIndex };
-      }
-      if (!st.awarded[row.team.id]) {
-        const award = awardForPlace(this.model.awards, row.place);
-        if (award) {
-          st.awarded[row.team.id] = true;
-          return { type: 'award', teamId: row.team.id, place: row.place, award, totals: row.totals, team: row.team };
-        }
-      }
-      st.cursor--;
-    }
-    st.done = true;
-    st.cursor = null;
-    return { type: 'done' };
-  }
-
-  /**
-   * Instantly resolves everything below the award zone (places worse than every award range),
-   * stopping as soon as the cursor team could finish inside an award range, so the exciting part
-   * is still revealed step by step. Returns the last action, or null if nothing was done.
-   */
-  fastForward() {
-    const maxPlace = Math.max(0, ...this.model.awards.map((a) => a.to));
-    let act = null;
-    while (!this.state.done) {
-      if (this.state.cursor != null && this.state.cursor >= 0) {
-        const row = this.ranking()[this.state.cursor];
-        if (row && row.place <= maxPlace) break;
-      }
-      const step = this.next();
-      if (step.type === 'reveal') {
-        const place = this.ranking().find((r) => r.team.id === step.teamId).place;
-        if (place <= maxPlace) { this.undo(); break; } // a jump into the award zone deserves animation
-      }
-      act = step;
-      if (act.type === 'award' || act.type === 'done') break;
-    }
-    return act;
-  }
-
-  /** Cursor team id (the team being resolved), or null. */
-  cursorTeamId() {
-    if (this.state.cursor == null || this.state.cursor < 0) return null;
-    return this.ranking()[this.state.cursor]?.team.id ?? null;
-  }
+/** Flagged submissions revealed one by one after the freeze. */
+export function countReveals(model) {
+  return model.steps.filter((s) => s.type === 'reveal').length;
 }
 
 // ───────────────────────── ICAIC staged resolver ─────────────────────────
@@ -604,15 +336,15 @@ function icaicTeam(model, t) {
     const list = [];
     const before = { has: false, score: 0, ms: null };
     for (const s of t.subs[p.alias]) {
-      const valid = isIcaicValidVerdict(s.verdict);
+      const valid = isValidVerdict(s.verdict);
       if (!s.frozen && valid && s.valScore != null) {
         const x = toHigherIsBetter(s.valScore, cfg.direction);
         // Strict '>' keeps the earlier submission when two have the same score.
         if (!best || x > best.x) best = { raw: s.valScore, x, ms: s.timeMs };
       }
       if (!s.flagged) continue;
-      const score = valid && s.rawScore != null
-        ? icaicNorm(cfg, toHigherIsBetter(s.rawScore, cfg.direction), cfg.testMaxScore)
+      const score = valid && s.testScore != null
+        ? icaicNorm(cfg, toHigherIsBetter(s.testScore, cfg.direction), cfg.testMaxScore)
         : 0;
       list.push({ id: s.id, timeMs: s.timeMs, frozen: s.frozen, score });
       if (s.frozen) continue;
@@ -635,7 +367,7 @@ function icaicTeam(model, t) {
  *  - {type:'reveal', teamId, alias, before, after, timeMs, subId}
  *                                              one flagged submission after the freeze, chronological;
  *                                              those that do not beat the team's standing are skipped
- *  - {type:'award', teamId, place, award, team, totals}  award cards, last award place first
+ *  - {type:'medals'}                           final standings: gold, silver and bronze are shown
  */
 function buildIcaicSteps(model) {
   const steps = [];
@@ -653,9 +385,6 @@ function buildIcaicSteps(model) {
       for (const f of team.icaic.flagged[p.alias]) if (f.frozen) events.push({ team, alias: p.alias, f });
     }
   }
-  const cmpId = (a, b) => (typeof a === 'number' && typeof b === 'number'
-    ? a - b
-    : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
   events.sort((a, b) => a.f.timeMs - b.f.timeMs || cmpId(a.f.id, b.f.id));
   for (const { team, alias, f } of events) {
     const k = key(team.id, alias);
@@ -670,20 +399,16 @@ function buildIcaicSteps(model) {
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
 
-  const final = icaicView(model, steps.length, steps).rows;
-  for (let i = final.length - 1; i >= 0; i--) {
-    const row = final[i];
-    const award = row.promoted ? awardForPlace(model.awards, row.place) : null;
-    if (award) steps.push({ type: 'award', teamId: row.team.id, place: row.place, award, team: row.team, totals: row.totals });
-  }
+  steps.push({ type: 'medals' });
   return steps;
 }
 
 /**
- * The board after `pos` steps. Returns { phase, pos, step, rows, awarded } where phase is
+ * The board after `pos` steps. Returns { phase, pos, step, rows, medals } where phase is
  * 'start' (alphabetical, nothing shown) | 'val' (validation scores) | 'test' (flagged test scores),
  * and rows are ordered top to bottom, each
- *   { team, index, place, promoted, totals, cells }
+ *   { team, index, place, promoted, totals, medal, cells }
+ * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place is null at the start; totals ({ score, totalTimeMs }) is null until the team has a
  * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none'.
@@ -697,7 +422,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const valStep = inTest ? steps[promoteIdx - 1] : step;
   const byName = (a, b) => a.team.name.localeCompare(b.team.name) || String(a.team.id).localeCompare(String(b.team.id));
 
-  const rows = model.teams.map((team) => ({ team, index: 0, place: null, promoted: false, totals: null, cells: {} }));
+  const rows = model.teams.map((team) => ({ team, index: 0, place: null, promoted: false, totals: null, medal: null, cells: {} }));
   const shown = valStep ? problems.slice(0, valStep.shown) : [];
   for (const r of rows) {
     const v = r.team.icaic.val;
@@ -728,20 +453,20 @@ export function icaicView(model, pos = 0, steps = model.steps) {
           : { kind: 'hidden', score: null, raw: null };
       });
     });
-    return { phase: pos === 0 ? 'start' : 'val', pos, step, rows, awarded: new Set() };
+    return { phase: pos === 0 ? 'start' : 'val', pos, step, rows, medals: false };
   }
 
   const state = new Map();
   for (const team of model.teams) for (const p of problems) state.set(key(team.id, p.alias), team.icaic.pre[p.alias]);
   const pending = new Set();
-  const awarded = new Set();
+  let medals = false;
   for (let i = promoteIdx + 1; i < steps.length; i++) {
     const s = steps[i];
     if (s.type === 'reveal') {
       const k = key(s.teamId, s.alias);
       if (i < pos) state.set(k, s.after);
       else if (!state.get(k).has) pending.add(k);
-    } else if (s.type === 'award' && i < pos) awarded.add(s.teamId);
+    } else if (s.type === 'medals' && i < pos) medals = true;
   }
   rows.forEach((r, i) => {
     r.valIndex = i;
@@ -772,13 +497,14 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   rows.forEach((r, i) => {
     r.index = i;
     r.place = i > 0 && r.promoted && cmpTest(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1;
+    r.medal = r.promoted ? medalForPlace(r.place) : null;
   });
-  return { phase: 'test', pos, step, rows, awarded };
+  return { phase: 'test', pos, step, rows, medals };
 }
 
 /**
- * Walks the ICAIC step list. Same surface as Resolver where the screen needs it: next(), undo(),
- * reset(), fastForward(), and a JSON-serializable `state` ({ pos, done }).
+ * Walks the step list: next(), undo(), reset(), fastForward(), and a JSON-serializable
+ * `state` ({ pos, done }).
  */
 export class StagedResolver {
   constructor(model) {
@@ -813,13 +539,13 @@ export class StagedResolver {
 
   /**
    * Jumps to the end of the current part: through the promotion while the validation scores are
-   * being shown, then past the remaining reveals (stopping before the awards). Returns the last
+   * being shown, then past the remaining reveals (stopping before the medals). Returns the last
    * step applied, or null if there was nothing to skip.
    */
   fastForward() {
     const promote = this.steps.findIndex((s) => s.type === 'promote') + 1;
-    const firstAward = this.steps.findIndex((s) => s.type === 'award');
-    const revealsEnd = firstAward === -1 ? this.steps.length : firstAward;
+    const medals = this.steps.findIndex((s) => s.type === 'medals');
+    const revealsEnd = medals === -1 ? this.steps.length : medals;
     const target = this.state.pos < promote ? promote : revealsEnd;
     if (target <= this.state.pos) return null;
     this.setPos(target);
@@ -827,12 +553,10 @@ export class StagedResolver {
   }
 }
 
-export function formatScore(x, mode = 'score') {
+/** Normalized scores show 4 decimals; raw metrics (`raw = true`) up to 4, without trailing zeros. */
+export function formatScore(x, raw = false) {
   if (x == null) return '';
-  if (mode === 'icaic') return Number(x).toFixed(4);
-  if (mode === 'raw') return String(Math.round(Number(x) * 1e4) / 1e4);
-  const r = Math.round(x * 100) / 100;
-  return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/0$/, '');
+  return raw ? String(Math.round(Number(x) * 1e4) / 1e4) : Number(x).toFixed(4);
 }
 
 export function formatMinutes(min) {

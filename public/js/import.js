@@ -1,14 +1,12 @@
-// Dependency-free CSV/TSV parser and importer for contest submissions.
-// Designed to be generic across competition platforms while being
-// straightforward to produce from Yandex Contest exports.
+// Dependency-free CSV/TSV parser and importer for ICAIC contest submissions.
 
 export const SUBMISSIONS_TEMPLATE = [
-  'id,login,name,country,problem,time,verdict,testScore',
-  '1,team01,Gradient Descenders,SG,A,00:15:30,WA,',
-  '2,team01,Gradient Descenders,SG,A,00:24:10,OK,',
-  '3,team02,Neural Owls,JP,A,00:31:00,OK,',
-  '4,team02,Neural Owls,JP,B,04:12:05,OK,',
-  '5,team01,Gradient Descenders,SG,B,04:35:00,OK,',
+  'id,login,name,country,problem,testScore,valScore,flagged,verdict,time',
+  '1,team01,Gradient Descenders,SG,A,0.8125,0.8400,true,OK,00:24:10',
+  '2,team02,Neural Owls,JP,A,0.9010,0.8850,true,OK,00:31:00',
+  '3,team01,Gradient Descenders,SG,A,0.7900,0.8600,false,OK,03:02:00',
+  '4,team02,Neural Owls,JP,B,2.6100,2.5000,true,OK,04:12:05',
+  '5,team01,Gradient Descenders,SG,A,0.8800,0.8700,true,OK,04:35:00',
 ].join('\n') + '\n';
 
 /**
@@ -144,8 +142,8 @@ function slugify(str) {
 /**
  * Parses a submissions CSV into the normalized contest cache object.
  * Required columns: login, problem, time, verdict
- * Optional columns: id, name, country (or flag), testScore, valScore, flagged, virtual
- * (headers are case-insensitive; `score`, `test_score`, `val_score` and `selected` are accepted as aliases)
+ * Optional columns: id, testScore, valScore, flagged, name, country (or flag), virtual
+ * (headers are case-insensitive)
  */
 export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = null } = {}) {
   const { headers, rows } = parseCsv(text);
@@ -156,12 +154,11 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   const iVerdict = colIndex(headers, 'verdict');
   const iId = colIndex(headers, 'id');
   const iName = colIndex(headers, 'name');
-  const iCountry = colIndex(headers, 'country', 'flag', 'country_code');
-  const iScore = colIndex(headers, 'testscore', 'test_score', 'score');
+  const iCountry = colIndex(headers, 'country', 'flag');
+  const iTestScore = colIndex(headers, 'testscore');
+  const iValScore = colIndex(headers, 'valscore');
+  const iFlagged = colIndex(headers, 'flagged');
   const iVirtual = colIndex(headers, 'virtual');
-  const iValScore = colIndex(headers, 'valscore', 'val_score');
-  const iFlagged = colIndex(headers, 'flagged', 'selected');
-  const hasIcaicColumns = iValScore !== -1 || iFlagged !== -1;
 
   const missing = [];
   if (iLogin === -1) missing.push('login');
@@ -169,7 +166,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   if (iTime === -1) missing.push('time');
   if (iVerdict === -1) missing.push('verdict');
   if (missing.length) {
-    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: login, problem, time, verdict (optional: id, name, country, testScore, valScore, flagged, virtual).`);
+    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: login, problem, time, verdict (optional: id, testScore, valScore, flagged, name, country, virtual).`);
   }
 
   const warnings = [];
@@ -178,7 +175,6 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   const submissions = [];
   let skippedRows = 0;
   let invalidScoreCount = 0;
-  let hasScoringSignals = false;
   let seq = 1;
 
   for (const { line, cells } of rows) {
@@ -203,30 +199,15 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
       continue;
     }
 
-    let score = null;
-    if (iScore !== -1) {
-      const parsed = parseOptionalNumber(cells[iScore]);
-      if (!parsed.ok) {
-        invalidScoreCount++;
-      } else {
-        score = parsed.value;
-      }
-    }
-
-    let valScore = null;
-    if (iValScore !== -1) {
-      const parsed = parseOptionalNumber(cells[iValScore]);
-      if (!parsed.ok) {
-        invalidScoreCount++;
-      } else {
-        valScore = parsed.value;
-      }
-    }
+    const numberAt = (idx) => {
+      if (idx === -1) return null;
+      const parsed = parseOptionalNumber(cells[idx]);
+      if (!parsed.ok) invalidScoreCount++;
+      return parsed.value;
+    };
+    const testScore = numberAt(iTestScore);
+    const valScore = numberAt(iValScore);
     const flagged = iFlagged !== -1 ? parseBool(cells[iFlagged]) : false;
-
-    if ((score != null && score > 1) || (score != null && !Number.isInteger(score)) || verdict.toUpperCase() === 'PT') {
-      hasScoringSignals = true;
-    }
 
     const pKey = login.toLowerCase();
     const cur = participantsByKey.get(pKey) || { id: login, login, name: '', country: '', virtual: false };
@@ -242,16 +223,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
       id = Number.isFinite(n) ? n : cells[iId];
     }
 
-    const sub = {
-      id,
-      participantId: cur.id,
-      problem,
-      timeMs,
-      verdict,
-      testScore: score,
-    };
-    if (iValScore !== -1) sub.valScore = valScore;
-    if (iFlagged !== -1) sub.flagged = flagged;
+    const sub = { id, participantId: cur.id, problem, timeMs, verdict, testScore, valScore, flagged };
     submissions.push(sub);
   }
 
@@ -259,7 +231,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     warnings.push(`Skipped ${skippedRows} invalid submission rows in total.`);
   }
   if (invalidScoreCount > 0) {
-    warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric score value (ignored).`);
+    warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric testScore or valScore (ignored).`);
   }
   if (!submissions.length) {
     throw new Error('Submissions CSV contained no valid submission rows.');
@@ -283,23 +255,13 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
 
   const durMin = durationMinutes !== '' && durationMinutes != null ? Number(durationMinutes) : null;
   const duration = Number.isFinite(durMin) && durMin > 0 ? Math.round(durMin * 60) : null;
-  const maxTimeSec = submissions.reduce((m, s) => Math.max(m, s.timeMs / 1000), 0);
-  const freezeBase = duration ?? maxTimeSec;
-  const freezeTime = freezeBase > 0 ? Math.floor(freezeBase * 0.8) : null;
   const cleanName = String(contestName || '').trim() || 'Uploaded Contest';
 
   return {
     source: 'upload',
     contestId: slugify(cleanName) || 'uploaded',
     fetchedAt: new Date().toISOString(),
-    contest: {
-      name: cleanName,
-      startTime: null,
-      duration,
-      freezeTime,
-      standingsPlugin: hasIcaicColumns ? 'icaic' : hasScoringSignals ? 'scoring' : 'acm',
-      type: null,
-    },
+    contest: { name: cleanName, startTime: null, duration },
     problems,
     participants,
     submissions,
