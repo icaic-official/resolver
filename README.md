@@ -29,26 +29,29 @@ case-insensitive and may come in any order.
 
 | Column | Required | Description |
 |---|---|---|
+| `runId` | No | Submission ID for ordering same-timestamp runs (defaults to row order). |
 | `login` | Yes | Unique participant/team identifier. |
-| `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
-| `time` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
-| `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
-| `testScore` | No | Raw metric on the hidden test set. Only counts for flagged submissions. |
-| `valScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
-| `flagged` | No | `true`/`1`/`yes` when the participant selected this submission for final scoring (two per participant and task). |
-| `id` | No | Submission ID for ordering same-timestamp runs (defaults to row order). |
 | `name` | No | Display name (defaults to `login`). |
+| `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
+| `chosen` | No | `true`/`1`/`yes` when the participant selected this submission for final scoring (two per participant and task). |
+| `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
+| `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
+| `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
+| `timeFromStart` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
 | `country` (or `flag`) | No | 2-letter ISO country code (e.g. `SG`, `JP`) or flag emoji shown next to the name. |
 | `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded). |
+
+Internally `runId` is the submission `id`, `chosen` is `flagged`, `privateScore` is `testScore`,
+`publicScore` is `valScore` and `timeFromStart` is `time`; the rest of this document uses the internal names.
 
 Example:
 
 ```csv
-id,login,problem,testScore,valScore,flagged,verdict,time
-1,team01,A,0.8125,0.8400,true,OK,00:24:10
-2,team02,A,0.9010,0.8850,true,OK,00:31:00
-3,team01,A,0.7900,0.8600,false,OK,03:02:00
-4,team01,A,0.8800,0.8700,true,OK,04:35:00
+runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
+1,team01,Gradient Descenders,A,true,0.8125,0.8400,OK,00:24:10
+2,team02,Neural Owls,A,true,0.9010,0.8850,OK,00:31:00
+3,team01,Gradient Descenders,A,false,0.7900,0.8600,OK,03:02:00
+4,team01,Gradient Descenders,A,true,0.8800,0.8700,OK,04:35:00
 ```
 
 `data/icaic-demo-submissions.csv` is a complete example.

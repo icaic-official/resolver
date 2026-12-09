@@ -54,7 +54,7 @@ test('starter submissions template parses cleanly and resolves', () => {
 
 test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad numbers are reported', () => {
   const csv = [
-    'login,problem,time,verdict,testScore,valScore,flagged,virtual',
+    'login,problem,timeFromStart,verdict,privateScore,publicScore,chosen,virtual',
     'u1,P10,120000ms,OK,42.5,40,true,false',
     'u1,P2,00:05:00,OK,100,abc,true,false',
     'u2,P2,10m,OK,80,81,true,true',
@@ -72,12 +72,12 @@ test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad
 });
 
 test('parseSubmissionsCsv rejects missing required columns', () => {
-  assert.throws(() => parseSubmissionsCsv('login,problem,time\nu1,A,00:10:00'), /verdict/);
+  assert.throws(() => parseSubmissionsCsv('login,problem,timeFromStart\nu1,A,00:10:00'), /verdict/);
 });
 
-test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitive headers, any column order)', () => {
+test('parseSubmissionsCsv maps privateScore, publicScore and chosen to testScore, valScore and flagged (case-insensitive headers, any column order)', () => {
   const subs = [
-    'id,login,problem,testScore,valScore,flagged,verdict,time',
+    'RUNID,login,problem,PrivateScore,publicscore,chosen,verdict,timeFromStart',
     '1,t1,A,0.85,0.80,true,OK,00:20:00',
     '2,t2,A,0.90,0.91,1,OK,00:30:00',
     '3,t1,B,3,3.2,yes,OK,00:40:00',
@@ -96,8 +96,9 @@ test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitiv
   assert.ok(Math.abs(rows[1].totals.score - 153.4392) < 1e-4);
 });
 
-test('old column names (score, selected, test_score, val_score) are no longer read', () => {
-  const data = parseSubmissionsCsv('login,problem,time,verdict,score,test_score,val_score,selected\nu1,A,00:05:00,OK,0.7,0.7,0.8,true\n');
+test('old column names (id, time, testScore, valScore, flagged) are no longer read', () => {
+  const data = parseSubmissionsCsv('id,login,problem,timeFromStart,verdict,testScore,valScore,flagged\n7,u1,A,00:05:00,OK,0.7,0.8,true\n');
+  assert.throws(() => parseSubmissionsCsv('login,problem,time,verdict\nu1,A,00:05:00,OK\n'), /timeFromStart/);
   assert.deepEqual(data.submissions[0], { id: 1, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: null, valScore: null, flagged: false });
 });
 
@@ -118,7 +119,7 @@ test('demo generator produces flagged submissions before and after a 4h freeze',
 
 test('optional country/flag column parses from submissions', () => {
   const subs = [
-    'login,name,flag,problem,time,verdict',
+    'login,name,flag,problem,timeFromStart,verdict',
     't1,Team SG,sg,A,00:10:00,OK',
     't2,Team NoFlag,,A,00:15:00,OK',
     't3,Team Emoji,🇯🇵,A,00:20:00,OK',

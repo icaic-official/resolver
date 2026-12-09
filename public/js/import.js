@@ -1,12 +1,12 @@
 // Dependency-free CSV/TSV parser and importer for ICAIC contest submissions.
 
 export const SUBMISSIONS_TEMPLATE = [
-  'id,login,name,country,problem,testScore,valScore,flagged,verdict,time',
-  '1,team01,Gradient Descenders,SG,A,0.8125,0.8400,true,OK,00:24:10',
-  '2,team02,Neural Owls,JP,A,0.9010,0.8850,true,OK,00:31:00',
-  '3,team01,Gradient Descenders,SG,A,0.7900,0.8600,false,OK,03:02:00',
-  '4,team02,Neural Owls,JP,B,2.6100,2.5000,true,OK,04:12:05',
-  '5,team01,Gradient Descenders,SG,A,0.8800,0.8700,true,OK,04:35:00',
+  'runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart',
+  '1,team01,Gradient Descenders,A,true,0.8125,0.8400,OK,00:24:10',
+  '2,team02,Neural Owls,A,true,0.9010,0.8850,OK,00:31:00',
+  '3,team01,Gradient Descenders,A,false,0.7900,0.8600,OK,03:02:00',
+  '4,team02,Neural Owls,B,true,2.6100,2.5000,OK,04:12:05',
+  '5,team01,Gradient Descenders,A,true,0.8800,0.8700,OK,04:35:00',
 ].join('\n') + '\n';
 
 /**
@@ -141,8 +141,10 @@ function slugify(str) {
 
 /**
  * Parses a submissions CSV into the normalized contest cache object.
- * Required columns: login, problem, time, verdict
- * Optional columns: id, testScore, valScore, flagged, name, country (or flag), virtual
+ * Required columns: login, problem, timeFromStart, verdict
+ * Optional columns: runId, name, chosen, privateScore, publicScore, country (or flag), virtual
+ * Mapped to submission fields: runId -> id, chosen -> flagged, privateScore -> testScore,
+ * publicScore -> valScore, timeFromStart -> timeMs
  * (headers are case-insensitive)
  */
 export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = null } = {}) {
@@ -150,23 +152,23 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
 
   const iLogin = colIndex(headers, 'login');
   const iProblem = colIndex(headers, 'problem');
-  const iTime = colIndex(headers, 'time');
+  const iTime = colIndex(headers, 'timefromstart');
   const iVerdict = colIndex(headers, 'verdict');
-  const iId = colIndex(headers, 'id');
+  const iId = colIndex(headers, 'runid');
   const iName = colIndex(headers, 'name');
   const iCountry = colIndex(headers, 'country', 'flag');
-  const iTestScore = colIndex(headers, 'testscore');
-  const iValScore = colIndex(headers, 'valscore');
-  const iFlagged = colIndex(headers, 'flagged');
+  const iTestScore = colIndex(headers, 'privatescore');
+  const iValScore = colIndex(headers, 'publicscore');
+  const iFlagged = colIndex(headers, 'chosen');
   const iVirtual = colIndex(headers, 'virtual');
 
   const missing = [];
   if (iLogin === -1) missing.push('login');
   if (iProblem === -1) missing.push('problem');
-  if (iTime === -1) missing.push('time');
+  if (iTime === -1) missing.push('timeFromStart');
   if (iVerdict === -1) missing.push('verdict');
   if (missing.length) {
-    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: login, problem, time, verdict (optional: id, testScore, valScore, flagged, name, country, virtual).`);
+    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: country, virtual).`);
   }
 
   const warnings = [];
@@ -231,7 +233,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     warnings.push(`Skipped ${skippedRows} invalid submission rows in total.`);
   }
   if (invalidScoreCount > 0) {
-    warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric testScore or valScore (ignored).`);
+    warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric privateScore or publicScore (ignored).`);
   }
   if (!submissions.length) {
     throw new Error('Submissions CSV contained no valid submission rows.');

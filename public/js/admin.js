@@ -28,8 +28,8 @@ function renderDataStatus() {
     const missing = model.problems.filter((p) => !model.icaic[p.alias]?.hasNorm).map((p) => p.alias);
     if (missing.length) parts.push(`No baseline/SC score for ${missing.join(', ')}: raw scores are used as 0–100 points without normalization`);
     const flagged = d.submissions.filter((s) => s.flagged).length;
-    if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "flagged" column)');
-    if (!d.submissions.some((s) => s.valScore != null)) parts.push('No valScore values: the validation stages will be empty');
+    if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "chosen" column)');
+    if (!d.submissions.some((s) => s.valScore != null)) parts.push('No publicScore values: the validation stages will be empty');
     if (!(model.freezeMs > 0)) parts.push('No freeze time: the validation stages show nothing, set one above');
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
     const reveals = countReveals(model);
