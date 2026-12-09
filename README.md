@@ -39,21 +39,36 @@ Header columns (case-insensitive, any column order):
 | `problem` | Yes | Problem alias (e.g. `A`, `B`, `C`). |
 | `time` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
 | `verdict` | Yes | Submission verdict (`OK`/`AC`, `WA`, `TL`, `ML`, `RE`, `CE`, `PT`, etc.; Yandex full-name verdicts like `CompilationError` are also recognized). |
-| `score` | No | Numeric score for scoring/IOI contests (leave blank for ICPC). |
+| `testScore` | No | Numeric score of the submission. Scoring/IOI contests: the score (leave blank for ICPC). ICAIC: the score on the hidden test set. |
+| `valScore` | No | ICAIC: the score on the validation set (the public leaderboard value during the contest). |
+| `flagged` | No | ICAIC: `true`/`1`/`yes` when the participant flagged this submission for the final ranking (two per participant and task). |
 | `name` | No | Team/participant display name (defaults to `login`). |
 | `country` (or `flag`) | No | Optional 2-letter ISO country code (e.g. `SG`, `JP`) or flag emoji displayed next to the team name. |
 | `id` | No | Submission ID for tie-breaking same-timestamp runs (defaults to row order). |
 | `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded by default). |
 
-Example:
+A file with a `valScore` or `flagged` column is treated as an ICAIC contest. The old column names `score`
+(for `testScore`), `test_score`, `val_score` and `selected` (for `flagged`) are still read.
+
+Example (ICPC):
 
 ```csv
-id,login,name,country,problem,time,verdict,score
+id,login,name,country,problem,time,verdict,testScore
 1,team01,Gradient Descenders,SG,A,00:15:30,WA,
 2,team01,Gradient Descenders,SG,A,00:24:10,OK,
 3,team02,Neural Owls,JP,A,00:31:00,OK,
 4,team02,Neural Owls,JP,B,04:12:05,OK,
 5,team01,Gradient Descenders,SG,B,04:35:00,OK,
+```
+
+Example (ICAIC):
+
+```csv
+id,login,problem,testScore,valScore,flagged,verdict,time
+1,team01,A,0.8125,0.8400,true,OK,00:24:10
+2,team02,A,0.9010,0.8850,true,OK,00:31:00
+3,team01,A,0.7900,0.8600,false,OK,03:02:00
+4,team01,A,0.8800,0.8700,true,OK,04:35:00
 ```
 
 ### Transforming from Yandex Contest exports
@@ -64,7 +79,7 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 - `problemAlias` → `problem`
 - `timeFromStart` (ms) → append `ms` (e.g. `5025000ms`), divide by 1000 for seconds, or format as `HH:MM:SS`
 - `verdict` → `verdict` (Yandex codes and full names work as-is)
-- `score` → `score`
+- `score` → `testScore`
 
 ## Presentation workflow
 
@@ -78,9 +93,9 @@ Yandex Contest submission exports (whether CSV/TSV from the admin panel or JSON 
 
 | Key | Action |
 |---|---|
-| Space / → / Enter / click | next step (reveal one frozen cell, show or dismiss an award) |
+| Space / → / Enter / click | next step (reveal one frozen cell, next ICAIC stage, show or dismiss an award) |
 | ← / Backspace | undo |
-| F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place) |
+| F | instantly resolve everything below the award zone (stops before any reveal that could land in an award place); ICAIC: skip to the flagged standings, then past the remaining reveals |
 | A | autoplay on/off (pauses at each award) |
 | R R | restart |
 | Esc | dismiss award or stop autoplay |
@@ -113,24 +128,44 @@ One award per line: `place[-place]: Title #color`, for example:
   Ties share a place, or are optionally broken by the earlier time of the last improvement. A problem counts as
   "full" at the best score anyone achieved on it. The direction applies to Scoring mode only; ICPC and ICAIC
   define their own ordering.
-* **ICAIC** (`mode: "icaic"`): implements the [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html):
+* **ICAIC** (`mode: "icaic"`): normalization follows the
+  [ICAIC contest scoring rules](https://icaic-official.github.io/docs/contest-rules.html), and the ceremony runs
+  in fixed stages. Set the **Freeze time** (the scoreboard freeze) on the admin page. Each press of Space is one
+  step:
+  1. **Start**: participants in alphabetical order, no scores, no places, no total.
+  2. **Task A, raw**: the unnormalized `valScore` of the first task from submissions before the freeze. Everyone
+     is reordered at once and places appear. No total is shown.
+  3. **Task A, normalized**: the same scores normalized to `0–100`; everyone is reordered at once.
+  4. **Task B, C, ...**: one step per further task shows its normalized `valScore`; everyone is reordered at once
+     by the sum of the normalized validation scores shown so far. The sum itself is not displayed.
+  5. **Flagged standings**: the board switches to test scores. Participants with a flagged submission before the
+     freeze move to the top, ordered by their actual total (normalized `testScore` of their best flagged
+     submission per task, at the freeze). The **Score** column appears for them. The others wait below in their
+     validation order, with `?` on tasks where a flagged result is still to come.
+  6. **Reveals**: flagged submissions made after the freeze, one per step in chronological order across all
+     tasks. A flagged submission that does not beat what the participant already holds on that task is skipped,
+     so the final board uses the better of the flagged submissions. A participant's first flagged result on a
+     task is always shown, even when it scores `0`.
+  7. **Awards**: one award card per prize place, last place first.
+
+  Details:
   * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
     to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,
     `Max_Score = max(Reference_Score, Max_Submission)`, and
     `Norm_Score = clamp(100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), 0, 100)`.
+  * `Max_Submission` is the best validation score before the freeze for the validation stages, and the best test
+    score among **all flagged** submissions of the contest for the test stages (so test scores do not shift
+    while submissions are revealed).
   * Configure per-task `direction`, `baseline`, and `sc` via `icaicTasks` (e.g. `A: higher 0.60 0.95` / `B: lower 5 2`)
-    or on problem entries in cache JSON.
-  * Failed or non-finite submissions receive `0` points and are excluded from normalization. Excluded/disqualified
-    participants are excluded from normalization.
-  * Optional `selected`, `test_score`, and `test_verdict` CSV columns enable Section 2.7 two-submission selection
-    (up to 2 explicit selections, auto-filled by highest validation score breaking ties in favor of later submissions)
-    and test-set normalization across selected submissions only.
+    or on problem entries in cache JSON. Without them the raw value is used as `0–100` points.
+  * Only flagged submissions count towards the final ranking; there is no automatic selection. Failed or
+    unscored flagged submissions receive `0` points. Failed runs, excluded participants and unflagged
+    submissions are excluded from normalization.
   * Full IEEE 754 double precision is used for normalization, summation, and ranking; scores display to 4 decimal places.
   * Ties are broken by lower total submission time summed across tasks that beat the baseline (using the earlier
-    submission if two earn the same task score; other tasks and failed runs add no time). Remaining ties share a rank.
-  * The ranking always puts the higher normalized total first. The admin page's **Score direction** and
-    **Starting score** do not apply: a lower-is-better metric is declared per task (`lower`) and negated before
-    normalization, as the rules specify.
+    submission if two earn the same task score). Remaining ties share a rank.
+  * The admin page's **Score direction** and **Starting score** do not apply: a lower-is-better metric is
+    declared per task (`lower`) and negated before normalization.
 * Submissions still being judged, or after the contest end (upsolving), are ignored.
 
 ## Layout

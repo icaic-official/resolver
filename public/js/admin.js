@@ -32,7 +32,15 @@ function renderDataStatus() {
     }
     const pending = countPendingCells(model);
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
-    parts.push(`${from} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
+    if (model.mode === 'icaic') {
+      const flagged = d.submissions.filter((s) => s.flagged ?? s.selected).length;
+      if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "flagged" column)');
+      if (!d.submissions.some((s) => s.valScore != null)) parts.push('No valScore values: the validation stages will be empty');
+      if (!(model.freezeMs > 0)) parts.push('No freeze time: the validation stages show nothing, set one above');
+      parts.push(`${from} · ${flagged} flagged ${flagged === 1 ? 'submission' : 'submissions'} · ${pending} to reveal after the freeze`);
+    } else {
+      parts.push(`${from} · ${pending} pending ${pending === 1 ? 'cell' : 'cells'}`);
+    }
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }

@@ -250,6 +250,9 @@ html, body {
   color: #dbeafe;
 }
 .c-prob.partial .fill { width: calc(var(--pct, 50) * 1%); background: var(--nus-blue-bright); }
+.c-prob.raw { background: rgba(59, 130, 246, 0.14); color: #dbeafe; }
+/* ICAIC: teams without a flagged result yet wait below the ranked ones */
+.team-row.unranked .c-team, .team-row.unranked .c-place { opacity: .5; }
 
 .team-row .c-prob.pending {
   color: #fff3e0;

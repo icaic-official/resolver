@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, rank, normalizeScoreDirection, parseStartingScore, Resolver, parseAwards, parseIcaicTasks, parseFreezeMs, countPendingCells, formatScore, formatTimeMs, countryToFlag } from '../public/js/model.js';
+import { buildModel, rank, icaicView, StagedResolver, normalizeScoreDirection, parseStartingScore, Resolver, parseAwards, parseIcaicTasks, parseFreezeMs, countPendingCells, formatScore, formatTimeMs, countryToFlag } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -84,7 +84,7 @@ test('awards parser', () => {
 });
 
 test('demo data resolves fully to the same standings as revealing everything', () => {
-  for (const mode of ['icpc', 'score', 'icaic']) {
+  for (const mode of ['icpc', 'score']) {
     const m = build(generateDemo(mode), { awards: '1-10: Top' });
     const r = new Resolver(m);
     const all = {};
@@ -102,7 +102,7 @@ test('demo data resolves fully to the same standings as revealing everything', (
 });
 
 test('fastForward never reveals a cell that leaves a team inside the award zone', () => {
-  for (const mode of ['icpc', 'score', 'icaic']) {
+  for (const mode of ['icpc', 'score']) {
     const m = build(generateDemo(mode), { awards: '1-3: Top' });
     const r = new Resolver(m);
     r.fastForward();
@@ -171,159 +171,6 @@ test('nameOverrides matches non-numeric participant IDs case-insensitively', () 
   });
   const m = build(data, { nameOverrides: 'TeamABC = New Name' });
   assert.equal(m.teams[0].name, 'New Name');
-});
-
-test('ICAIC mode: official higher-is-better (accuracy) and lower-is-better (RMSE) worked examples', () => {
-  // Worked examples from https://icaic-official.github.io/docs/contest-rules.html Section 2.8:
-  // Task A (accuracy, higher is better): sub 0.85, baseline 0.60, SC 0.95, max 0.90 -> 79.365079... (79.3651)
-  // Task B (RMSE, lower is better): sub 3, baseline 5, SC 2, max 2.5 -> 74.074074... (74.0741)
-  const m = build(contest([
-    { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.85 },
-    { participantId: 2, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.90 },
-    { participantId: 1, problem: 'B', timeMs: min(40), verdict: 'OK', score: 3 },
-    { participantId: 2, problem: 'B', timeMs: min(50), verdict: 'OK', score: 2.5 },
-  ]), {
-    mode: 'icaic',
-    icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2',
-  });
-
-  const rows = rank(m);
-  const teamX = rows.find((r) => r.team.name === 'X');
-  const expectedA = (100 * (0.85 - 0.60)) / (0.915 - 0.60);
-  const expectedB = (100 * (-3 - (-5))) / (-2.3 - (-5));
-  assert.ok(Math.abs(teamX.team.cells.A.final.score - expectedA) < 1e-12);
-  assert.ok(Math.abs(teamX.team.cells.B.final.score - expectedB) < 1e-12);
-  assert.equal(formatScore(teamX.team.cells.A.final.score, 'icaic'), '79.3651');
-  assert.equal(formatScore(teamX.team.cells.B.final.score, 'icaic'), '74.0741');
-  assert.equal(teamX.totals.score, expectedA + expectedB);
-  assert.equal(teamX.totals.totalTimeMs, min(20) + min(40));
-});
-
-test('ICAIC mode: participant exceeding Reference_Score raises Max_Score, and scores clamp to 0-100', () => {
-  const m = build(contest([
-    // Reference_Score = 0.60 + 0.9*(0.95-0.60) = 0.915, Max_Submission = 0.98 > 0.915 -> Max_Score = 0.98
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.98 },
-    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.79 },
-    // Below baseline -> clamped to 0, contributes 0 to totalTimeMs
-    { participantId: 3, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.40 },
-  ]), {
-    mode: 'icaic',
-    icaicTasks: 'A: higher 0.60 0.95',
-  });
-
-  const rows = rank(m);
-  assert.equal(rows[0].team.name, 'X');
-  assert.equal(rows[0].totals.score, 100);
-  assert.equal(rows[0].team.cells.A.final.full, true);
-
-  const yExpected = (100 * (0.79 - 0.60)) / (0.98 - 0.60);
-  assert.ok(Math.abs(rows[1].totals.score - yExpected) < 1e-12);
-  assert.equal(rows[2].team.name, 'Z');
-  assert.equal(rows[2].totals.score, 0);
-  assert.equal(rows[2].totals.totalTimeMs, 0);
-});
-
-test('ICAIC mode: failed submissions receive 0, excluded participants do not affect normalization', () => {
-  const m = build(contest([
-    { participantId: 1, problem: 'A', timeMs: min(5), verdict: 'TL', score: 0.99 },
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'RE', score: 0.99 },
-    { participantId: 1, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.85 },
-    // Disqualified/excluded team with 0.99 must NOT raise Max_Score above Reference_Score (0.915)
-    { participantId: 2, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.99 },
-    // Lower-is-better: raw 0 on failed submission must NOT count as RMSE=0!
-    { participantId: 1, problem: 'B', timeMs: min(20), verdict: 'ML', score: 0 },
-  ], {
-    participants: [
-      { id: 1, login: 'team1', name: 'Team 1' },
-      { id: 2, login: 'dq_team', name: 'DQ Team' },
-    ],
-  }), {
-    mode: 'icaic',
-    excluded: 'dq_team',
-    icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2',
-  });
-
-  assert.equal(m.teams.length, 1);
-  const [r] = rank(m);
-  const expectedA = (100 * (0.85 - 0.60)) / (0.915 - 0.60);
-  assert.ok(Math.abs(r.team.cells.A.final.score - expectedA) < 1e-12);
-  assert.equal(r.team.cells.B.final.score, 0);
-  assert.equal(r.totals.totalTimeMs, min(15));
-});
-
-test('ICAIC mode: tiebreaker sums submission times of tasks beating baseline, uses earlier on equal score, shares rank on exact tie', () => {
-  const m = build(contest([
-    // Team X: Task A=0.80 at 10m and 0.80 again at 50m (use earlier 10m); Task B=0.80 at 40m -> sum = 50m
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.80 },
-    { participantId: 1, problem: 'A', timeMs: min(50), verdict: 'OK', score: 0.80 },
-    { participantId: 1, problem: 'B', timeMs: min(40), verdict: 'OK', score: 0.80 },
-    // Team Y: Task A=0.80 at 20m; Task B=0.80 at 30m -> sum = 50m (exact tie with X!)
-    { participantId: 2, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.80 },
-    { participantId: 2, problem: 'B', timeMs: min(30), verdict: 'OK', score: 0.80 },
-    // Team Z: Task A=0.80 at 25m; Task B=0.80 at 35m -> sum = 60m (loses tiebreak to X and Y)
-    { participantId: 3, problem: 'A', timeMs: min(25), verdict: 'OK', score: 0.80 },
-    { participantId: 3, problem: 'B', timeMs: min(35), verdict: 'OK', score: 0.80 },
-  ]), {
-    mode: 'icaic',
-    icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95',
-  });
-
-  const rows = rank(m);
-  assert.equal(rows[0].place, 1);
-  assert.equal(rows[1].place, 1);
-  assert.equal(rows[2].place, 3);
-  assert.equal(rows[2].team.name, 'Z');
-  assert.equal(rows[0].totals.totalTimeMs, min(50));
-  assert.equal(rows[1].totals.totalTimeMs, min(50));
-  assert.equal(rows[2].totals.totalTimeMs, min(60));
-});
-
-test('ICAIC mode: full IEEE 754 precision ranking even when 4-decimal displayed scores are equal', () => {
-  const m = build(contest([
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.8000001 },
-    { participantId: 2, problem: 'A', timeMs: min(5), verdict: 'OK', score: 0.8000000 },
-  ]), {
-    mode: 'icaic',
-    icaicTasks: 'A: higher 0.60 0.95',
-  });
-  const rows = rank(m);
-  assert.equal(formatScore(rows[0].totals.score, 'icaic'), formatScore(rows[1].totals.score, 'icaic'));
-  assert.equal(rows[0].team.name, 'X');
-  assert.equal(rows[0].place, 1);
-  assert.equal(rows[1].place, 2);
-});
-
-test('ICAIC mode: Section 2.7 submission selection and test normalization across selected submissions only', () => {
-  const m = build(contest([
-    // Team X: 0 explicit selections. Validations: 0.70@10m, 0.80@20m, 0.80@30m, 0.85@40m
-    // Auto-select top 2 by val score, breaking ties in favor of LATER submission -> 0.85@40m and 0.80@30m.
-    // Note: 0.80@20m has a huge testScore 0.99, but is NOT selected so it must NOT count or affect Max_Submission!
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 0.70, testScore: 0.65 },
-    { participantId: 1, problem: 'A', timeMs: min(20), verdict: 'OK', score: 0.80, testScore: 0.99 },
-    { participantId: 1, problem: 'A', timeMs: min(30), verdict: 'OK', score: 0.80, testScore: 0.85 },
-    { participantId: 1, problem: 'A', timeMs: min(40), verdict: 'OK', score: 0.85, testScore: 0.80 },
-    // Team Y: 1 explicit selection (0.65@15m) + 1 auto-filled (highest remaining val = 0.82@25m)
-    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 0.65, testScore: 0.88, selected: true },
-    { participantId: 2, problem: 'A', timeMs: min(25), verdict: 'OK', score: 0.82, testScore: 0.75 },
-    { participantId: 2, problem: 'A', timeMs: min(35), verdict: 'OK', score: 0.70, testScore: 0.97 },
-  ]), {
-    mode: 'icaic',
-    icaicTasks: 'A: higher 0.60 0.95',
-  });
-
-  // Max_Submission across selected submissions only = max(0.85, 0.80, 0.88, 0.75) = 0.88
-  // Reference_Score = 0.915 -> Max_Score = 0.915 (NOT 0.99 or 0.97!)
-  assert.equal(m.icaic.A.maxSubmission, 0.88);
-  assert.equal(m.icaic.A.maxScore, 0.915);
-
-  const rows = rank(m);
-  assert.equal(rows[0].team.name, 'Y');
-  assert.ok(Math.abs(rows[0].totals.score - (100 * (0.88 - 0.60)) / (0.915 - 0.60)) < 1e-12);
-  assert.equal(rows[0].totals.totalTimeMs, min(15));
-
-  assert.equal(rows[1].team.name, 'X');
-  assert.ok(Math.abs(rows[1].totals.score - (100 * (0.85 - 0.60)) / (0.915 - 0.60)) < 1e-12);
-  assert.equal(rows[1].totals.totalTimeMs, min(30));
 });
 
 test('parseIcaicTasks parses higher/lower/default formats and ignores comments', () => {
@@ -514,7 +361,7 @@ test('without a freeze time the resolver starts at contest start: everything hid
     { participantId: 2, problem: 'A', timeMs: min(10), verdict: 'OK', score: 50 },
     { participantId: 1, problem: 'B', timeMs: min(250), verdict: 'OK', score: 10 },
   ]);
-  for (const mode of ['icpc', 'score', 'icaic']) {
+  for (const mode of ['icpc', 'score']) {
     const m = buildModel(data, { mode });
     assert.equal(m.freezeMs, 0);
     assert.equal(countPendingCells(m), 3);
@@ -529,27 +376,267 @@ test('without a freeze time the resolver starts at contest start: everything hid
   assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, x.totals.score]), [['Z', 90], ['Y', 50], ['X', 10]]);
 });
 
-test('ICAIC ignores the score direction and starting score: per-task direction, normalized, highest total is #1', () => {
-  const data = contest([
-    // Task A is lower-is-better (baseline 5, SC 2): Max_Score is the reference -2.3 (above Y's -2.5),
-    // so X 3 -> 100 * 2 / 2.7 = 74.0741 and Y 2.5 -> 100 * 2.5 / 2.7 = 92.5926.
-    { participantId: 1, problem: 'A', timeMs: min(10), verdict: 'OK', score: 3 },
-    { participantId: 2, problem: 'A', timeMs: min(15), verdict: 'OK', score: 2.5 },
-    { participantId: 3, problem: 'A', timeMs: min(20), verdict: 'OK', score: 6 }, // worse than the baseline -> 0
-  ], { contest: { name: 'T', duration: 300 * 60, standingsPlugin: 'icaic' } });
-  const expected = [['Y', '92.5926', 1], ['X', '74.0741', 2], ['Z', '0.0000', 3]];
+// ───────────────────────── ICAIC staged resolver ─────────────────────────
 
-  for (const extra of [{}, { scoreDirection: 'lower' }, { scoreDirection: 'lower', startingScore: '2' }]) {
-    const m = buildModel(data, { icaicTasks: 'A: lower 5 2', awards: '', ...extra });
-    assert.equal(m.mode, 'icaic');
-    assert.equal(m.lowerIsBetter, false);
-    assert.equal(m.needsStartingScore, false);
-    // Contest start: nothing revealed, every task scores 0.
-    assert.deepEqual(rank(m).map((r) => [r.totals.score, r.place]), [[0, 1], [0, 1], [0, 1]]);
-    const r = new Resolver(m);
-    while (r.next().type !== 'done');
-    assert.deepEqual(rank(m, r.state.revealed).map((x) => [x.team.name, formatScore(x.totals.score, 'icaic'), x.place]), expected);
-    // A task that does not beat the baseline adds no submission time.
-    assert.equal(rank(m, r.state.revealed)[2].totals.totalTimeMs, 0);
+const HOUR4 = 240;
+function icaicContest(subs, extra = {}) {
+  return {
+    contest: { name: 'T', duration: 300 * 60, standingsPlugin: 'icaic' },
+    problems: [{ alias: 'A' }, { alias: 'B' }, { alias: 'C' }],
+    participants: [{ id: 1, login: 'x', name: 'X' }, { id: 2, login: 'y', name: 'Y' }, { id: 3, login: 'z', name: 'Z' }, { id: 4, login: 'w', name: 'W' }],
+    submissions: subs.map((s, i) => ({ id: i + 1, verdict: 'OK', ...s })),
+    ...extra,
+  };
+}
+const sub = (participantId, problem, minute, valScore, testScore, flagged = false, extra = {}) =>
+  ({ participantId, problem, timeMs: min(minute), valScore, testScore, flagged, ...extra });
+const names = (view) => view.rows.map((r) => r.team.name);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+// Baseline 0.60, SC 0.95 -> Reference_Score 0.915.
+const n915 = (x) => (100 * (x - 0.60)) / (0.915 - 0.60);
+
+function stagedFixture(settings = {}) {
+  return buildModel(icaicContest([
+    // before the freeze
+    sub(1, 'A', 10, 0.70, 0.72, true),
+    sub(2, 'A', 20, 0.90, 0.80, true),
+    sub(3, 'A', 30, 0.80, 0.99),          // not flagged: its test score never counts
+    sub(4, 'A', 35, 0.99, 0.99, false, { verdict: 'RE' }), // failed run: no validation score either
+    sub(1, 'B', 40, 0.85, 0.85, true),
+    sub(2, 'B', 50, 0.70, 0.60),
+    sub(3, 'B', 60, 0.78, 0.60),
+    sub(1, 'C', 70, 0.93, 0.60),
+    sub(2, 'C', 80, 0.915, 0.75, true),
+    sub(3, 'C', 90, 0.80, 0.60),
+    // after the freeze
+    sub(3, 'A', 250, 0.95, 0.90, true),   // Z's first flagged result
+    sub(1, 'A', 255, 0.99, 0.65, true),   // worse than X's flagged 0.72: skipped
+    sub(2, 'B', 260, 0.99, 0.90, true),   // Y's first flagged result on B
+    sub(4, 'A', 270, 0.99, 0.99, true, { verdict: 'RE' }), // W's first flagged result: a failed run, 0 points
+    sub(3, 'A', 280, 0.99, 0.85, true),   // worse than Z's 0.90: skipped
+    sub(2, 'C', 290, 0.50, 0.99),         // not flagged: ignored
+  ]), {
+    freezeMinutes: HOUR4,
+    icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95',
+    awards: '1: Champion',
+    ...settings,
+  });
+}
+
+test('ICAIC staged resolver: step list is raw A, normalised A/B/C, promotion, chronological flagged reveals, awards', () => {
+  const m = stagedFixture();
+  assert.equal(m.mode, 'icaic');
+  assert.deepEqual(m.steps.map((s) => [s.type, s.raw ?? null, s.alias ?? null, s.teamId ?? null]), [
+    ['val', true, 'A', null],
+    ['val', false, 'A', null],
+    ['val', false, 'B', null],
+    ['val', false, 'C', null],
+    ['promote', null, null, null],
+    ['reveal', null, 'A', 3],
+    ['reveal', null, 'B', 2],
+    ['reveal', null, 'A', 4],
+    ['award', null, null, 2],
+  ]);
+  assert.equal(countPendingCells(m), 3);
+});
+
+test('ICAIC stage 1: alphabetical order, no scores, no ranks, no totals', () => {
+  const v = icaicView(stagedFixture(), 0);
+  assert.equal(v.phase, 'start');
+  assert.deepEqual(names(v), ['W', 'X', 'Y', 'Z']);
+  for (const r of v.rows) {
+    assert.equal(r.place, null);
+    assert.equal(r.totals, null);
+    assert.deepEqual(Object.values(r.cells).map((c) => c.kind), ['hidden', 'hidden', 'hidden']);
+  }
+});
+
+test('ICAIC stage 2: raw validation score of the first task up to the freeze, everyone ranked, no totals', () => {
+  const v = icaicView(stagedFixture(), 1);
+  assert.equal(v.phase, 'val');
+  assert.deepEqual(v.rows.map((r) => [r.team.name, r.place, r.cells.A.kind, r.cells.A.raw]), [
+    ['Y', 1, 'val-raw', 0.90],
+    ['Z', 2, 'val-raw', 0.80],   // the 0.95 after the freeze is not shown yet
+    ['X', 3, 'val-raw', 0.70],
+    ['W', 4, 'val-raw', null],   // only a failed run
+  ]);
+  for (const r of v.rows) {
+    assert.equal(r.totals, null);
+    assert.equal(r.cells.B.kind, 'hidden');
+    assert.equal(r.cells.C.kind, 'hidden');
+  }
+});
+
+test('ICAIC stages 3-5: normalised validation scores, ordered by their running sum, totals still hidden', () => {
+  const m = stagedFixture();
+  // Normalised over submissions before the freeze only: the 0.95/0.99 made later do not raise Max_Score.
+  assert.equal(m.icaic.A.valMaxSubmission, 0.90);
+  assert.equal(m.icaic.A.valMaxScore, 0.915);
+  assert.equal(m.icaic.C.valMaxScore, 0.93); // X's 0.93 exceeds the reference score
+
+  const a = icaicView(m, 2);
+  assert.deepEqual(names(a), ['Y', 'Z', 'X', 'W']);
+  near(a.rows[0].cells.A.score, n915(0.90));
+  assert.equal(a.rows[0].cells.A.kind, 'val');
+  assert.equal(a.rows[0].cells.B.kind, 'hidden');
+
+  const ab = icaicView(m, 3);
+  assert.deepEqual(names(ab), ['Y', 'Z', 'X', 'W']);
+  near(ab.rows[2].cells.B.score, n915(0.85));
+  assert.equal(ab.rows[2].cells.C.kind, 'hidden');
+
+  const abc = icaicView(m, 4);
+  // X: 31.75 + 79.37 + 100 = 211.1 overtakes Z: 63.49 + 57.14 + 60.61 = 181.2; Y stays first with 222.4.
+  assert.deepEqual(abc.rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['X', 2], ['Z', 3], ['W', 4]]);
+  assert.equal(abc.rows[1].cells.C.score, 100);
+  for (const v of [a, ab, abc]) for (const r of v.rows) assert.equal(r.totals, null);
+});
+
+test('ICAIC stage 6: teams with flagged submissions before the freeze move to the top, ordered by their test total', () => {
+  const m = stagedFixture();
+  // Test scores are normalised across flagged submissions only (Z's unflagged 0.99 does not count).
+  assert.equal(m.icaic.A.testMaxSubmission, 0.90);
+  assert.equal(m.icaic.A.testMaxScore, 0.915);
+
+  const v = icaicView(m, 5);
+  assert.equal(v.phase, 'test');
+  // Validation order was Y, X, Z, W; on flagged test scores X (117.46) is ahead of Y (111.11).
+  assert.deepEqual(v.rows.map((r) => [r.team.name, r.place, r.promoted]), [['X', 1, true], ['Y', 2, true], ['Z', 3, false], ['W', 4, false]]);
+  const [x, y, z, w] = v.rows;
+  near(x.totals.score, n915(0.72) + n915(0.85));
+  assert.equal(x.totals.totalTimeMs, min(10) + min(40));
+  near(y.totals.score, n915(0.80) + n915(0.75));
+  assert.equal(z.totals, null);
+  assert.equal(w.totals, null);
+  assert.deepEqual(Object.values(x.cells).map((c) => c.kind), ['test', 'test', 'none']);
+  assert.deepEqual(Object.values(y.cells).map((c) => c.kind), ['test', 'pending', 'test']);
+  assert.deepEqual(Object.values(z.cells).map((c) => c.kind), ['pending', 'none', 'none']);
+  assert.deepEqual(Object.values(w.cells).map((c) => c.kind), ['pending', 'none', 'none']);
+});
+
+test('ICAIC stage 7: flagged submissions after the freeze are revealed one by one in time order, worse ones skipped', () => {
+  const m = stagedFixture();
+  const r = new StagedResolver(m);
+  for (let i = 0; i < 5; i++) r.next();
+
+  let act = r.next();
+  assert.deepEqual([act.type, act.teamId, act.alias, act.timeMs], ['reveal', 3, 'A', min(250)]);
+  assert.deepEqual(names(r.view()), ['X', 'Y', 'Z', 'W']);
+  near(r.view().rows[2].totals.score, n915(0.90));
+
+  // X's flagged 0.65 at 4:15 is worse than its 0.72 and never becomes a step.
+  act = r.next();
+  assert.deepEqual([act.type, act.teamId, act.alias, act.timeMs], ['reveal', 2, 'B', min(260)]);
+  assert.deepEqual(names(r.view()), ['Y', 'X', 'Z', 'W']);
+  near(act.after.score - act.before.score, n915(0.90));
+
+  // A failed flagged run still puts the team on the board, with 0 points.
+  act = r.next();
+  assert.deepEqual([act.type, act.teamId, act.alias], ['reveal', 4, 'A']);
+  const w = r.view().rows[3];
+  assert.deepEqual([w.team.name, w.promoted, w.totals.score, w.totals.totalTimeMs, w.place], ['W', true, 0, 0, 4]);
+
+  act = r.next();
+  assert.deepEqual([act.type, act.teamId, act.place, act.award.title], ['award', 2, 1, 'Champion']);
+  assert.equal(r.state.done, true);
+  assert.equal(r.next().type, 'done');
+
+  // Final standings use the better of each team's flagged submissions per task.
+  const final = r.view();
+  assert.deepEqual(final.rows.map((x) => [x.team.name, x.place]), [['Y', 1], ['X', 2], ['Z', 3], ['W', 4]]);
+  near(final.rows[0].totals.score, n915(0.80) + n915(0.90) + n915(0.75));
+  near(final.rows[1].totals.score, n915(0.72) + n915(0.85));
+  near(final.rows[2].totals.score, n915(0.90));
+  assert.ok(final.awarded.has(2));
+});
+
+test('ICAIC staged resolver: undo steps back, fastForward jumps to the promotion and then past the reveals', () => {
+  const m = stagedFixture();
+  const r = new StagedResolver(m);
+  assert.equal(r.undo(), false);
+  r.next(); r.next();
+  assert.equal(r.undo(), true);
+  assert.equal(r.state.pos, 1);
+  assert.equal(r.fastForward().type, 'promote');
+  assert.equal(r.state.pos, 5);
+  assert.equal(r.fastForward().type, 'reveal');
+  assert.equal(r.state.pos, 8);
+  assert.equal(r.fastForward(), null);
+  assert.equal(r.next().type, 'award');
+  r.setPos(JSON.parse(JSON.stringify(r.state)).pos);
+  assert.equal(r.state.done, true);
+  r.reset();
+  assert.deepEqual(r.state, { pos: 0, done: false });
+});
+
+test('ICAIC lower-is-better task: lowest raw value first, official worked examples for normalisation', () => {
+  // https://icaic-official.github.io/docs/contest-rules.html Section 2.8:
+  // RMSE (lower is better): sub 3, baseline 5, SC 2, best 2.5 -> 74.0741
+  // accuracy (higher is better): sub 0.85, baseline 0.60, SC 0.95, best 0.90 -> 79.3651
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 3, 3, true),
+    sub(2, 'A', 20, 2.5, 2.5, true),
+    sub(3, 'A', 30, 6, 6, true),          // worse than the baseline -> 0, adds no submission time
+    sub(1, 'B', 40, 0.85, 0.85, true),
+    sub(2, 'B', 50, 0.90, 0.90, true),
+  ], { problems: [{ alias: 'A' }, { alias: 'B' }] }), {
+    freezeMinutes: HOUR4, icaicTasks: 'A: lower 5 2\nB: higher 0.60 0.95', awards: '', scoreDirection: 'lower', startingScore: '2',
+  });
+  assert.equal(m.lowerIsBetter, false);
+  assert.equal(m.needsStartingScore, false);
+  assert.deepEqual(icaicView(m, 1).rows.map((r) => [r.team.name, r.cells.A.raw]), [['Y', 2.5], ['X', 3], ['Z', 6]]);
+  const final = icaicView(m, m.steps.length);
+  const x = final.rows.find((r) => r.team.name === 'X');
+  assert.equal(formatScore(x.cells.A.score, 'icaic'), '74.0741');
+  assert.equal(formatScore(x.cells.B.score, 'icaic'), '79.3651');
+  assert.equal(x.totals.totalTimeMs, min(10) + min(40));
+  const z = final.rows.find((r) => r.team.name === 'Z');
+  assert.deepEqual([z.totals.score, z.totals.totalTimeMs, z.place], [0, 0, 3]);
+});
+
+test('ICAIC: excluded participants do not affect normalisation; ties on total and time share a place', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.80, 0.80, true),
+    sub(2, 'A', 10, 0.80, 0.80, true),
+    sub(3, 'A', 20, 0.80, 0.80, true),
+    sub(4, 'A', 5, 0.99, 0.99, true),
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95', excluded: 'w', awards: '' });
+  assert.equal(m.teams.length, 3);
+  assert.equal(m.icaic.A.testMaxScore, 0.915);
+  assert.equal(m.icaic.A.valMaxScore, 0.915);
+  const final = icaicView(m, m.steps.length);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 1], ['Z', 3]]);
+});
+
+test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
+  const m = stagedFixture({ freezeMinutes: '' });
+  assert.equal(m.freezeMs, 0);
+  const promoted = icaicView(m, 5);
+  assert.deepEqual(names(promoted), ['W', 'X', 'Y', 'Z']);
+  assert.ok(promoted.rows.every((r) => !r.promoted && r.totals == null));
+  const final = icaicView(m, m.steps.length);
+  assert.deepEqual(names(final), ['Y', 'X', 'Z', 'W']);
+});
+
+test('ICAIC demo data walks every step to consistent final standings', () => {
+  const m = build(generateDemo('icaic'), { awards: '1-10: Top' });
+  const r = new StagedResolver(m);
+  const kinds = [];
+  for (let a = r.next(); a.type !== 'done'; a = r.next()) kinds.push(a.type);
+  assert.equal(kinds.filter((k) => k === 'val').length, m.problems.length + 1);
+  assert.equal(kinds.filter((k) => k === 'promote').length, 1);
+  assert.ok(kinds.filter((k) => k === 'reveal').length > 10);
+  assert.ok(kinds.filter((k) => k === 'award').length >= 10);
+  // order of step kinds never goes backwards
+  const rankOf = { val: 0, promote: 1, reveal: 2, award: 3 };
+  assert.deepEqual(kinds, [...kinds].sort((a, b) => rankOf[a] - rankOf[b]));
+  const reveals = m.steps.filter((s) => s.type === 'reveal');
+  assert.ok(reveals.every((s, i) => i === 0 || reveals[i - 1].timeMs <= s.timeMs), 'reveals are chronological');
+  assert.ok(reveals.every((s) => s.timeMs >= m.freezeMs));
+  const final = r.view();
+  const ranked = final.rows.filter((x) => x.promoted);
+  assert.ok(ranked.every((x, i) => i === 0 || ranked[i - 1].totals.score >= x.totals.score));
+  for (const s of m.steps.filter((x) => x.type === 'award')) {
+    assert.equal(final.rows.find((x) => x.team.id === s.teamId).place, s.place);
   }
 });

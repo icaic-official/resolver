@@ -55,7 +55,7 @@ export function generateDemo(mode = 'icpc', { teams = 48, problems = 8, seed = 4
   const submissions = [];
   let id = 1;
   const push = (pid, problem, timeSec, verdict, score) =>
-    submissions.push({ id: id++, participantId: pid, problem, timeMs: Math.round(timeSec * 1000), verdict, score });
+    submissions.push({ id: id++, participantId: pid, problem, timeMs: Math.round(timeSec * 1000), verdict, testScore: score });
 
   for (const p of participants) {
     const skill = rand() ** 0.7;
@@ -81,18 +81,26 @@ export function generateDemo(mode = 'icpc', { teams = 48, problems = 8, seed = 4
         const times = Array.from({ length: n }, () => 300 + rand() * (duration - 400)).sort((a, b) => a - b);
         const span = Math.abs(pr.sc - pr.baseline);
         const targetFrac = Math.min(1.05, Math.max(-0.1, skill * 1.15 - d * 0.45 + rand() * 0.35));
+        const scored = [];
         times.forEach((t, k) => {
           if (rand() < 0.12) {
             push(p.id, pr.alias, t, ['RE', 'TL', 'ML'][Math.floor(rand() * 3)], null);
             return;
           }
           const frac = targetFrac * (0.4 + 0.6 * ((k + 1) / n)) * (0.88 + rand() * 0.24);
-          const raw = pr.direction === 'lower'
-            ? Math.max(0.1, pr.baseline - frac * span)
-            : Math.min(1.0, Math.max(0, pr.baseline + frac * span));
-          const rounded = Math.round(raw * 10000) / 10000;
-          push(p.id, pr.alias, t, 'OK', rounded);
+          const clampRaw = (f) => Math.round((pr.direction === 'lower'
+            ? Math.max(0.1, pr.baseline - f * span)
+            : Math.min(1.0, Math.max(0, pr.baseline + f * span))) * 10000) / 10000;
+          // The hidden test score differs a little from the public validation score.
+          push(p.id, pr.alias, t, 'OK', clampRaw(frac * (0.94 + rand() * 0.12)));
+          const sub = submissions[submissions.length - 1];
+          sub.valScore = clampRaw(frac);
+          sub.flagged = false;
+          scored.push(sub);
         });
+        // Each team flags its two best validation results per task for the final (test) ranking.
+        const better = (a, b) => (pr.direction === 'lower' ? a.valScore - b.valScore : b.valScore - a.valScore);
+        for (const sub of [...scored].sort(better).slice(0, 2)) sub.flagged = true;
       } else {
         // score mode: a few submissions with improving partial scores
         if (rand() < 0.12) return;

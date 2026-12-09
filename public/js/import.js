@@ -3,7 +3,7 @@
 // straightforward to produce from Yandex Contest exports.
 
 export const SUBMISSIONS_TEMPLATE = [
-  'id,login,name,country,problem,time,verdict,score',
+  'id,login,name,country,problem,time,verdict,testScore',
   '1,team01,Gradient Descenders,SG,A,00:15:30,WA,',
   '2,team01,Gradient Descenders,SG,A,00:24:10,OK,',
   '3,team02,Neural Owls,JP,A,00:31:00,OK,',
@@ -144,7 +144,8 @@ function slugify(str) {
 /**
  * Parses a submissions CSV into the normalized contest cache object.
  * Required columns: login, problem, time, verdict
- * Optional columns: id, name, country (or flag), score, virtual
+ * Optional columns: id, name, country (or flag), testScore, valScore, flagged, virtual
+ * (headers are case-insensitive; `score`, `test_score`, `val_score` and `selected` are accepted as aliases)
  */
 export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = null } = {}) {
   const { headers, rows } = parseCsv(text);
@@ -156,12 +157,11 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   const iId = colIndex(headers, 'id');
   const iName = colIndex(headers, 'name');
   const iCountry = colIndex(headers, 'country', 'flag', 'country_code');
-  const iScore = colIndex(headers, 'score');
+  const iScore = colIndex(headers, 'testscore', 'test_score', 'score');
   const iVirtual = colIndex(headers, 'virtual');
-  const iSelected = colIndex(headers, 'selected');
-  const iTestScore = colIndex(headers, 'test_score', 'testscore');
-  const iTestVerdict = colIndex(headers, 'test_verdict', 'testverdict');
-  const hasIcaicColumns = iSelected !== -1 || iTestScore !== -1 || iTestVerdict !== -1;
+  const iValScore = colIndex(headers, 'valscore', 'val_score');
+  const iFlagged = colIndex(headers, 'flagged', 'selected');
+  const hasIcaicColumns = iValScore !== -1 || iFlagged !== -1;
 
   const missing = [];
   if (iLogin === -1) missing.push('login');
@@ -169,7 +169,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   if (iTime === -1) missing.push('time');
   if (iVerdict === -1) missing.push('verdict');
   if (missing.length) {
-    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: login, problem, time, verdict (optional: id, name, country, score, virtual).`);
+    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: login, problem, time, verdict (optional: id, name, country, testScore, valScore, flagged, virtual).`);
   }
 
   const warnings = [];
@@ -213,17 +213,16 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
       }
     }
 
-    let testScore = null;
-    if (iTestScore !== -1) {
-      const parsed = parseOptionalNumber(cells[iTestScore]);
+    let valScore = null;
+    if (iValScore !== -1) {
+      const parsed = parseOptionalNumber(cells[iValScore]);
       if (!parsed.ok) {
         invalidScoreCount++;
       } else {
-        testScore = parsed.value;
+        valScore = parsed.value;
       }
     }
-    const selected = iSelected !== -1 ? parseBool(cells[iSelected]) : false;
-    const testVerdict = iTestVerdict !== -1 ? (cells[iTestVerdict] || '').trim() : '';
+    const flagged = iFlagged !== -1 ? parseBool(cells[iFlagged]) : false;
 
     if ((score != null && score > 1) || (score != null && !Number.isInteger(score)) || verdict.toUpperCase() === 'PT') {
       hasScoringSignals = true;
@@ -249,11 +248,10 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
       problem,
       timeMs,
       verdict,
-      score,
+      testScore: score,
     };
-    if (iSelected !== -1) sub.selected = selected;
-    if (iTestScore !== -1) sub.testScore = testScore;
-    if (iTestVerdict !== -1 && testVerdict) sub.testVerdict = testVerdict;
+    if (iValScore !== -1) sub.valScore = valScore;
+    if (iFlagged !== -1) sub.flagged = flagged;
     submissions.push(sub);
   }
 

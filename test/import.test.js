@@ -9,7 +9,7 @@ import {
   parseSubmissionsCsv,
   SUBMISSIONS_TEMPLATE,
 } from '../public/js/import.js';
-import { buildModel, rank, countPendingCells } from '../public/js/model.js';
+import { buildModel, rank, icaicView, countPendingCells } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 function finalRanking(model) {
@@ -95,24 +95,36 @@ test('demo data builds valid models in ICPC, scoring, and ICAIC modes', () => {
   }
 });
 
-test('parseSubmissionsCsv supports optional ICAIC selected/test_score/test_verdict columns and infers icaic mode', () => {
+test('parseSubmissionsCsv reads testScore, valScore and flagged (case-insensitive) and infers icaic mode', () => {
   const subs = [
-    'login,name,problem,time,verdict,score,selected,test_score,test_verdict',
-    't1,Team One,A,00:20:00,OK,0.85,true,0.85,OK',
-    't2,Team Two,A,00:30:00,OK,0.90,true,0.90,OK',
-    't1,Team One,B,00:40:00,OK,3,true,3,OK',
-    't2,Team Two,B,00:50:00,OK,2.5,true,2.5,OK',
+    'id,login,problem,testScore,valScore,flagged,verdict,time',
+    '1,t1,A,0.85,0.80,true,OK,00:20:00',
+    '2,t2,A,0.90,0.91,1,OK,00:30:00',
+    '3,t1,B,3,3.2,yes,OK,00:40:00',
+    '4,t2,B,2.5,2.4,TRUE,OK,00:50:00',
+    '5,t2,B,1.0,2.0,false,OK,00:55:00',
   ].join('\n');
 
   const data = parseSubmissionsCsv(subs, { contestName: 'ICAIC Test' });
   assert.equal(data.contest.standingsPlugin, 'icaic');
-  const model = buildModel(data, { icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
+  assert.deepEqual(data.submissions[0], { id: 1, participantId: 't1', problem: 'A', timeMs: 1200000, verdict: 'OK', testScore: 0.85, valScore: 0.80, flagged: true });
+  assert.equal(data.submissions[4].flagged, false);
+  const model = buildModel(data, { freezeMinutes: 60, icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
   assert.equal(model.mode, 'icaic');
-  const rows = finalRanking(model);
+  const rows = icaicView(model, model.steps.length).rows;
   assert.equal(rows[0].team.login, 't2');
   assert.ok(Math.abs(rows[0].totals.score - 187.8307) < 1e-4);
   assert.equal(rows[1].team.login, 't1');
   assert.ok(Math.abs(rows[1].totals.score - 153.4392) < 1e-4);
+});
+
+test('legacy column names (score, selected, test_score, val_score) are still accepted', () => {
+  const legacy = parseSubmissionsCsv('login,problem,time,verdict,score\nu1,A,00:05:00,PT,42.5\n');
+  assert.equal(legacy.submissions[0].testScore, 42.5);
+  assert.equal(legacy.contest.standingsPlugin, 'scoring');
+  const snake = parseSubmissionsCsv('login,problem,time,verdict,test_score,val_score,selected\nu1,A,00:05:00,OK,0.7,0.8,true\n');
+  assert.deepEqual([snake.submissions[0].testScore, snake.submissions[0].valScore, snake.submissions[0].flagged], [0.7, 0.8, true]);
+  assert.equal(snake.contest.standingsPlugin, 'icaic');
 });
 
 test('example submissions CSV files in ./data parse cleanly and have frozen cells', () => {
