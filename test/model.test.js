@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, icaicView, StagedResolver, medalForPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs } from '../public/js/model.js';
+import { buildModel, icaicView, StagedResolver, medalForPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, retitleForContestType, mentionsContestType } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -351,4 +351,12 @@ test('demo data walks every step to consistent final standings', () => {
   const ranked = r.view().rows.filter((x) => x.promoted);
   assert.ok(ranked.every((x, i) => i === 0 || ranked[i - 1].totals.score >= x.totals.score));
   assert.deepEqual(ranked.slice(0, 12).map((x) => x.medal.key), [...Array(4).fill('gold'), ...Array(4).fill('silver'), ...Array(4).fill('bronze')]);
+});
+
+test('retitleForContestType swaps Individual/Team as whole words, keeping case', () => {
+  assert.equal(retitleForContestType('ICAIC 2026 Team Contest', 'individual'), 'ICAIC 2026 Individual Contest');
+  assert.equal(retitleForContestType('INDIVIDUAL round · team results', 'team'), 'TEAM round · team results');
+  assert.equal(retitleForContestType('Teamwork Final', 'individual'), 'Teamwork Final');
+  assert.equal(mentionsContestType('Final Results'), false);
+  assert.equal(mentionsContestType('Individual Contest'), true);
 });

@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   subtitle: 'Final Results',
   durationMinutes: '',       // contest duration (HH:MM:SS, HH:MM, or minutes); '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // freeze time from start (HH:MM:SS, HH:MM, or minutes); '' = contest start (everything hidden)
-  icaicTasks: '',            // per-task normalization: "A: higher 0.60 0.95" or "B: lower 5 2" per line
+  contestType: 'team',       // 'individual' or 'team': names the contestants on screen
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
@@ -74,6 +74,28 @@ export function parseIcaicTasks(text) {
   }
   return map;
 }
+
+export const CONTEST_TYPES = {
+  individual: { label: 'Individual', participant: 'Participant', participants: 'participants' },
+  team: { label: 'Team', participant: 'Team', participants: 'teams' },
+};
+
+export const normContestType = (t) => (t === 'individual' ? 'individual' : 'team');
+
+/**
+ * Rewrites a title or subtitle for another contest type: "Individual" and "Team" (whole words,
+ * any case) become the new type's word, keeping the original capitalization style.
+ */
+export function retitleForContestType(text, type) {
+  const word = CONTEST_TYPES[normContestType(type)].label;
+  return String(text ?? '').replace(/\b(individual|team)\b/gi, (m) => (
+    m === m.toUpperCase() && m.length > 1 ? word.toUpperCase()
+      : m === m.toLowerCase() ? word.toLowerCase()
+        : word));
+}
+
+/** True if the text names a contest type ("Individual" or "Team"). */
+export const mentionsContestType = (text) => /\b(individual|team)\b/i.test(String(text ?? ''));
 
 const num = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -180,7 +202,9 @@ export function buildModel(data, settingsIn = {}) {
 
   const excluded = new Set(parseLines(settings.excluded).map((s) => s.toLowerCase()));
   const names = parseNameOverrides(settings.nameOverrides);
-  const icaicOverrides = parseIcaicTasks(settings.icaicTasks);
+  // Per-task normalization overrides are no longer set from the admin page; they are only
+  // honored when passed in directly (tests), otherwise the data's own baseline/sc is used.
+  const icaicOverrides = parseIcaicTasks(settingsIn.icaicTasks);
   const problems = (data.problems || []).map((p) => ({
     alias: p.alias,
     name: p.name || p.alias,
@@ -271,6 +295,7 @@ export function buildModel(data, settingsIn = {}) {
     settings,
     title: settings.title || contest.name || 'Contest',
     subtitle: settings.subtitle,
+    contestType: normContestType(settings.contestType),
     problems,
     durationMs,
     freezeMs,

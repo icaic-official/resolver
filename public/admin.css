@@ -228,3 +228,36 @@ button:disabled {
 .key-list li > span:last-child {
   text-align: right;
 }
+
+.contest-type {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+}
+
+.contest-type legend {
+  width: 100%;
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #a5abba;
+}
+
+label.radio {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #f2f4f8;
+  cursor: pointer;
+}
+
+label.radio input {
+  width: auto;
+  margin: 0;
+  accent-color: #d7ff3e;
+}

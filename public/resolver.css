@@ -276,7 +276,7 @@ html, body {
   transition: none;
   animation: pulse .35s ease-in-out infinite alternate;
 }
-.c-prob.flash { animation: pop .55s ease-out; }
+.c-prob.flash, .c-total.flash { animation: pop .55s ease-out; }
 @keyframes slide { to { background-position: -32px 0; } }
 @keyframes pulse { from { transform: scale(1.06); } to { transform: scale(1.16); filter: brightness(1.18); } }
 @keyframes pop { 0% { transform: scale(1.32); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }

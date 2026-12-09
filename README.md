@@ -58,10 +58,11 @@ runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
 
 ## Presentation workflow
 
-1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and set the title, subtitle, the
-   **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes from contest start) and the
-   **Task normalization** (one line per task: `alias: higher|lower baseline sc`, e.g. `A: higher 0.60 0.95` or
-   `B: lower 5 2`). Data is parsed and cached locally in your browser—nothing is sent to a server.
+1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file), choose the **Contest type**
+   (Individual or Team: switching it rewrites "Individual"/"Team" in the title and subtitle, and the name
+   column on screen reads "Participant" or "Team"), and set the title, subtitle and the **Freeze time** (the
+   scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes from contest start). Data is parsed and cached locally
+   in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission, is full with an hour
    or more left and empty at the end of the contest. Submissions after the end are dropped.
@@ -102,6 +103,10 @@ Each press of Space is one step:
    best final score on that task (all of them on a tie), and a ★ badge with the task letter pops in next to
    their name. Badges stack. Tasks where nobody scored above `0` are skipped.
 8. **Medals**: the final standings with gold, silver and bronze.
+
+The whole-board steps (2–5) each play in four moves, with a short pause between them: the board scrolls from
+top to bottom over the standings as they are, flies back up with each row's new scores popping out as it
+passes, sorts into the new order while scrolling down, and scrolls back up over the new rankings.
 
 ### Scoring rules
 

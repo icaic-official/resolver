@@ -14,6 +14,11 @@
     </header>
 
     <form id="settingsForm" class="card">
+      <fieldset class="contest-type">
+        <legend>Contest type</legend>
+        <label class="radio"><input type="radio" name="contestType" value="individual"> Individual</label>
+        <label class="radio"><input type="radio" name="contestType" value="team"> Team</label>
+      </fieldset>
       <label>
         <span>Title</span>
         <input id="title" autocomplete="off" placeholder="Contest title">
@@ -29,10 +34,6 @@
       <label>
         <span>Freeze time <small>(scoreboard freeze: HH:MM:SS, HH:MM, or minutes from start; blank = start from contest start)</small></span>
         <input id="freezeMinutes" autocomplete="off" placeholder="blank, or e.g. 04:00:00 or 240">
-      </label>
-      <label>
-        <span>Task normalization <small>(alias: higher|lower baseline sc)</small></span>
-        <textarea id="icaicTasks" rows="4" placeholder="A: higher 0.60 0.95&#10;B: lower 5 2"></textarea>
       </label>
       <div class="actions">
         <button id="saveSettings" type="submit" class="primary">Save</button>

@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, formatScore } from './model.js';
+import { buildModel, StagedResolver, formatScore, CONTEST_TYPES } from './model.js';
 import { loadState } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -72,7 +72,7 @@ function buildBoard() {
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
   h('c-place', '#');
-  h('c-team', 'Team');
+  h('c-team', CONTEST_TYPES[model.contestType].participant);
   for (const p of model.problems) {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
@@ -125,6 +125,9 @@ function esc(s) {
  *                appear only once the rows have slid into position
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate;
  * opts.flashAlias – task column to animate for every team; opts.moving – team id
+ * opts.popIds   – limits opts.flashAlias to these teams (and pops their total when there is no alias)
+ * opts.scrollTop – first visible row, overriding the automatic scroll; opts.scrollMs /
+ *                  opts.scrollEase – duration and easing of that scroll
  */
 function draw(opts = {}) {
   lastDrawOpts = opts;
@@ -160,6 +163,7 @@ function draw(opts = {}) {
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     ui.total.textContent = r.totals ? formatScore(r.totals.score) : '';
+    ui.total.classList.toggle('flash', Boolean(opts.popIds?.has(team.id) && !opts.flashAlias && r.totals));
 
     model.problems.forEach((p, j) => {
       const k = keyOf(team.id, p.alias);
@@ -182,21 +186,95 @@ function draw(opts = {}) {
       }
       if (spotlight && p.alias === bestStep.alias) cls += ' best-cell';
       if (opts.selected === k) cls += ' selected';
-      if (opts.flash === k || (opts.flashAlias === p.alias && c.kind !== 'hidden')) cls += ' flash';
+      const popped = !opts.popIds || opts.popIds.has(team.id);
+      if (opts.flash === k || (popped && opts.flashAlias === p.alias && c.kind !== 'hidden')) cls += ' flash';
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
     });
   }
 
-  // keep the highlighted row on screen (~70% down)
-  const visible = Math.max(1, Math.floor($('viewport').clientHeight / rowH));
-  const maxScroll = Math.max(0, model.teams.length - visible);
+  // keep the highlighted row on screen (~70% down), unless the scroll is given
+  const { visible, maxScroll } = scrollRange();
   let top = 0;
   const focusId = opts.moving ?? cursorId;
-  if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * 0.7)));
-  $('rows').style.transform = `translateY(${-top * rowH}px)`;
+  if ('scrollTop' in opts) top = Math.min(maxScroll, Math.max(0, opts.scrollTop));
+  else if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * 0.7)));
+  const rowsEl = $('rows');
+  rowsEl.style.transitionDuration = opts.scrollMs != null ? `${opts.scrollMs}ms` : '';
+  rowsEl.style.transitionTimingFunction = opts.scrollEase || '';
+  rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
   drawClock(cur);
+}
+
+/** Rows that fit on screen and the furthest the board can scroll, in rows. */
+function scrollRange() {
+  const visible = Math.max(1, Math.floor($('viewport').clientHeight / rowH));
+  return { visible, maxScroll: Math.max(0, model.teams.length - visible) };
+}
+
+/**
+ * Batched stage (a validation task, or the promotion to the flagged standings), in four moves
+ * with a short pause between them:
+ *  1. scroll from the top to the bottom over the standings as they are;
+ *  2. fly back up, each row's new score popping out as the scroll passes it;
+ *  3. sort the rows into their new order while scrolling down;
+ *  4. scroll back up over the new rankings.
+ */
+async function animateBatch(prev, cur, alias, gen) {
+  const PAUSE = 600;
+  const alive = () => gen === animGen;
+  const { visible, maxScroll } = scrollRange();
+  const glanceMs = (rows) => Math.min(6000, Math.max(900, rows * 140));
+  const base = { cursorId: null };
+
+  // 1. Glance over the current standings, top to bottom.
+  draw({ ...base, content: prev, scrollTop: 0 });
+  await sleep(PAUSE);
+  if (!alive()) return;
+  if (maxScroll > 0) {
+    const ms = glanceMs(maxScroll);
+    draw({ ...base, content: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
+    await sleep(ms + PAUSE);
+    if (!alive()) return;
+  }
+
+  // 2. Fly up from the bottom; rows show their new scores as the scroll passes them.
+  const prevById = new Map(prev.rows.map((r) => [r.team.id, r]));
+  const popIds = new Set();
+  const n = prev.rows.length;
+  const tick = Math.min(160, Math.max(45, 4500 / Math.max(1, n)));
+  const centerOf = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
+  for (let i = n - 1; i >= 0; i--) {
+    popIds.add(prev.rows[i].team.id);
+    const mixed = { ...cur, rows: cur.rows.map((r) => (popIds.has(r.team.id) ? r : prevById.get(r.team.id))) };
+    draw({ ...base, content: mixed, order: prev, places: prev, popIds, flashAlias: alias, scrollTop: centerOf(i), scrollMs: tick, scrollEase: 'linear' });
+    await sleep(tick);
+    if (!alive()) return;
+  }
+  await sleep(PAUSE);
+  if (!alive()) return;
+
+  // 3. Sort into the new order while scrolling down.
+  const moved = cur.rows.some((r, i) => prev.rows[i].team.id !== r.team.id);
+  if (moved || maxScroll > 0) {
+    const ms = Math.max(1200, glanceMs(maxScroll));
+    draw({ ...base, content: cur, places: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
+    await sleep(ms);
+    if (!alive()) return;
+    draw({ ...base, content: cur, scrollTop: maxScroll });
+    await sleep(PAUSE);
+    if (!alive()) return;
+  }
+
+  // 4. Back up to the top over the new rankings.
+  if (maxScroll > 0) {
+    const ms = glanceMs(maxScroll);
+    draw({ ...base, content: cur, scrollTop: 0, scrollMs: ms, scrollEase: 'ease-in-out' });
+    await sleep(ms);
+    if (!alive()) return;
+  }
+  draw();
 }
 
 /**
@@ -258,19 +336,7 @@ async function next() {
     const cur = resolver.view();
     const delay = msSetting(settings.revealDelayMs, 900);
     if (act.type === 'val' || act.type === 'promote') {
-      // New scores appear first, then every row slides to its new position at once.
-      draw({ content: cur, order: prev, places: prev, cursorId: null, flashAlias: act.alias });
-      const moved = cur.rows.some((r, i) => prev.rows[i].team.id !== r.team.id);
-      if (moved) {
-        await sleep(delay);
-        if (gen !== animGen) return;
-        draw({ content: cur, places: prev, cursorId: null });
-        await sleep(1100);
-      } else {
-        await sleep(350);
-      }
-      if (gen !== animGen) return;
-      draw();
+      await animateBatch(prev, cur, act.alias, gen);
     } else if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
       draw({ content: prev, cursorId: act.teamId, selected: k });
