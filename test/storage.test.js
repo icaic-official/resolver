@@ -32,14 +32,14 @@ test('loadSettings and saveSettings merge with defaults and ignore unknown keys'
   const store = memoryStorage();
   assert.deepEqual(loadSettings(store), DEFAULT_SETTINGS);
 
-  const saved = saveSettings({ title: 'ICAIC 2026', freezeMinutes: '04:00:00', unknownKey: 123 }, store);
-  assert.equal(saved.title, 'ICAIC 2026');
+  const saved = saveSettings({ titleOverride: 'ICAIC 2026', freezeMinutes: '04:00:00', unknownKey: 123 }, store);
+  assert.equal(saved.titleOverride, 'ICAIC 2026');
   assert.equal(saved.freezeMinutes, '04:00:00');
-  assert.equal(saved.subtitle, DEFAULT_SETTINGS.subtitle);
+  assert.equal(saved.subtitleOverride, DEFAULT_SETTINGS.subtitleOverride);
   assert.equal('unknownKey' in saved, false);
 
   const reloaded = loadSettings(store);
-  assert.equal(reloaded.title, 'ICAIC 2026');
+  assert.equal(reloaded.titleOverride, 'ICAIC 2026');
   assert.equal(reloaded.freezeMinutes, '04:00:00');
 });
 
@@ -58,9 +58,9 @@ test('saveCache / loadCache / clearCache / loadState work via localStorage fallb
     await saveCache(sample);
     assert.deepEqual(await loadCache(), sample);
 
-    saveSettings({ title: 'Custom Title' });
+    saveSettings({ titleOverride: 'Custom Title' });
     const state = await loadState();
-    assert.equal(state.settings.title, 'Custom Title');
+    assert.equal(state.settings.titleOverride, 'Custom Title');
     assert.deepEqual(state.data, sample);
 
     await clearCache();

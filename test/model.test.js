@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, icaicView, StagedResolver, medalForPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, retitleForContestType, mentionsContestType } from '../public/js/model.js';
+import { buildModel, icaicView, StagedResolver, medalForPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -353,10 +353,14 @@ test('demo data walks every step to consistent final standings', () => {
   assert.deepEqual(ranked.slice(0, 12).map((x) => x.medal.key), [...Array(4).fill('gold'), ...Array(4).fill('silver'), ...Array(4).fill('bronze')]);
 });
 
-test('retitleForContestType swaps Individual/Team as whole words, keeping case', () => {
-  assert.equal(retitleForContestType('ICAIC 2026 Team Contest', 'individual'), 'ICAIC 2026 Individual Contest');
-  assert.equal(retitleForContestType('INDIVIDUAL round · team results', 'team'), 'TEAM round · team results');
-  assert.equal(retitleForContestType('Teamwork Final', 'individual'), 'Teamwork Final');
-  assert.equal(mentionsContestType('Final Results'), false);
-  assert.equal(mentionsContestType('Individual Contest'), true);
+test('contestHeadings defaults to "ICAIC <year>" and "<Type> Contest", with optional overrides', () => {
+  const now = new Date(2026, 5, 1);
+  assert.deepEqual(
+    (({ title, subtitle }) => [title, subtitle])(contestHeadings({ contestType: 'individual' }, now)),
+    ['ICAIC 2026', 'Individual Contest']);
+  assert.deepEqual(
+    (({ title, subtitle }) => [title, subtitle])(contestHeadings({ contestType: 'team', year: '2027' }, now)),
+    ['ICAIC 2027', 'Team Contest']);
+  const h = contestHeadings({ contestType: 'team', titleOverride: 'Grand Final', subtitleOverride: '  ' }, now);
+  assert.deepEqual([h.title, h.subtitle, h.defaultTitle], ['Grand Final', 'Team Contest', 'ICAIC 2026']);
 });

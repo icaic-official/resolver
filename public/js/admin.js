@@ -1,5 +1,5 @@
 import { parseSubmissionsCsv } from './import.js';
-import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, retitleForContestType, mentionsContestType } from './model.js';
+import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,22 +8,16 @@ let state = null;
 const contestTypeInputs = [...document.querySelectorAll('input[name="contestType"]')];
 const selectedContestType = () => normContestType(contestTypeInputs.find((i) => i.checked)?.value);
 
-// Switching the contest type rewrites "Individual"/"Team" in the title and subtitle; if neither
-// names a type yet, the subtitle gets one ("Team Contest · Final Results").
-for (const input of contestTypeInputs) {
-  input.addEventListener('change', () => {
-    const type = selectedContestType();
-    const title = $('title');
-    const subtitle = $('subtitle');
-    if (mentionsContestType(title.value) || mentionsContestType(subtitle.value)) {
-      title.value = retitleForContestType(title.value, type);
-      subtitle.value = retitleForContestType(subtitle.value, type);
-    } else {
-      const rest = subtitle.value.trim();
-      subtitle.value = `${CONTEST_TYPES[type].label} Contest${rest ? ` · ${rest}` : ''}`;
-    }
-  });
+// The title and subtitle fields are optional overrides; their placeholders show the defaults
+// ("ICAIC <year>", "<Type> Contest"), which follow the year and the contest type as they change.
+function renderHeadingDefaults() {
+  const h = contestHeadings({ year: $('year').value, contestType: selectedContestType() });
+  $('year').placeholder = String(new Date().getFullYear());
+  $('titleOverride').placeholder = h.defaultTitle;
+  $('subtitleOverride').placeholder = h.defaultSubtitle;
 }
+for (const input of contestTypeInputs) input.addEventListener('change', renderHeadingDefaults);
+$('year').addEventListener('input', renderHeadingDefaults);
 
 function setStatus(el, text, kind = '') {
   el.textContent = text;
@@ -58,12 +52,14 @@ function renderDataStatus() {
 
 async function load() {
   state = await loadState();
-  $('title').value = state.settings?.title ?? '';
-  $('subtitle').value = state.settings?.subtitle ?? '';
+  $('year').value = state.settings?.year ?? '';
+  $('titleOverride').value = state.settings?.titleOverride ?? '';
+  $('subtitleOverride').value = state.settings?.subtitleOverride ?? '';
   $('durationMinutes').value = state.settings?.durationMinutes ?? '';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   const type = normContestType(state.settings?.contestType);
   for (const input of contestTypeInputs) input.checked = input.value === type;
+  renderHeadingDefaults();
   renderDataStatus();
 }
 
@@ -73,6 +69,8 @@ $('settingsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   setStatus($('saved'), '');
   try {
+    const yearRaw = $('year').value.trim();
+    if (yearRaw && !/^\d{4}$/.test(yearRaw)) throw new Error('Invalid year. Use four digits (e.g. 2026), or leave blank for the current year.');
     const durationRaw = $('durationMinutes').value.trim();
     if (durationRaw && !(parseFreezeMs(durationRaw) > 0)) {
       throw new Error('Invalid contest duration. Use HH:MM:SS, HH:MM, or minutes (e.g. 05:00:00 or 300).');
@@ -83,8 +81,9 @@ $('settingsForm').addEventListener('submit', async (e) => {
       throw new Error('Invalid freeze time. Use HH:MM:SS, HH:MM, or minutes from start (e.g. 04:00:00 or 240).');
     }
     saveSettings({
-      title: $('title').value,
-      subtitle: $('subtitle').value,
+      year: yearRaw,
+      titleOverride: $('titleOverride').value.trim(),
+      subtitleOverride: $('subtitleOverride').value.trim(),
       durationMinutes: durationRaw,
       freezeMinutes: freezeRaw,
       contestType: selectedContestType(),
@@ -123,7 +122,7 @@ $('dataForm').addEventListener('submit', async (e) => {
       data.importedAt = new Date().toISOString();
     } else {
       if (!text.trim()) throw new Error('Please select a non-empty submissions CSV file.');
-      const contestName = $('title').value.trim() || subFile.name.replace(/\.[^.]+$/, '');
+      const contestName = $('titleOverride').value.trim() || $('titleOverride').placeholder || subFile.name.replace(/\.[^.]+$/, '');
       data = parseSubmissionsCsv(text, { contestName });
     }
     await saveCache(data);

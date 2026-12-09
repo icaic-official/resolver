@@ -20,12 +20,16 @@
         <label class="radio"><input type="radio" name="contestType" value="team"> Team</label>
       </fieldset>
       <label>
-        <span>Title</span>
-        <input id="title" autocomplete="off" placeholder="Contest title">
+        <span>Year <small>(blank = the current year)</small></span>
+        <input id="year" autocomplete="off" inputmode="numeric" maxlength="4">
       </label>
       <label>
-        <span>Subtitle</span>
-        <input id="subtitle" autocomplete="off" placeholder="Final Results">
+        <span>Title <small>(optional override; default "ICAIC &lt;year&gt;")</small></span>
+        <input id="titleOverride" autocomplete="off">
+      </label>
+      <label>
+        <span>Subtitle <small>(optional override; default "Individual Contest" or "Team Contest")</small></span>
+        <input id="subtitleOverride" autocomplete="off">
       </label>
       <label>
         <span>Contest duration <small>(HH:MM:SS, HH:MM, or minutes; drives the Time Left clock and drops later submissions)</small></span>

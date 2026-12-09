@@ -1,8 +1,9 @@
 // ICAIC scoring + staged resolver engine. Pure ES module, used by the browser and by the Node tests.
 
 export const DEFAULT_SETTINGS = {
-  title: '',                 // overrides the contest name on screen
-  subtitle: 'Final Results',
+  year: '',                  // contest year for the default title; '' = the current year
+  titleOverride: '',         // replaces the default title "ICAIC <year>"
+  subtitleOverride: '',      // replaces the default subtitle "Individual Contest" / "Team Contest"
   durationMinutes: '',       // contest duration (HH:MM:SS, HH:MM, or minutes); '' = use the contest's duration (or unlimited)
   freezeMinutes: '',         // freeze time from start (HH:MM:SS, HH:MM, or minutes); '' = contest start (everything hidden)
   contestType: 'team',       // 'individual' or 'team': names the contestants on screen
@@ -82,20 +83,18 @@ export const CONTEST_TYPES = {
 
 export const normContestType = (t) => (t === 'individual' ? 'individual' : 'team');
 
-/**
- * Rewrites a title or subtitle for another contest type: "Individual" and "Team" (whole words,
- * any case) become the new type's word, keeping the original capitalization style.
- */
-export function retitleForContestType(text, type) {
-  const word = CONTEST_TYPES[normContestType(type)].label;
-  return String(text ?? '').replace(/\b(individual|team)\b/gi, (m) => (
-    m === m.toUpperCase() && m.length > 1 ? word.toUpperCase()
-      : m === m.toLowerCase() ? word.toLowerCase()
-        : word));
-}
+export const contestYear = (year, now = new Date()) => String(year ?? '').trim() || String(now.getFullYear());
 
-/** True if the text names a contest type ("Individual" or "Team"). */
-export const mentionsContestType = (text) => /\b(individual|team)\b/i.test(String(text ?? ''));
+/** Title and subtitle on screen: "ICAIC <year>" and "<Type> Contest", unless overridden. */
+export function contestHeadings(settings = {}, now = new Date()) {
+  const type = CONTEST_TYPES[normContestType(settings.contestType)];
+  return {
+    defaultTitle: `ICAIC ${contestYear(settings.year, now)}`,
+    defaultSubtitle: `${type.label} Contest`,
+    title: String(settings.titleOverride ?? '').trim() || `ICAIC ${contestYear(settings.year, now)}`,
+    subtitle: String(settings.subtitleOverride ?? '').trim() || `${type.label} Contest`,
+  };
+}
 
 const num = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -291,10 +290,11 @@ export function buildModel(data, settingsIn = {}) {
     };
   }
 
+  const headings = contestHeadings(settings);
   const model = {
     settings,
-    title: settings.title || contest.name || 'Contest',
-    subtitle: settings.subtitle,
+    title: headings.title,
+    subtitle: headings.subtitle,
     contestType: normContestType(settings.contestType),
     problems,
     durationMs,

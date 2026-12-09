@@ -59,10 +59,11 @@ runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
 ## Presentation workflow
 
 1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file), choose the **Contest type**
-   (Individual or Team: switching it rewrites "Individual"/"Team" in the title and subtitle, and the name
-   column on screen reads "Participant" or "Team"), and set the title, subtitle and the **Freeze time** (the
-   scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes from contest start). Data is parsed and cached locally
-   in your browser—nothing is sent to a server.
+   (Individual or Team) and set the **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes
+   from contest start). The resolver's title is `ICAIC <year>` (the **Year** field, blank = the current year)
+   and its subtitle is `Individual Contest` or `Team Contest`, following the contest type; the optional
+   **Title** and **Subtitle** fields override them. The name column reads "Participant" or "Team" to match.
+   Data is parsed and cached locally in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission, is full with an hour
    or more left and empty at the end of the contest. Submissions after the end are dropped.
