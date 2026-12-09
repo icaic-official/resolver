@@ -350,6 +350,8 @@ function icaicTeam(model, t) {
  *  - {type:'reveal', teamId, alias, before, after, timeMs, subId}
  *                                              one flagged submission after the freeze, chronological;
  *                                              those that do not beat the team's standing are skipped
+ *  - {type:'best', alias, teamIds, score}     per task, in task order: the team(s) holding the
+ *                                              overall best final score on it (skipped if nobody scored)
  *  - {type:'medals'}                           final standings: gold, silver and bronze are shown
  */
 function buildIcaicSteps(model) {
@@ -382,6 +384,14 @@ function buildIcaicSteps(model) {
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
 
+  for (const p of problems) {
+    let best = 0;
+    for (const team of model.teams) best = Math.max(best, cur.get(key(team.id, p.alias)).score);
+    if (!(best > 0)) continue;
+    const teamIds = model.teams.filter((t) => cur.get(key(t.id, p.alias)).score === best).map((t) => t.id);
+    steps.push({ type: 'best', alias: p.alias, teamIds, score: best });
+  }
+
   steps.push({ type: 'medals' });
   return steps;
 }
@@ -390,7 +400,8 @@ function buildIcaicSteps(model) {
  * The board after `pos` steps. Returns { phase, pos, step, rows, medals } where phase is
  * 'start' (alphabetical, nothing shown) | 'val' (validation scores) | 'test' (flagged test scores),
  * and rows are ordered top to bottom, each
- *   { team, index, place, promoted, totals, medal, cells }
+ *   { team, index, place, promoted, totals, medal, best, cells }
+ * best lists the task aliases whose overall best score the team has been announced for;
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place is null at the start; totals ({ score, totalTimeMs }) is null until the team has a
  * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
@@ -405,7 +416,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const valStep = inTest ? steps[promoteIdx - 1] : step;
   const byName = (a, b) => a.team.name.localeCompare(b.team.name) || String(a.team.id).localeCompare(String(b.team.id));
 
-  const rows = model.teams.map((team) => ({ team, index: 0, place: null, promoted: false, totals: null, medal: null, cells: {} }));
+  const rows = model.teams.map((team) => ({ team, index: 0, place: null, promoted: false, totals: null, medal: null, best: [], cells: {} }));
   const shown = valStep ? problems.slice(0, valStep.shown) : [];
   for (const r of rows) {
     const v = r.team.icaic.val;
@@ -442,6 +453,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const state = new Map();
   for (const team of model.teams) for (const p of problems) state.set(key(team.id, p.alias), team.icaic.pre[p.alias]);
   const pending = new Set();
+  const bests = new Map();
   let medals = false;
   for (let i = promoteIdx + 1; i < steps.length; i++) {
     const s = steps[i];
@@ -449,9 +461,12 @@ export function icaicView(model, pos = 0, steps = model.steps) {
       const k = key(s.teamId, s.alias);
       if (i < pos) state.set(k, s.after);
       else if (!state.get(k).has) pending.add(k);
+    } else if (s.type === 'best' && i < pos) {
+      for (const id of s.teamIds) bests.set(id, [...(bests.get(id) || []), s.alias]);
     } else if (s.type === 'medals' && i < pos) medals = true;
   }
   rows.forEach((r, i) => {
+    r.best = bests.get(r.team.id) || [];
     r.valIndex = i;
     let score = 0, totalTimeMs = 0;
     for (const p of problems) {
@@ -522,13 +537,13 @@ export class StagedResolver {
 
   /**
    * Jumps to the end of the current part: through the promotion while the validation scores are
-   * being shown, then past the remaining reveals (stopping before the medals). Returns the last
+   * being shown, then past the remaining reveals (stopping before the best scores). Returns the last
    * step applied, or null if there was nothing to skip.
    */
   fastForward() {
     const promote = this.steps.findIndex((s) => s.type === 'promote') + 1;
-    const medals = this.steps.findIndex((s) => s.type === 'medals');
-    const revealsEnd = medals === -1 ? this.steps.length : medals;
+    const end = this.steps.findIndex((s) => s.type === 'best' || s.type === 'medals');
+    const revealsEnd = end === -1 ? this.steps.length : end;
     const target = this.state.pos < promote ? promote : revealsEnd;
     if (target <= this.state.pos) return null;
     this.setPos(target);

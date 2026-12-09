@@ -82,7 +82,7 @@ function stagedFixture(settings = {}) {
   });
 }
 
-test('ICAIC staged resolver: step list is raw A, normalised A/B/C, promotion, chronological flagged reveals, medals', () => {
+test('ICAIC staged resolver: step list is raw A, normalised A/B/C, promotion, chronological flagged reveals, best scores, medals', () => {
   const m = stagedFixture();
   assert.deepEqual(m.steps.map((s) => [s.type, s.raw ?? null, s.alias ?? null, s.teamId ?? null]), [
     ['val', true, 'A', null],
@@ -93,8 +93,12 @@ test('ICAIC staged resolver: step list is raw A, normalised A/B/C, promotion, ch
     ['reveal', null, 'A', 3],
     ['reveal', null, 'B', 2],
     ['reveal', null, 'A', 4],
+    ['best', null, 'A', null],
+    ['best', null, 'B', null],
+    ['best', null, 'C', null],
     ['medals', null, null, null],
   ]);
+  assert.deepEqual(m.steps.filter((s) => s.type === 'best').map((s) => s.teamIds), [[3], [2], [2]]);
   assert.equal(countReveals(m), 3);
 });
 
@@ -194,9 +198,18 @@ test('ICAIC stage 7: flagged submissions after the freeze are revealed one by on
   const w = r.view().rows[3];
   assert.deepEqual([w.team.name, w.promoted, w.totals.score, w.totals.totalTimeMs, w.place], ['W', true, 0, 0, 4]);
 
+  // Best score per task, in task order; a team holding several stacks them.
+  const bestOf = (v) => Object.fromEntries(v.rows.map((x) => [x.team.name, x.best]));
+  assert.deepEqual(bestOf(r.view()), { Y: [], X: [], Z: [], W: [] });
+  act = r.next();
+  assert.deepEqual([act.type, act.alias, act.teamIds], ['best', 'A', [3]]);
+  near(act.score, n915(0.90));
+  assert.deepEqual([r.next().alias, r.next().alias], ['B', 'C']);
+  assert.deepEqual(bestOf(r.view()), { Y: ['B', 'C'], X: [], Z: ['A'], W: [] });
   assert.equal(r.view().medals, false);
   assert.equal(r.next().type, 'medals');
   assert.equal(r.state.done, true);
+  assert.deepEqual(bestOf(r.view()).Y, ['B', 'C']);
   assert.equal(r.next().type, 'done');
 
   // Final standings use the better of each team's flagged submissions per task.
@@ -221,6 +234,9 @@ test('ICAIC staged resolver: undo steps back, fastForward jumps to the promotion
   assert.equal(r.fastForward().type, 'reveal');
   assert.equal(r.state.pos, 8);
   assert.equal(r.fastForward(), null);
+  assert.equal(r.next().type, 'best');
+  assert.equal(r.fastForward(), null);
+  r.next(); r.next();
   assert.equal(r.next().type, 'medals');
   r.setPos(JSON.parse(JSON.stringify(r.state)).pos);
   assert.equal(r.state.done, true);
@@ -323,10 +339,11 @@ test('demo data walks every step to consistent final standings', () => {
   for (let a = r.next(); a.type !== 'done'; a = r.next()) kinds.push(a.type);
   assert.equal(kinds.filter((k) => k === 'val').length, m.problems.length + 1);
   assert.equal(kinds.filter((k) => k === 'promote').length, 1);
+  assert.equal(kinds.filter((k) => k === 'best').length, m.problems.length);
   assert.ok(kinds.filter((k) => k === 'reveal').length > 10);
   assert.equal(kinds[kinds.length - 1], 'medals');
   // order of step kinds never goes backwards
-  const rankOf = { val: 0, promote: 1, reveal: 2, medals: 3 };
+  const rankOf = { val: 0, promote: 1, reveal: 2, best: 3, medals: 4 };
   assert.deepEqual(kinds, [...kinds].sort((a, b) => rankOf[a] - rankOf[b]));
   const reveals = m.steps.filter((s) => s.type === 'reveal');
   assert.ok(reveals.every((s, i) => i === 0 || reveals[i - 1].timeMs <= s.timeMs), 'reveals are chronological');
