@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, MEDALS, countReveals, formatScore, formatTimeMs } from './model.js';
+import { buildModel, StagedResolver, formatScore } from './model.js';
 import { loadState } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,14 +15,12 @@ let busy = false;
 let animGen = 0;
 let lastDrawOpts = {};
 let autoplay = false;
-let totalReveals = 0;
 let resetArmed = 0;
 const rowEls = new Map();
 
 function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new StagedResolver(model);
-  totalReveals = countReveals(model);
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(settings))}`;
   restore();
 }
@@ -71,8 +69,6 @@ function persist() {
 }
 
 function buildBoard() {
-  $('podiumMeta').textContent = MEDALS.map((m) => m.to - m.from + 1).join(' · ');
-
   const head = $('head');
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
@@ -120,26 +116,6 @@ function layout() {
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-/** What the board is showing after the last step, for the status line and the side panel. */
-function stageLabel(view) {
-  const step = view.step;
-  const frozenAt = model.freezeMs > 0 ? `frozen at ${formatTimeMs(model.freezeMs)}` : 'contest start';
-  if (!step) return { k: 'Contest Start', big: '❄', title: 'Alphabetical order', detail: 'No scores shown yet' };
-  if (step.type === 'val') {
-    const names = model.problems.slice(0, step.shown).map((p) => p.alias);
-    if (step.raw) return { k: 'Validation Scores', big: step.alias, title: `Task ${step.alias}: raw score`, detail: `Standings ${frozenAt}` };
-    return {
-      k: 'Validation Scores',
-      big: step.alias,
-      title: names.length > 1 ? `Tasks ${names.join(' + ')}: normalised` : `Task ${step.alias}: normalised`,
-      detail: `Standings ${frozenAt}`,
-    };
-  }
-  if (step.type === 'promote') return { k: 'Flagged Submissions', big: '★', title: 'Test scores of flagged submissions', detail: `Standings ${frozenAt}` };
-  if (step.type === 'medals') return { k: 'Resolved', big: 'FIN', title: 'Final standings', detail: 'Gold, silver and bronze medals' };
-  return null; // reveal: the side panel shows the team
 }
 
 /**
@@ -215,19 +191,8 @@ function draw(opts = {}) {
   $('rows').style.transform = `translateY(${-top * rowH}px)`;
 
   const steps = resolver.steps;
-  const revealsLeft = steps.slice(cur.pos).filter((x) => x.type === 'reveal').length;
-  const label = stageLabel(cur);
-  const st = $('status');
-  const stText = $('statusText');
-  if (cur.medals) { st.className = 'status final'; stText.textContent = 'Final standings'; }
-  else if (label) { st.className = 'status frozen'; stText.textContent = `${label.title} · ${label.detail.toLowerCase()}`; }
-  else {
-    st.className = 'status resolving';
-    stText.textContent = `${revealsLeft ? `Resolving · ${revealsLeft} left` : 'All submissions revealed'}${autoplay ? ' · auto' : ''}`;
-  }
   $('bar').style.width = `${steps.length ? (cur.pos / steps.length) * 100 : 100}%`;
 
-  drawSide(cur, content, cursorId, placeOf, label, revealsLeft);
   drawClock(cur);
 }
 
@@ -254,53 +219,6 @@ function drawClock(cur) {
   $('clockFace').style.setProperty('--fill', `${(frac * 360).toFixed(2)}deg`);
   const sec = Math.floor(left / 1000);
   $('clockText').textContent = `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} secs`;
-}
-
-/** Side panel: the current stage or the team being resolved, and the medals once they are shown. */
-function drawSide(cur, content, cursorId, placeOf, label, revealsLeft) {
-  const row = cursorId != null ? content.rows.find((r) => r.team.id === cursorId) : null;
-  $('spotCount').textContent = totalReveals && cur.phase === 'test' ? `${totalReveals - revealsLeft} / ${totalReveals}` : '';
-  if (row) {
-    $('spotK').textContent = 'Resolving Now';
-    $('spotRank').innerHTML = `#${placeOf.get(row.team.id) ?? row.place}<small>of ${model.teams.length}</small>`;
-    $('spotName').innerHTML = `${esc(row.team.name)}`;
-    const bits = [];
-    if (cur.step?.type === 'reveal') bits.push(`Task ${cur.step.alias} at ${formatTimeMs(cur.step.timeMs)}`);
-    if (row.totals) bits.push(`${formatScore(row.totals.score)} pts`);
-    $('spotStats').textContent = bits.join(' · ');
-  } else {
-    $('spotK').textContent = label?.k || 'Resolving';
-    $('spotRank').textContent = label?.big || '…';
-    $('spotName').textContent = label?.title || '';
-    $('spotStats').textContent = label?.detail || '';
-  }
-
-  // Medals go by shared place (contest rules 3.1), so a tie at a boundary can add to a group.
-  const items = [];
-  for (const medal of MEDALS) {
-    const winners = cur.medals ? cur.rows.filter((r) => r.medal === medal) : [];
-    if (winners.length) {
-      for (const r of winners) {
-        items.push(`<li class="set" style="--c:${esc(medal.color)}"><b>${r.place}</b><span class="p-name">${esc(r.team.name)}</span><span class="p-pts">${esc(formatScore(r.totals.score))}</span></li>`);
-      }
-    } else if (!cur.medals) {
-      items.push(`<li style="--c:${esc(medal.color)}"><b>${esc(medal.title[0])}</b><span class="p-name">${esc(medal.title)} · places ${medal.from}–${medal.to}</span><span class="p-pts"></span></li>`);
-    }
-  }
-  const html = items.join('');
-  const pod = $('podium');
-  pod.style.setProperty('--slot-h', `${Math.min(5.2, 34 / Math.max(items.length, 1))}vh`);
-  if (pod.dataset.html !== html) { pod.dataset.html = html; pod.innerHTML = html; }
-}
-
-let deltaTimer;
-function showDelta(text) {
-  const el = $('spotDelta');
-  if (!el) return;
-  el.textContent = text;
-  el.classList.add('show');
-  clearTimeout(deltaTimer);
-  deltaTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
 /** Draw without CSS transitions (initial render, resize). */
@@ -341,8 +259,6 @@ async function next() {
       draw({ content: prev, cursorId: act.teamId, selected: k });
       await sleep(delay);
       if (gen !== animGen) return;
-      const diff = act.after.score - act.before.score;
-      if (diff > 0) showDelta(`+${formatScore(diff)} pts`);
       draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k });
       const from = prev.rows.findIndex((r) => r.team.id === act.teamId);
       const to = cur.rows.findIndex((r) => r.team.id === act.teamId);
