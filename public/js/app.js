@@ -60,7 +60,6 @@ function restore() {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved && typeof saved.pos === 'number') {
       resolver.setPos(saved.pos);
-      if (resolver.state.pos > 0) toast('Restored resolver progress (press R twice to restart)');
     }
   } catch { /* ignore */ }
 }
@@ -190,9 +189,6 @@ function draw(opts = {}) {
   if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * 0.7)));
   $('rows').style.transform = `translateY(${-top * rowH}px)`;
 
-  const steps = resolver.steps;
-  $('bar').style.width = `${steps.length ? (cur.pos / steps.length) * 100 : 100}%`;
-
   drawClock(cur);
 }
 
@@ -282,17 +278,14 @@ async function next() {
 
 function fastForward() {
   if (busy || resolver.state.done) return;
-  const act = resolver.fastForward();
-  if (!act) { toast('Nothing left to skip: use Space'); return; }
+  if (!resolver.fastForward()) return;
   persist();
   draw();
-  toast(act.type === 'promote' ? 'Skipped to the flagged standings' : 'Skipped the remaining reveals');
 }
 
 function undo() {
   if (busy) return;
   if (resolver.undo()) { persist(); draw(); }
-  else toast('Nothing to undo');
 }
 
 let autoplayGen = 0;
@@ -326,18 +319,8 @@ function onKey(e) {
       resolver.reset();
       persist();
       draw();
-      toast('Restarted');
-    } else { resetArmed = Date.now(); toast('Press R again to restart'); }
+    } else resetArmed = Date.now();
   }
-}
-
-let toastTimer;
-function toast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
 }
 
 init().catch((e) => {
