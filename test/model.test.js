@@ -281,7 +281,7 @@ test('ICAIC: excluded participants do not affect normalisation; ties on total an
   assert.deepEqual(final.rows.map((r) => [r.team.name, r.place, r.placeEnd, formatPlace(r)]), [['X', 1, 2, '1-2'], ['Y', 1, 2, '1-2'], ['Z', 3, 3, '3']]);
 });
 
-test('ICAIC test stage: the test total takes precedence, ties (including a total of 0) keep the validation order', () => {
+test('ICAIC test stage: the test total takes precedence, ties (including a total of 0) are placed in validation order', () => {
   const m = buildModel(icaicContest([
     sub(1, 'A', 10, 0.70, 0.50, true), // X: test below the baseline -> 0
     sub(2, 'A', 10, 0.90, 0.40, true), // Y: 0 as well, better validation than X
@@ -294,7 +294,7 @@ test('ICAIC test stage: the test total takes precedence, ties (including a total
   for (const pos of [promoteIdx + 1, m.steps.length]) {
     const v = icaicView(m, pos);
     assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r), r.totals.score > 0]),
-      [['Z', '1', true], ['Y', '2-4', false], ['W', '2-4', false], ['X', '2-4', false]]);
+      [['Z', '1', true], ['Y', '2', false], ['W', '3', false], ['X', '4', false]]);
   }
 });
 
@@ -321,7 +321,7 @@ test('ICAIC valTotal: whole-contest validation scores, submissions after the fre
   assert.deepEqual(names(icaicView(m, promoteIdx)), ['X', 'Y', 'Z']);
   // ...while the test stages list those tied on the test result by the whole-contest validation.
   const v = icaicView(m, promoteIdx + 1);
-  assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r)]), [['Y', '1-3'], ['X', '1-3'], ['Z', '1-3']]);
+  assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r)]), [['Y', '1'], ['X', '2'], ['Z', '3']]);
 });
 
 test('ICAIC: participants tied on the validation score are ordered by their earliest submission', () => {

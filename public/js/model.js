@@ -585,14 +585,15 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   });
   // Teams with a flagged result first: higher total, then lower total submission time. The
   // others are below them in validation order. Teams tied on the test result (all those on 0,
-  // for one) share a range of places and are listed in validation order rather than by name.
+  // for one) are placed by their validation total. Only those tied on that as well share a range
+  // of places, listed by their submission times (earliest first).
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
     return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
   };
   rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
-  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0);
+  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0 && a.team.icaic.valTotal === b.team.icaic.valTotal);
   rows.forEach((r, i) => {
     r.index = i;
     r.medal = r.promoted ? medalForPlace(r.place) : null;
