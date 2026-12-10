@@ -299,19 +299,25 @@ html, body {
 @keyframes pulse { from { transform: scale(1.06); } to { transform: scale(1.16); filter: brightness(1.18); } }
 @keyframes pop { 0% { transform: scale(1.32); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
 
-/* Score pops tinted by the change: green up, red down; --pop-a (0–1) sets the strength. */
-.c-prob.flash.up, .c-total.flash.up { --pop-rgb: 34, 197, 94; animation: pop-tone 1.3s ease-out; }
-.c-prob.flash.down, .c-total.flash.down { --pop-rgb: 239, 68, 68; animation: pop-tone 1.3s ease-out; }
+/* Score pops tinted by the change: green up, red down; --pop-a (0–1) sets the strength and
+   --pop-s the size, both growing with the change. */
+.c-prob.flash.up, .c-total.flash.up { --pop-rgb: 34, 197, 94; animation: pop-tone 1s ease-out; }
+.c-prob.flash.down, .c-total.flash.down { --pop-rgb: 239, 68, 68; animation: pop-tone 1s ease-out; }
+.c-prob.flash.up, .c-prob.flash.down, .c-total.flash.up, .c-total.flash.down { position: relative; z-index: 3; }
+.team-row:where(:has(.flash.up, .flash.down)) { z-index: 2; }
 /* A striped cell that pops keeps its stripes moving. */
 .team-row .c-prob.provisional.flash { animation: pop .55s ease-out, slide 1.15s linear infinite; }
-.team-row .c-prob.provisional.flash.up, .team-row .c-prob.provisional.flash.down { animation: pop-tone 1.3s ease-out, slide 1.15s linear infinite; }
+.team-row .c-prob.provisional.flash.up, .team-row .c-prob.provisional.flash.down { animation: pop-tone 1s ease-out, slide 1.15s linear infinite; }
 @keyframes pop-tone {
   0% {
-    transform: scale(1.32); filter: brightness(1.5);
-    background-color: rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .85));
-    box-shadow: 0 0 0 2px rgba(var(--pop-rgb), var(--pop-a, .6)), 0 0 calc(var(--u, 40px) * .7) rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .9));
+    transform: scale(1); filter: brightness(1.6);
+    background-color: rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .9));
+    box-shadow: 0 0 0 2px rgba(var(--pop-rgb), var(--pop-a, .6)), 0 0 calc(var(--u, 40px) * .9) rgba(var(--pop-rgb), var(--pop-a, .6));
   }
-  35% { transform: scale(1); filter: none; }
+  12% { transform: scale(var(--pop-s, 1.4)); filter: brightness(1.6); }
+  26% { transform: scale(.92); }
+  38% { transform: scale(1.04); filter: none; }
+  48% { transform: scale(1); }
 }
 
 /* ── debug mode: validation score under every task cell, validation total before the score.

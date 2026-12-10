@@ -355,13 +355,15 @@ function draw(opts = {}) {
 }
 
 /**
- * Colour of a score pop: green when the row's score went up, red when it went down, stronger the
- * bigger the change (a full task, 100 points, is full strength). Returns the extra class names.
+ * Colour and size of a score pop: green when the row's score went up, red when it went down,
+ * stronger and bigger the bigger the change (a full task, 100 points, is full strength). Returns the extra class names.
  */
 function popTone(el, delta) {
   if (delta == null || !Number.isFinite(delta) || Math.abs(delta) < 1e-9) return '';
-  const strength = Math.min(1, 0.22 + 0.78 * Math.sqrt(Math.abs(delta) / 100));
-  el.style.setProperty('--pop-a', strength.toFixed(3));
+  const rel = Math.min(1, Math.sqrt(Math.abs(delta) / 100));
+  el.style.setProperty('--pop-a', (0.22 + 0.78 * rel).toFixed(3));
+  // Size of the pop: a small change swells a little, a full task's worth balloons.
+  el.style.setProperty('--pop-s', (1.25 + 0.75 * rel).toFixed(3));
   return delta > 0 ? ' up' : ' down';
 }
 
@@ -408,13 +410,14 @@ function scrollRange() {
  *  1. scroll from the top to the bottom over the standings as they are;
  *  2. fly back up, each row's new score popping out as the scroll passes it;
  *  3. sort the rows into their new order while scrolling down;
- *  4. scroll back up over the new rankings.
+ *  4. scroll back up over the new rankings, slowly enough to read them.
  */
 async function animateBatch(prev, cur, alias, gen) {
   const PAUSE = 600;
   const alive = () => gen === animGen;
   const { visible, maxScroll } = scrollRange();
-  const glanceMs = (rows) => Math.min(6000, Math.max(900, rows * 140));
+  // Slow enough to read the new places on the way up.
+  const glanceMs = (rows) => Math.min(14000, Math.max(2500, rows * 320));
   const base = { cursorId: null };
 
   // 1. Fly down over the current standings, fast.
@@ -428,12 +431,12 @@ async function animateBatch(prev, cur, alias, gen) {
     if (!alive()) return;
   }
 
-  // 2. Fly up from the bottom at a reading pace; rows show their new scores as the scroll
+  // 2. Fly up from the bottom, briskly; rows show their new scores as the scroll
   //    passes them, at irregular intervals so the pops do not tick like a metronome.
   const prevById = new Map(prev.rows.map((r) => [r.team.id, r]));
   const popIds = new Set();
   const n = prev.rows.length;
-  const gaps = popGaps(n, Math.min(450, Math.max(220, 9000 / Math.max(1, n))));
+  const gaps = popGaps(n, Math.min(260, Math.max(110, 5000 / Math.max(1, n))));
   const popDelta = scoreDeltas(prev, cur);
   const popAt = [];
   for (let k = 0, t = 0; k < n; t += gaps[k], k++) popAt.push(t);
@@ -464,7 +467,7 @@ async function animateBatch(prev, cur, alias, gen) {
   const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
   const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
   if (lifted.size || maxScroll > 0) {
-    // About twice the pace of the glance up in step 4: the eye follows the moving rows, not reads them.
+    // Faster than the glance up in step 4: the eye follows the moving rows, not reads them.
     const ms = Math.min(3000, Math.max(1000, maxScroll * 70));
     const root = document.documentElement.style;
     if (lifted.size) {
