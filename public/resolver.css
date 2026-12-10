@@ -141,7 +141,7 @@ html, body {
 .c-place {
   height: calc(100% - 10px);
   display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-variant-numeric: tabular-nums;
+  font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
   border-radius: max(4px, calc(var(--rowh) * .12));
   background: var(--panel2); color: var(--text);
   transition: background-color .28s, color .28s;

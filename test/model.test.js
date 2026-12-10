@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, icaicView, StagedResolver, medalForPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings } from '../public/js/model.js';
+import { buildModel, icaicView, StagedResolver, medalForPlace, formatPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -267,7 +267,7 @@ test('ICAIC lower-is-better task: lowest raw value first, official worked exampl
   assert.deepEqual([z.totals.score, z.totals.totalTimeMs, z.place], [0, 0, 3]);
 });
 
-test('ICAIC: excluded participants do not affect normalisation; ties on total and time share a place', () => {
+test('ICAIC: excluded participants do not affect normalisation; ties on total and time share a range of places', () => {
   const m = buildModel(icaicContest([
     sub(1, 'A', 10, 0.80, 0.80, true),
     sub(2, 'A', 10, 0.80, 0.80, true),
@@ -278,7 +278,7 @@ test('ICAIC: excluded participants do not affect normalisation; ties on total an
   assert.equal(m.icaic.A.test.maxScore, 0.915);
   assert.equal(m.icaic.A.val.maxScore, 0.915);
   const final = icaicView(m, m.steps.length);
-  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 1], ['Z', 3]]);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place, r.placeEnd, formatPlace(r)]), [['X', 1, 2, '1-2'], ['Y', 1, 2, '1-2'], ['Z', 3, 3, '3']]);
 });
 
 test('ICAIC test stage: the test total takes precedence, ties (including a total of 0) keep the validation order', () => {
@@ -293,8 +293,8 @@ test('ICAIC test stage: the test total takes precedence, ties (including a total
   assert.deepEqual(names(icaicView(m, promoteIdx)), ['Y', 'W', 'X', 'Z']);
   for (const pos of [promoteIdx + 1, m.steps.length]) {
     const v = icaicView(m, pos);
-    assert.deepEqual(v.rows.map((r) => [r.team.name, r.place, r.totals.score > 0]),
-      [['Z', 1, true], ['Y', 2, false], ['W', 2, false], ['X', 2, false]]);
+    assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r), r.totals.score > 0]),
+      [['Z', '1', true], ['Y', '2-4', false], ['W', '2-4', false], ['X', '2-4', false]]);
   }
 });
 
@@ -321,7 +321,7 @@ test('ICAIC valTotal: whole-contest validation scores, submissions after the fre
   assert.deepEqual(names(icaicView(m, promoteIdx)), ['X', 'Y', 'Z']);
   // ...while the test stages list those tied on the test result by the whole-contest validation.
   const v = icaicView(m, promoteIdx + 1);
-  assert.deepEqual(v.rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['X', 1], ['Z', 1]]);
+  assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r)]), [['Y', '1-3'], ['X', '1-3'], ['Z', '1-3']]);
 });
 
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
@@ -349,12 +349,12 @@ test('medals follow contest rules 3.1: 4 gold, 4 silver, 4 bronze by place, ties
   ], { participants, problems: [{ alias: 'A' }] }), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
   const final = icaicView(m, m.steps.length);
   assert.equal(final.medals, true);
-  assert.deepEqual(final.rows.map((r) => [r.place, r.medal?.key ?? null]), [
-    [1, 'gold'], [2, 'gold'], [3, 'gold'], [4, 'gold'], [4, 'gold'], // five golds: the tie at the boundary
-    [6, 'silver'], [7, 'silver'], [8, 'silver'],
-    [9, 'bronze'], [10, 'bronze'], [11, 'bronze'], [12, 'bronze'],
-    [13, null],
-    [14, null], // no flagged submission: unranked, no medal
+  assert.deepEqual(final.rows.map((r) => [formatPlace(r), r.medal?.key ?? null]), [
+    ['1', 'gold'], ['2', 'gold'], ['3', 'gold'], ['4-5', 'gold'], ['4-5', 'gold'], // five golds: the tie at the boundary
+    ['6', 'silver'], ['7', 'silver'], ['8', 'silver'],
+    ['9', 'bronze'], ['10', 'bronze'], ['11', 'bronze'], ['12', 'bronze'],
+    ['13', null],
+    ['14', null], // no flagged submission: unranked, no medal
   ]);
   // Medals are only on screen after the last step.
   assert.equal(icaicView(m, m.steps.length - 1).medals, false);
