@@ -152,8 +152,9 @@ function parseDirection(raw) {
  * Scientific Committee (SC_Score) results on the validation and on the test data.
  * Columns: ps_letter, contest, ps_name, direction (better), Min_Score (validation),
  * SC_Score (validation), Min_Score (test), SC_Score (test). Headers are matched ignoring case, spaces
- * and punctuation; ps_name is optional. `contest` is "team" or "individual": the file holds the tasks
- * of both contests, and the resolver uses the rows of the contest type chosen in the admin page.
+ * and punctuation; ps_name is optional. `contest` is "team", "individual" or "practice": the file holds
+ * the tasks of both contests, and the resolver uses the rows of the contest type chosen in the admin
+ * page; practice rows are ignored (not even checked).
  *
  * Scores are the raw metrics, as in the submissions file: for a lower-is-better task the SC score
  * is below the Min score. A lower-is-better row already written in the rules' higher-is-better
@@ -186,13 +187,19 @@ export function parseReferenceScoresCsv(text) {
   const references = [];
   const warnings = [];
   const seen = new Set();
+  let practice = 0;
   for (const { line, cells } of rows) {
     const alias = (cells[cols.alias] || '').trim();
     if (!alias) throw new Error(`Line ${line}: missing ps_letter.`);
     const contestRaw = (cells[cols.contest] || '').trim();
     const contest = contestRaw.toLowerCase();
+    // Practice tasks are not part of the ranked contests: their rows are skipped unchecked.
+    if (contest === 'practice') {
+      practice += 1;
+      continue;
+    }
     if (contest !== 'team' && contest !== 'individual') {
-      throw new Error(`Line ${line}: unrecognized contest "${contestRaw}" for task ${alias}. Use "team" or "individual".`);
+      throw new Error(`Line ${line}: unrecognized contest "${contestRaw}" for task ${alias}. Use "team", "individual" or "practice".`);
     }
     const key = `${contest}:${alias.toLowerCase()}`;
     if (seen.has(key)) throw new Error(`Line ${line}: task ${alias} is listed more than once for the ${contest} contest.`);
@@ -227,7 +234,10 @@ export function parseReferenceScoresCsv(text) {
     }
     references.push(ref);
   }
-  if (!references.length) throw new Error('Reference scores CSV contained no task rows.');
+  if (!references.length) {
+    throw new Error(practice ? 'Reference scores CSV contained only practice tasks, no team or individual task rows.' : 'Reference scores CSV contained no task rows.');
+  }
+  if (practice) warnings.push(`${practice} practice ${practice === 1 ? 'task' : 'tasks'} ignored`);
   return { references, warnings };
 }
 

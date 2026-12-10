@@ -138,6 +138,7 @@ test('parseReferenceScoresCsv reads per-stage Min and SC scores as raw metrics',
     'B,Team,"Tabular, Regression",Lower,5,2,6,3',
     'C,team,Converted,lower,-5,-2,-6,-3',
     'A,individual,Solo Task,higher,0.1,0.2,0.3,0.4',
+    'P,Practice,Warm-up,sideways,,,,',
   ].join('\n'));
   assert.deepEqual(references, [
     { alias: 'A', contest: 'team', name: 'Image Classification', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.55, testSc: 0.90 },
@@ -145,7 +146,8 @@ test('parseReferenceScoresCsv reads per-stage Min and SC scores as raw metrics',
     { alias: 'C', contest: 'team', name: 'Converted', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
     { alias: 'A', contest: 'individual', name: 'Solo Task', direction: 'higher', valMin: 0.1, valSc: 0.2, testMin: 0.3, testSc: 0.4 },
   ]);
-  assert.equal(warnings.length, 2);
+  assert.equal(warnings.length, 3);
+  assert.equal(warnings[2], '1 practice task ignored');
 });
 
 test('parseReferenceScoresCsv rejects missing columns, bad values and an SC score that does not beat Min', () => {
@@ -160,6 +162,7 @@ test('parseReferenceScoresCsv rejects missing columns, bad values and an SC scor
   assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,lower,2,5,5,2`), /validation SC score for task A \(5\) must be lower/);
   assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,higher,1,2,1,2\na,team,y,higher,1,2,1,2`), /more than once for the team contest/);
   assert.throws(() => parseReferenceScoresCsv(REFERENCE_SCORES_HEADER), /no task rows/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nP,practice,x,higher,1,2,1,2`), /only practice tasks/);
 });
 
 test('parseSubmissionsJson: the optional university column reaches the model', () => {

@@ -70,7 +70,7 @@ contest; the resolver uses the rows of the **Contest** type selected in the admi
 | Column | Required | Description |
 |---|---|---|
 | `ps_letter` | Yes | Task alias, matching `problem` in the submissions JSON (case-insensitive). |
-| `contest` | Yes | `team` or `individual`: the contest the task belongs to. |
+| `contest` | Yes | `team` or `individual`: the contest the task belongs to. `practice` rows are ignored. |
 | `ps_name` | No | Task name, shown under the task letter. |
 | `direction (better)` | Yes | `higher` or `lower`: which raw metric values are better. |
 | `Min_Score (validation)`, `SC_Score (validation)` | Yes | Baseline and SC metric on the validation data; normalize `publicScore`. |
@@ -85,6 +85,7 @@ ps_letter,contest,ps_name,direction (better),Min_Score (validation),SC_Score (va
 A,team,Image Classification,higher,0.60,0.95,0.58,0.93
 B,team,Tabular Regression,lower,5.0,2.0,5.2,2.1
 A,individual,Text Classification,higher,0.70,0.90,0.68,0.88
+P,practice,Warm-up,higher,0,1,0,1
 ```
 
 The reference scores are stored with the settings in the browser, so they stay in place when another
