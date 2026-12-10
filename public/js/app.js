@@ -464,11 +464,12 @@ async function animateBatch(prev, cur, alias, gen) {
   const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
   const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
   if (lifted.size || maxScroll > 0) {
-    const ms = Math.max(1600, glanceMs(maxScroll));
+    // About twice the pace of the glance up in step 4: the eye follows the moving rows, not reads them.
+    const ms = Math.min(3000, Math.max(1000, maxScroll * 70));
     const root = document.documentElement.style;
     if (lifted.size) {
       draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, scrollTop: 0 });
-      await sleep(350);
+      await sleep(250);
       if (!alive()) return;
     }
     root.setProperty('--move-ms', `${ms}ms`);
