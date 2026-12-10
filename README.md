@@ -167,6 +167,24 @@ change place lifting out, gliding to their new spots over the length of the scro
 scrolls back up over the new rankings. Pops are tinted by the change in the row's score: green when it went up,
 red when it went down, stronger the bigger the change (single-submission reveals are tinted the same way).
 
+#### Max_Submission modes
+
+Under the checkbox, **Max_Submission taken over** chooses the submissions a task's `Max_Submission` is taken
+over, for finding out why the scores differ from ones computed elsewhere. It changes the `Max_Score` the scores
+are normalized with, not which submission a participant is scored on:
+
+* **Contest rules (default)**: as under [Scoring rules](#scoring-rules) below. Present with this one.
+* **All submissions on the board**: every scored submission of the participants on the board, flagged or not,
+  before or after the freeze.
+* **All submissions in the data**: as above, with the submissions of excluded and virtual participants and
+  those after the contest end.
+* **None (reference score only)**: `Max_Score` is the `Reference_Score`; a better score is clamped to `100`.
+
+The table below it lists, per task, the `Min_Score`, `Reference_Score`, `Max_Submission` and `Max_Score` in use
+(raw metrics at full precision) for the validation scores at the freeze, the validation scores of the flagged
+submissions, and the test scores. The choice is saved as soon as it is made, and an open resolver tab reloads
+with it at the same step.
+
 ### Scoring rules
 
 * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
