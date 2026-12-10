@@ -527,7 +527,9 @@ function buildIcaicSteps(model) {
  * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs }) is null until the team has a
  * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
- * raw being the metric the score was normalized from (null when there is none).
+ * raw being the metric the score was normalized from (null when there is none). A 'test' cell
+ * also has `final`: false while a submission still to be revealed replaces the result shown,
+ * true once it is the one that counts.
  */
 export function icaicView(model, pos = 0, steps = model.steps) {
   pos = Math.max(0, Math.min(steps.length, Math.floor(pos) || 0));
@@ -578,6 +580,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const state = new Map();
   for (const team of model.teams) for (const p of problems) state.set(key(team.id, p.alias), team.icaic.pre[p.alias]);
   const pending = new Set();
+  const replaced = new Set();
   const bests = new Map();
   let medals = false;
   for (let i = promoteIdx + 1; i < steps.length; i++) {
@@ -586,6 +589,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
       const k = key(s.teamId, s.alias);
       if (i < pos) state.set(k, s.after);
       else if (!state.get(k).has) pending.add(k);
+      else replaced.add(k);
     } else if (s.type === 'best' && i < pos) {
       for (const id of s.teamIds) bests.set(id, [...(bests.get(id) || []), s.alias]);
     } else if (s.type === 'medals' && i < pos) medals = true;
@@ -607,7 +611,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
         r.promoted = true;
         score += c.score;
         if (c.score > 0 && c.ms != null) totalTimeMs += c.ms;
-        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null };
+        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, final: !replaced.has(k) };
       } else {
         r.cells[p.alias] = { kind: pending.has(k) ? 'pending' : 'none', score: null, raw: null };
       }

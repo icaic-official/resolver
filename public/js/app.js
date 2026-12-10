@@ -301,7 +301,9 @@ function draw(opts = {}) {
         else if (c.kind === 'val-raw') { cls += ' raw'; main = formatScore(c.raw, true); }
         else {
           main = formatScore(c.score);
-          if (c.score >= 100) cls += ' solved';
+          // A result that a submission still to be revealed replaces keeps the moving stripes.
+          if (c.kind === 'test' && !c.final) cls += ' provisional';
+          else if (c.score >= 100) cls += ' solved';
           else if (c.score > 0) { cls += ' partial'; cell.style.setProperty('--pct', Math.round(c.score)); }
           else cls += ' zero';
         }

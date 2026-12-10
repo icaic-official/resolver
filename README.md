@@ -155,6 +155,8 @@ Each press of Space is one step:
    a revealed submission with a higher test score than the result they hold replaces it, and one without is
    skipped, whatever its `valScore` (a result never goes down). A participant's first flagged result on a task
    is always shown, even when it scores `0`.
+   A result on the board that a submission still to be revealed replaces is shown with its score on the moving
+   striped background of a `?` cell; the result that counts in the end is solid.
 7. **Best scores**: one step per task, in task order. The board scrolls to the participant with the overall
    best final score on that task (all of them on a tie), and a ★ badge with the task letter pops in next to
    their name. Badges stack. Tasks where nobody scored above `0` are skipped.

@@ -176,6 +176,25 @@ test('ICAIC stage 6: teams with flagged submissions before the freeze move to th
   assert.deepEqual(Object.values(w.cells).map((c) => c.kind), ['pending', 'none', 'none']);
 });
 
+test('a test cell is final only once no submission still to be revealed replaces its result', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.70, 0.70, true),
+    sub(2, 'A', 20, 0.70, 0.80, true),
+    sub(1, 'A', 250, 0.70, 0.75, true),   // replaces X's 0.70
+    sub(2, 'A', 255, 0.70, 0.65, true),   // lower than Y's 0.80: skipped, so Y's result already counts
+    sub(1, 'A', 260, 0.70, 0.90, true),   // replaces X's 0.75
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
+  const promote = m.steps.findIndex((s) => s.type === 'promote') + 1;
+  const cell = (pos, name) => icaicView(m, pos).rows.find((r) => r.team.name === name).cells.A;
+  assert.deepEqual(m.steps.filter((s) => s.type === 'reveal').map((s) => s.teamId), [1, 1]);
+  assert.equal(cell(promote, 'X').final, false);
+  assert.equal(cell(promote, 'Y').final, true);
+  assert.equal(cell(promote + 1, 'X').final, false);
+  near(cell(promote + 1, 'X').raw, 0.75);
+  assert.equal(cell(promote + 2, 'X').final, true);
+  near(cell(promote + 2, 'X').raw, 0.90);
+});
+
 test('ICAIC cells carry the raw score their normalised one comes from (shown in debug mode)', () => {
   const m = stagedFixture();
   const raws = (pos) => Object.fromEntries(icaicView(m, pos).rows.map((r) => [r.team.name, Object.values(r.cells).map((c) => c.raw)]));
