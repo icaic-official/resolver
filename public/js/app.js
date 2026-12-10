@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, formatScore, CONTEST_TYPES } from './model.js';
+import { buildModel, StagedResolver, formatScore, formatPlace, CONTEST_TYPES } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +121,9 @@ function layout() {
   const probs = Math.max(1, model.problems.length);
   const w = vp.clientWidth;
   const u = Math.min(rowH, w / 18);
-  const place = u * 1.4;
+  // Wide enough for the longest range of places a tie can show, such as "10-45".
+  const placeChars = String(model.teams.length).length * 2 + 1;
+  const place = u * Math.max(1.4, placeChars * 0.24 + 0.5);
   const total = Math.max(58, u * 2.6);
   const teamMin = Math.max(u * 4, w * 0.24);
   const valTotal = settings.debug ? total : 0;
@@ -156,7 +158,7 @@ function draw(opts = {}) {
   const order = opts.order || content;
   const places = opts.places || content;
   const pos = new Map(order.rows.map((r, i) => [r.team.id, i]));
-  const placeOf = new Map(places.rows.map((r) => [r.team.id, r.place]));
+  const placeOf = new Map(places.rows.map((r) => [r.team.id, formatPlace(r)]));
   const bestStep = !('cursorId' in opts) && cur.step?.type === 'best' ? cur.step : null;
   const cursorId = 'cursorId' in opts ? opts.cursorId
     : cur.step?.type === 'reveal' ? cur.step.teamId
@@ -179,8 +181,7 @@ function draw(opts = {}) {
     ui.el.classList.toggle('awarded', Boolean(medal));
     if (medal) ui.el.style.setProperty('--award', medal.color); else ui.el.style.removeProperty('--award');
 
-    const shownPlace = placeOf.get(team.id);
-    const placeText = shownPlace == null ? '' : String(shownPlace);
+    const placeText = placeOf.get(team.id) ?? '';
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     ui.total.textContent = r.totals ? formatScore(r.totals.score) : '';

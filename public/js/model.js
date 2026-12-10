@@ -115,8 +115,8 @@ function clamp100(x) {
 
 /**
  * Contest rules 3.1: a planned allocation of 4 gold, 4 silver and 4 bronze medals by final rank.
- * Participants sharing a rank at a medal boundary all receive the higher medal, so a medal goes
- * by the shared place and the counts may exceed the plan.
+ * Participants sharing a range of places across a medal boundary all receive the higher medal,
+ * so a medal goes by the first place of the range and the counts may exceed the plan.
  */
 export const MEDALS = [
   { key: 'gold', title: 'Gold', from: 1, to: 4, color: '#f5c542' },
@@ -126,6 +126,29 @@ export const MEDALS = [
 
 export function medalForPlace(place) {
   return MEDALS.find((m) => place >= m.from && place <= m.to) || null;
+}
+
+/**
+ * Numbers the sorted rows. Rows for which tied(previous, row) holds share the range of places
+ * they take up between them: two rows tied after three others are both on places 4 to 5
+ * (place 4, placeEnd 5), and the row below them is on place 6.
+ */
+function assignPlaces(rows, tied) {
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1;
+    while (j < rows.length && tied(rows[j - 1], rows[j])) j++;
+    for (let k = i; k < j; k++) {
+      rows[k].place = i + 1;
+      rows[k].placeEnd = j;
+    }
+    i = j;
+  }
+}
+
+/** The place as shown on the board: "3", or "4-5" for a place shared by a tie. */
+export function formatPlace(row) {
+  if (row?.place == null) return '';
+  return row.placeEnd > row.place ? `${row.place}-${row.placeEnd}` : String(row.place);
 }
 
 function parseLines(text) {
@@ -466,10 +489,11 @@ function buildIcaicSteps(model) {
  * The board after `pos` steps. Returns { phase, pos, step, rows, medals } where phase is
  * 'start' (alphabetical, nothing shown) | 'val' (validation scores) | 'test' (flagged test scores),
  * and rows are ordered top to bottom, each
- *   { team, index, place, promoted, totals, medal, best, cells }
+ *   { team, index, place, placeEnd, promoted, totals, medal, best, cells }
  * best lists the task aliases whose overall best score the team has been announced for;
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
- * place is null at the start; totals ({ score, totalTimeMs }) is null until the team has a
+ * place and placeEnd are the first and last place of the range the team shares with those it
+ * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs }) is null until the team has a
  * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none'.
  */
@@ -482,7 +506,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const valStep = inTest ? steps[promoteIdx - 1] : step;
   const byName = (a, b) => a.team.name.localeCompare(b.team.name) || String(a.team.id).localeCompare(String(b.team.id));
 
-  const rows = model.teams.map((team) => ({ team, index: 0, place: null, promoted: false, totals: null, medal: null, best: [], cells: {} }));
+  const rows = model.teams.map((team) => ({ team, index: 0, place: null, placeEnd: null, promoted: false, totals: null, medal: null, best: [], cells: {} }));
   const shown = valStep ? problems.slice(0, valStep.shown) : [];
   for (const r of rows) {
     const v = r.team.icaic.val;
@@ -506,9 +530,9 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   rows.sort((a, b) => cmpVal(a, b) || byName(a, b));
 
   if (!inTest) {
+    if (valStep) assignPlaces(rows, (a, b) => cmpVal(a, b) === 0);
     rows.forEach((r, i) => {
       r.index = i;
-      if (valStep) r.place = i > 0 && cmpVal(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1;
       problems.forEach((p, j) => {
         const a = r.team.icaic.val[p.alias];
         r.cells[p.alias] = j < shown.length
@@ -561,16 +585,16 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   });
   // Teams with a flagged result first: higher total, then lower total submission time. The
   // others are below them in validation order. Teams tied on the test result (all those on 0,
-  // for one) share a place and are listed in validation order rather than by name.
+  // for one) share a range of places and are listed in validation order rather than by name.
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
     return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
   };
   rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
+  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0);
   rows.forEach((r, i) => {
     r.index = i;
-    r.place = i > 0 && r.promoted && cmpTest(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1;
     r.medal = r.promoted ? medalForPlace(r.place) : null;
   });
   return { phase: 'test', pos, step, rows, medals };

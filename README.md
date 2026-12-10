@@ -172,13 +172,15 @@ red when it went down, stronger the bigger the change (single-submission reveals
   display to 4 decimal places.
 * Participants are ranked by higher total test score, then lower total submission time, summed across tasks
   that beat the baseline (using the earlier submission if two earn the same task score). Remaining ties share
-  a rank and are listed in validation order, so participants whose test total is `0` stay sorted by their
+  the range of places they take up between them, shown as `4-5` for two participants tied after three others
+  (the next participant is then 6th), and are listed in validation order, so participants whose test total is `0` stay sorted by their
   validation scores. That order is the sum of each task's best normalized `valScore` over the whole contest,
   flagged or not and submissions after the freeze included, then the lower total time of those submissions.
   Participants with the same validation score and total time (all those on `0`, for one) are ordered by the
   earliest of those submissions: whoever submitted first is placed higher.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
-  Participants still tied at a medal boundary all receive the higher medal, so the counts can exceed 4.
+  Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first
+  place of their range), so the counts can exceed 4.
   Participants without any flagged result are unranked and receive no medal.
 * Submissions still being judged, or after the contest end, are ignored.
 
