@@ -202,8 +202,9 @@ plays what happens on the board as part of that score rather than as sound effec
   (a pulsing bass, a heartbeat kick, ticking hats, an arpeggio, a backbeat, tremolo strings), quickens the
   tempo from 70 to 116 beats per minute, raises the volume, and moves the key up a semitone four times on
   the way. A jump in the resolver (fast forward, undo) is eased in over a few seconds.
-* **A selected reveal holds its breath.** The first press of a reveal stops the groove on a suspended
-  dominant chord, over a heartbeat and a ticking clock, until the second press.
+* **A selected reveal holds its breath.** The first press of a reveal moves the groove onto a suspended
+  dominant chord, where it stays until the second press. Nothing cuts out: the groove keeps its place in the
+  bar and thins a little over four seconds, while a ticking clock and tremolo strings fade in.
 * **The reveal scales with the jump.** The new score pops as two rising notes (a dull knock when it changed
   nothing). When the participant climbs, a riser and a drum roll build while the row moves, and every row it
   overtakes plays a plucked note, each a step higher up the scale and slowing down with the row, so that the
@@ -215,7 +216,7 @@ plays what happens on the board as part of that score rather than as sound effec
   nobody lets the tension drain away instead.
 * **Whole-board stages.** The fly over the standings is a harp run; each row showing its new score is a
   plucked note that rises with the board, louder the bigger the change (an octave lower and duller when the
-  score went down). While the rows sort, the groove stops and the rows that move the furthest (twelve at
+  score went down). While the rows sort, the groove hangs on the dominant and the rows that move the furthest (twelve at
   most) each get a voice at the pitch of their position, the top of the board highest: a cluster while they
   hang lifted, gliding up or down with their rows, and settling on the notes of the tonic chord as the rows
   settle into the new order.

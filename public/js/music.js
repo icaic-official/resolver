@@ -8,8 +8,8 @@
 //  - tension (0–1): short-lived, raised by what happens on the board and released when it lands.
 //
 // What happens on the board is part of the score rather than a sound effect on top of it:
-//  - a reveal or a best score selected (scene().hold): the groove stops on a suspended dominant
-//    chord, with a heartbeat and a ticking clock;
+//  - a reveal or a best score selected (scene().hold): the groove moves onto a suspended dominant
+//    chord and thins a little over a few seconds, as a ticking clock fades in;
 //  - reveal(): the score pops, and when the participant climbs, a riser, a drum roll and one
 //    plucked note per row overtaken run up the scale to the tonic, which lands with the row: bell,
 //    chord, boom and cymbal. All of it is scaled by jumpTension(), so one place is two quiet notes
@@ -140,6 +140,7 @@ export class Engine {
     this.pad = { id: '', voices: [] };
     this.walk = 5;
     this.landed = false;
+    this.settle = 0;
     this.noiseBuf = null;
     this.graph();
   }
@@ -561,8 +562,12 @@ export class Engine {
     if (this.mode === 'groove' && this.step === 0 && !this.landed) this.updateKey();
     this.landed = false;
     const T = this.tensionAt(t);
-    // Energy: what the layers go by. A hold strips the groove back and lets the tension fill it.
-    const E = hold ? T : clamp((finale ? 0.62 : this.I) + 0.5 * T);
+    // How far a hold has settled in, 0–1 over four seconds: it eases in rather than cutting the groove.
+    this.settle = hold ? Math.min(1, this.settle + dur / 4) : 0;
+    const settle = this.settle;
+    // Energy: what the layers go by. A hold keeps the groove going over its chord, thinned a little
+    // as it settles, and the tension builds on that.
+    const E = clamp((finale ? 0.62 : this.I * (1 - 0.3 * settle)) + 0.5 * T);
     const chord = this.chordAt(this.step);
     const tonic = this.tonic;
 
@@ -571,25 +576,27 @@ export class Engine {
     this.bg.dry.gain.setTargetAtTime(level, t, 0.4);
     this.bg.wet.gain.setTargetAtTime(level, t, 0.4);
     this.padTo(chord, t, hold);
-    this.padFilter.frequency.setTargetAtTime(380 + 3000 * (hold ? 0.2 + 0.6 * T : E) ** 1.4, t, 0.3);
-    const strings = hold ? 0.25 + T : 0.5 * clamp((E - 0.6) / 0.4) + T;
+    this.padFilter.frequency.setTargetAtTime(380 + 3000 * E ** 1.4, t, 0.3);
+    const strings = 0.5 * clamp((E - 0.6) / 0.4) + 0.25 * settle + T;
     this.strGain.gain.setTargetAtTime(0.055 * Math.min(1.25, strings), t, 0.35);
     this.strLfo.frequency.setTargetAtTime(7 + 7 * T, t, 0.3);
 
     const bassNote = tonic + chord.bass;
     if (hold) {
-      // Heartbeat and a ticking clock over a pedal note.
-      if (s === 0 || s === 8) this.kick(t, 0.6 + 0.4 * T);
-      if (s === 3 || s === 11) this.kick(t, 0.4 + 0.35 * T);
-      if (s % 4 === 0 || (T > 0.55 && s % 2 === 0)) this.bass(t, bassNote, 0.7 + 0.3 * T, 0.15 + 0.5 * T, dur * 3);
+      // A ticking clock fades in over the groove, and a quiet groove gains a heartbeat and a pulse.
       const every = T > 0.8 ? 1 : T > 0.5 ? 2 : 4;
-      if (s % every === 0) this.clockTick(t, s % 4 === 0 ? 1 : 0.55, (s / every) % 2 === 1);
-      return;
+      if (s % every === 0) this.clockTick(t, (s % 4 === 0 ? 1 : 0.55) * settle, (s / every) % 2 === 1);
+      if (E < 0.5) {
+        const v = settle * (E < 0.2 ? 1 : 0.6); // above 0.2 the groove has the first of these already
+        if ((s === 8 || s === 11) && v > 0.05) this.kick(t, (s === 8 ? 0.6 : 0.4) * v);
+        if (E < 0.2 && (s === 0 || s === 3) && v > 0.05) this.kick(t, (s === 0 ? 0.6 : 0.4) * v);
+      }
+      if (E < 0.12 && s % 4 === 0) this.bass(t, bassNote, 0.7 * settle + 0.05, 0.15, dur * 3);
     }
 
     // Bass: a held note at first, then quarters, eighths and a gallop.
     if (E < 0.12) {
-      if (this.step % 32 === 0) this.bass(t, bassNote, 0.4, 0.05, dur * 30);
+      if (!hold && this.step % 32 === 0) this.bass(t, bassNote, 0.4, 0.05, dur * 30);
     } else if (E < 0.4) {
       if (s % 4 === 0) this.bass(t, bassNote, 0.8, E, dur * 3.5);
     } else if (E < 0.75) {
@@ -626,7 +633,7 @@ export class Engine {
     }
 
     // Bell melody: a random walk over the pentatonic scale, sparser once the groove is busy.
-    if ([0, 6, 10, 14].includes(s) && this.rand() < (E < 0.35 ? 0.42 : 0.28)) {
+    if (!hold && [0, 6, 10, 14].includes(s) && this.rand() < (E < 0.35 ? 0.42 : 0.28)) {
       const jump = [-2, -1, -1, 1, 1, 2][Math.floor(this.rand() * 6)];
       this.walk = clamp(this.walk + jump, 0, 10);
       const scale = finale ? SCALES.pentaMajor : SCALES.pentaMinor;
@@ -694,8 +701,8 @@ export class Engine {
     if (this.mode === 'finale') return;
     this.updateKey();
     this.mode = 'hold';
-    this.step = 0; // the next step is a downbeat: the heartbeat starts with the press
-    this.resync = null;
+    this.settle = 0;
+    this.resync = null; // the groove keeps its place in the bar: nothing restarts with the press
     const t = this.now();
     this.rampTension(tension, t, t + 2);
   }

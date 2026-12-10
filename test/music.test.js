@@ -291,3 +291,18 @@ test('cancel drops what the board was playing', () => {
   assert.equal(engine.tensionAt(engine.now() + 1), 0);
   run(2);
 });
+
+test('a selection eases into the hold instead of cutting the groove', () => {
+  const { ctx, engine, run, state } = rig({ intensity: 0.8 });
+  run(6);
+  const count = (from, to) => ctx.starts.filter((t) => t >= from && t < to).length;
+  const at = state.now;
+  const step = engine.step;
+  engine.scene({ intensity: 0.8, hold: true });
+  assert.equal(engine.step, step); // the bar carries on
+  run(5);
+  const before = count(at - 1, at);
+  assert.ok(count(at + 0.2, at + 1.2) > before * 0.75, 'the groove is still there a second into the hold');
+  assert.ok(count(at + 3.5, at + 4.5) > before * 0.4, 'and only thinned once the hold has settled');
+  assert.ok(engine.settle === 1);
+});
