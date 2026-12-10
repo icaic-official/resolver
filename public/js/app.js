@@ -1,5 +1,6 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES } from './model.js';
 import { loadState, loadSettings } from './storage.js';
+import * as sound from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,8 +19,9 @@ let autoplay = false;
 let resetArmed = 0;
 let manualTop = null; // first visible row held (scroll wheel, or after a row moved); null follows the cursor
 let wheelAcc = 0;
-let selectedPos = null; // position of the reveal whose participant is selected but not yet revealed
+let selectedPos = null; // position of the reveal (or best score) selected but not yet revealed
 const rowEls = new Map();
+let headProbEls = [];
 const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
 const FONT_MAX = 1.6;
@@ -64,7 +66,7 @@ async function init() {
   document.addEventListener('click', (e) => {
     const copy = e.target.closest('button.copy');
     if (copy) onCopy(copy);
-    else if (!e.target.closest('a, button') && !spaceOnly()) next();
+    else if (!e.target.closest('a, button') && !spaceOnly()) { sound.unlock(); next(); }
   });
 }
 
@@ -103,6 +105,7 @@ function buildBoard() {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
   }
+  headProbEls = [...head.querySelectorAll('.c-prob')];
   h('c-valtotal', 'Val total');
   h('c-total', 'Score');
 
@@ -199,7 +202,7 @@ function layout() {
   const u = Math.min(rowH, w / 18);
   // Wide enough for the longest range of places a tie can show, such as "10-45".
   const placeChars = String(model.teams.length).length * 2 + 1;
-  const place = u * Math.max(1.4, placeChars * 0.24 + 0.5);
+  const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
   const total = Math.max(58, u * 2.6);
   const teamMin = Math.max(u * 4, w * 0.24);
   const valTotal = settings.debug ? total : 0;
@@ -207,7 +210,7 @@ function layout() {
   // each of the two: `em` is the width they take, in units of the cell's font size.
   const rawCh = settings.debug ? rawChars() : 0;
   const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
-  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 1.45), (w - place - total - valTotal - teamMin) / probs));
+  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.4), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
@@ -246,10 +249,15 @@ function esc(s) {
  * opts.popIds   – limits opts.flashAlias to these teams (and pops their total when there is no alias)
  * opts.scrollTop – first visible row, overriding the automatic scroll; opts.scrollMs /
  *                  opts.scrollEase – duration and easing of that scroll
+ * opts.dirs     – Map of team id → 'up' | 'down' for the rows changing place (outlined green / red)
+ * opts.colAlias – task column to highlight (best score about to be announced); opts.scanId – team
+ *                 whose cell in that column is lit while scanning down to the best scorer
  */
 function draw(opts = {}) {
   const sel = selectedReveal();
   if (sel && !Object.keys(opts).length) opts = { cursorId: sel.teamId, selected: keyOf(sel.teamId, sel.alias) };
+  const selBest = selectedBest();
+  if (selBest && !Object.keys(opts).length) opts = { cursorId: null, colAlias: selBest.alias, scrollTop: 0, scrollMs: 900, scrollEase: 'ease-in-out' };
   lastDrawOpts = opts;
   const cur = resolver.view();
   const content = opts.content || cur;
@@ -275,6 +283,9 @@ function draw(opts = {}) {
     drawBadges(ui, r.best || [], spotlight ? bestStep.alias : null);
     ui.el.classList.toggle('moving', team.id === opts.moving);
     ui.el.classList.toggle('lifted', Boolean(opts.lifted?.has(team.id)));
+    const dir = opts.dirs?.get(team.id);
+    ui.el.classList.toggle('go-up', dir === 'up');
+    ui.el.classList.toggle('go-down', dir === 'down');
     ui.el.classList.toggle('unranked', content.phase === 'test' && !r.promoted);
     const medal = content.medals ? r.medal : null;
     ui.el.classList.toggle('awarded', Boolean(medal));
@@ -312,6 +323,7 @@ function draw(opts = {}) {
         }
       }
       if (spotlight && p.alias === bestStep.alias) cls += ' best-cell';
+      if (opts.colAlias === p.alias) cls += opts.scanId === team.id ? ' col-hl scan' : ' col-hl';
       if (opts.selected === k) cls += ' selected';
       const popped = !opts.popIds || opts.popIds.has(team.id);
       if (opts.flash === k || (popped && opts.flashAlias === p.alias && c.kind !== 'hidden')) {
@@ -351,7 +363,62 @@ function draw(opts = {}) {
   if (manualTop != null) { rowsEl.style.transitionDuration = '220ms'; rowsEl.style.transitionTimingFunction = 'ease-out'; }
   rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
+  model.problems.forEach((p, j) => headProbEls[j]?.classList.toggle('col-hl', opts.colAlias === p.alias));
   drawClock(cur);
+  drawStatus(cur);
+}
+
+/** Row moves between two orders: 'up' or 'down' per team whose position changes. */
+function moveDirs(prev, cur) {
+  const before = new Map(prev.rows.map((r, i) => [r.team.id, i]));
+  const dirs = new Map();
+  cur.rows.forEach((r, i) => {
+    const a = before.get(r.team.id);
+    if (a != null && a !== i) dirs.set(r.team.id, i < a ? 'up' : 'down');
+  });
+  return dirs;
+}
+
+/**
+ * The phase shown in the middle of the header, with the data-set pills it lights:
+ *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (validation, unnormalised) → … A + B …
+ *  (validation, normalised) → the promotion (test, normalised) → After Scoreboard Freeze (test,
+ *  normalised), with the reveals still to come, the best score being announced or the final standings.
+ */
+function phaseInfo(cur) {
+  const { pos } = cur;
+  const steps = resolver.steps;
+  const letters = (n) => model.problems.slice(0, n).map((p) => p.alias).join(' + ');
+  if (pos === 0) return { phase: 'Alphabetical Order', pills: [], note: '' };
+  const step = steps[pos - 1];
+  if (step.type === 'val') {
+    return {
+      phase: `Pre-Scoreboard Freeze: Problem ${letters(step.shown)}`,
+      pills: ['validation', step.raw ? 'unnormalised' : 'normalised'],
+      note: '',
+    };
+  }
+  const pills = ['test', 'normalised'];
+  const revealsLeft = steps.slice(pos).filter((s) => s.type === 'reveal').length;
+  const leftNote = revealsLeft ? `<b>${revealsLeft}</b> ${revealsLeft === 1 ? 'reveal' : 'reveals'} left` : '';
+  if (step.type === 'promote') {
+    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, pills, note: leftNote };
+  }
+  const best = selectedBest() || (step.type === 'best' ? step : null);
+  let note = leftNote;
+  if (best) note = `Best score: Problem ${esc(best.alias)}`;
+  else if (step.type === 'medals') note = 'Final standings';
+  else if (step.type === 'reveal' && !revealsLeft) note = 'All submissions revealed';
+  return { phase: 'After Scoreboard Freeze', pills, note };
+}
+
+function drawStatus(cur) {
+  const { phase, pills, note } = phaseInfo(cur);
+  const el = $('phase');
+  if (el.textContent !== phase) el.textContent = phase;
+  for (const pill of document.querySelectorAll('.pill')) pill.classList.toggle('on', pills.includes(pill.dataset.pill));
+  const noteEl = $('phaseNote');
+  if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
 }
 
 /**
@@ -466,18 +533,20 @@ async function animateBatch(prev, cur, alias, gen) {
   const newPlaceIds = droppedIds(prev, cur);
   const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
   const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
+  const dirs = moveDirs(prev, cur);
   if (lifted.size || maxScroll > 0) {
     // Faster than the glance up in step 4: the eye follows the moving rows, not reads them.
     const ms = Math.min(3000, Math.max(1000, maxScroll * 70));
     const root = document.documentElement.style;
     if (lifted.size) {
-      draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, scrollTop: 0 });
+      draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, dirs, scrollTop: 0 });
       await sleep(250);
       if (!alive()) return;
     }
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', 'cubic-bezier(.45, 0, .25, 1)');
-    draw({ ...base, content: cur, places: prev, newPlaceIds, lifted, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
+    if (lifted.size) sound.zoom(ms);
+    draw({ ...base, content: cur, places: prev, newPlaceIds, lifted, dirs, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
     await sleep(ms);
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
@@ -494,6 +563,52 @@ async function animateBatch(prev, cur, alias, gen) {
     await sleep(ms);
     if (!alive()) return;
   }
+  draw();
+}
+
+/** Easing of a row overtaking others: quick off the mark, then a long slow-down like a slot reel. */
+const SLOT_EASE = [0.2, 0.75, 0.25, 1];
+
+/**
+ * Fraction of the time a CSS cubic-bezier([x1, y1, x2, y2]) takes to reach `progress` (0–1), so
+ * sounds can be timed with the moves.
+ */
+function bezierTimeAt([x1, y1, x2, y2], progress) {
+  const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(y1, y2, mid) < progress) lo = mid; else hi = mid;
+  }
+  return at(x1, x2, (lo + hi) / 2);
+}
+
+/**
+ * Best score on a task, after the press that highlighted its column: a light scans down the column
+ * from the top row, slowing as it goes, with the board scrolling along, and stops on the best
+ * scorer (the highest on the board when several share it), who is then spotlit.
+ */
+async function animateBest(act, prev, cur, gen) {
+  const alive = () => gen === animGen;
+  const { visible, maxScroll } = scrollRange();
+  const pos = new Map(cur.rows.map((r, i) => [r.team.id, i]));
+  const target = Math.min(...act.teamIds.map((id) => pos.get(id)));
+  const topFor = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
+  const totalMs = Math.min(8000, Math.max(1500, target * 160));
+  // Ease-out: the steps lengthen as the light nears the best scorer.
+  const at = (i) => (target ? totalMs * (1 - (1 - i / target) ** 2.2) : 0);
+  const base = { content: prev, cursorId: null, colAlias: act.alias };
+  for (let i = 0; i <= target; i++) {
+    const gap = i < target ? at(i + 1) - at(i) : 0;
+    draw({ ...base, scanId: cur.rows[i].team.id, scrollTop: topFor(i), scrollMs: Math.max(120, gap), scrollEase: 'linear' });
+    if (i < target) {
+      sound.ticks([0]);
+      await sleep(gap);
+      if (!alive()) return;
+    }
+  }
+  sound.ding();
+  manualTop = topFor(target);
   draw();
 }
 
@@ -550,6 +665,16 @@ function drawClock(cur) {
   $('clockFace').style.setProperty('--fill', `${(frac * 360).toFixed(2)}deg`);
   const sec = Math.floor(left / 1000);
   $('clockText').textContent = `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} secs`;
+  box.style.setProperty('--clock', clockColor(left / 60000));
+  box.classList.toggle('urgent', left > 0 && left < 15 * 60000);
+}
+
+/** Green with an hour or more left, orange at 30 minutes, red from 15 minutes. */
+function clockColor(min) {
+  const GREEN = [34, 197, 94], ORANGE = [255, 140, 0], RED = [239, 68, 68];
+  const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * Math.min(1, Math.max(0, t))));
+  const c = min >= 30 ? mix(ORANGE, GREEN, (min - 30) / 30) : mix(RED, ORANGE, (min - 15) / 15);
+  return `rgb(${c.join(', ')})`;
 }
 
 /** Draw without CSS transitions (initial render, resize). */
@@ -566,15 +691,22 @@ function selectedReveal() {
   return selectedPos === resolver.state.pos && step?.type === 'reveal' ? step : null;
 }
 
+/** The best-score step whose column is highlighted, waiting for the next press to find the best scorer. */
+function selectedBest() {
+  const step = resolver.steps[resolver.state.pos];
+  return selectedPos === resolver.state.pos && step?.type === 'best' ? step : null;
+}
+
 /**
  * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
  * A submission takes two presses: the first moves to its participant, the second reveals it.
+ * So does a best score: the first highlights the task's column, the second finds the best scorer.
  */
 async function next() {
   if (busy || resolver.state.done) return;
   manualTop = null;
   const upcoming = resolver.steps[resolver.state.pos];
-  if (upcoming?.type === 'reveal' && !selectedReveal()) {
+  if ((upcoming?.type === 'reveal' && !selectedReveal()) || (upcoming?.type === 'best' && !selectedBest())) {
     selectedPos = resolver.state.pos;
     draw();
     return;
@@ -589,6 +721,8 @@ async function next() {
     const cur = resolver.view();
     if (act.type === 'val' || act.type === 'promote') {
       await animateBatch(prev, cur, act.alias, gen);
+    } else if (act.type === 'best') {
+      await animateBest(act, prev, cur, gen);
     } else if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
       const popDelta = new Map([[act.teamId, (act.after?.score ?? 0) - (act.before?.score ?? 0)]]);
@@ -600,13 +734,25 @@ async function next() {
         if (gen !== animGen) return;
         // Rows going down (those overtaken) take their new place numbers first, then slide down.
         const newPlaceIds = droppedIds(prev, cur);
+        const dirs = moveDirs(prev, cur);
         if (newPlaceIds.size) {
-          draw({ content: cur, order: prev, places: prev, newPlaceIds, cursorId: act.teamId, flash: k, popDelta });
+          draw({ content: cur, order: prev, places: prev, newPlaceIds, dirs, cursorId: act.teamId, flash: k, popDelta });
           await sleep(650);
           if (gen !== animGen) return;
         }
-        draw({ content: cur, places: prev, newPlaceIds, cursorId: act.teamId, moving: act.teamId });
-        await sleep(1100);
+        // Like a slot machine: a click for every row overtaken, slowing down with the row, and a
+        // ding once it is in place. The further it climbs, the longer it takes.
+        const rows = Math.abs(to - from);
+        const ms = Math.round(Math.min(5000, Math.max(1200, 800 + rows * 170)));
+        const root = document.documentElement.style;
+        root.setProperty('--move-ms', `${ms}ms`);
+        root.setProperty('--move-ease', `cubic-bezier(${SLOT_EASE.join(', ')})`);
+        sound.ticks(Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)));
+        sound.ding(ms);
+        draw({ content: cur, places: prev, newPlaceIds, dirs, cursorId: act.teamId, moving: act.teamId, scrollMs: ms, scrollEase: `cubic-bezier(${SLOT_EASE.join(', ')})` });
+        await sleep(ms + 150);
+        root.removeProperty('--move-ms');
+        root.removeProperty('--move-ease');
         if (gen !== animGen) return;
         // Stay on the moved row until the next step, rather than scrolling on to the next one.
         manualTop = currentTop();
@@ -633,7 +779,7 @@ function fastForward() {
 
 function undo() {
   if (busy) return;
-  if (selectedReveal()) { selectedPos = null; manualTop = null; draw(); return; }
+  if (selectedReveal() || selectedBest()) { selectedPos = null; manualTop = null; draw(); return; }
   if (resolver.undo()) { manualTop = null; persist(); draw(); }
 }
 
@@ -714,6 +860,8 @@ function stepRowFont(dir) {
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
+  sound.unlock();
+  if (k === 'm' || k === 'M') { toast(sound.toggleMuted() ? 'Sound off' : 'Sound on'); return; }
   if (k === '+' || k === '=') { e.preventDefault(); stepRowFont(1); return; }
   if (k === '-' || k === '_') { e.preventDefault(); stepRowFont(-1); return; }
   if (k === '0') { e.preventDefault(); stepRowFont(0); return; }

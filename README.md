@@ -95,7 +95,9 @@ submissions file is loaded; **Remove** clears them.
    Data is parsed and cached locally in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission, is full with an hour
-   or more left and empty at the end of the contest. Submissions after the end are dropped.
+   or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
+   through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
+   Submissions after the end are dropped.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
 
 | Key | Action |
@@ -108,11 +110,23 @@ submissions file is loaded; **Remove** clears them.
 | A | autoplay on/off |
 | R R | restart |
 | Esc | stop autoplay |
+| M | sound on/off (remembered by the browser) |
 
 The best scores and the medals advance on Space only; autoplay stops before them.
 
+The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
+A + B, ...; After Scoreboard Freeze), the **Validation** / **Test** and **Unnormalised** / **Normalised**
+status pills lit for the data the board shows, and, once the test scores are shown, how many reveals are
+left (then the task whose best score is announced, and the final standings).
+
+Sound effects are synthesized in the browser (no audio files): a whoosh while a whole-board stage sorts, and
+slot-machine clicks while a revealed participant overtakes others, one per row and slowing down with it,
+ending in a ding when it reaches its place (also when a best score is found). The browser only plays sound
+after the first key press or click on the page.
+
 When a revealed submission moves a participant, the board stays on that participant's new position until the
-next step; a participant moving down takes its new place number before it slides down.
+next step; a participant moving down takes its new place number before it slides down. Rows going up are
+outlined green and rows going down red while they move, here and in the whole-board stages.
 
 Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
 
@@ -158,9 +172,11 @@ Each press of Space is one step:
    is always shown, even when it scores `0`.
    A result on the board that a submission still to be revealed replaces is shown with its score on the moving
    striped background of a `?` cell; the result that counts in the end is solid.
-7. **Best scores**: one step per task, in task order. The board scrolls to the participant with the overall
-   best final score on that task (all of them on a tie), and a ★ badge with the task letter pops in next to
-   their name. Badges stack. Tasks where nobody scored above `0` are skipped.
+7. **Best scores**: two steps per task, in task order. The first goes to the top of the board and highlights
+   the task's column; the second runs a light down the column from the top row, slowing as it goes and
+   scrolling the board along, to the participant with the overall best final score on that task (the highest
+   on the board on a tie), who is spotlit (all of them on a tie), and a ★ badge with the task letter pops in
+   next to their name. Undo on a highlighted column only removes the highlight. Badges stack. Tasks where nobody scored above `0` are skipped.
 8. **Medals**: the final standings with gold, silver and bronze.
 
 The whole-board steps (2–5) each play in four moves, with a short pause between them: the board flies quickly
