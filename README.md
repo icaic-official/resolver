@@ -117,7 +117,7 @@ submissions file is loaded; **Remove** clears them.
 | A | autoplay on/off |
 | R R | restart |
 | Esc | stop autoplay |
-| M | sound on/off (remembered by the browser) |
+| M | music and sound effects / sound effects only / sound off (remembered by the browser) |
 
 The best scores and the medals advance on Space only; autoplay stops before them.
 
@@ -127,10 +127,8 @@ Normalised Validation Set or Normalised Test Set). Once the test scores are show
 has a bar that fills as the reveals go and, at its right, how many reveals are left (then the task whose best
 score is announced, and the final standings).
 
-Sound effects are synthesized in the browser (no audio files): a whoosh while a whole-board stage sorts, and
-slot-machine clicks while a revealed participant overtakes others, one per row and slowing down with it,
-ending in a ding when it reaches its place (also when a best score is found). The browser only plays sound
-after the first key press or click on the page.
+The resolver plays music it composes as it goes, synthesized in the browser (no audio files); see
+[Music](#music). The browser only plays sound after the first key press or click on the page.
 
 When a revealed submission moves a participant, the board stays on that participant's new position until the
 next step; a participant moving down takes its new place number before it slides down. Rows going up are
@@ -194,6 +192,39 @@ change place lifting out, gliding to their new spots over the length of the scro
 scrolls back up over the new rankings. Pops are tinted by the change in the row's score: green when it went up,
 red when it went down, stronger the bigger the change (single-submission reveals are tinted the same way).
 
+### Music
+
+`public/js/music.js` is a step sequencer that makes up a minor-key score from where the resolver stands, and
+plays what happens on the board as part of that score rather than as sound effects over it.
+
+* **Suspense builds with the resolver.** The alphabetical order has only a quiet pad and a few bell notes.
+  Every validation stage, the flagged standings and then every reveal raise the intensity, which adds layers
+  (a pulsing bass, a heartbeat kick, ticking hats, an arpeggio, a backbeat, tremolo strings), quickens the
+  tempo from 70 to 116 beats per minute, raises the volume, and moves the key up a semitone four times on
+  the way. A jump in the resolver (fast forward, undo) is eased in over a few seconds.
+* **A selected reveal holds its breath.** The first press of a reveal stops the groove on a suspended
+  dominant chord, over a heartbeat and a ticking clock, until the second press.
+* **The reveal scales with the jump.** The new score pops as two rising notes (a dull knock when it changed
+  nothing). When the participant climbs, a riser and a drum roll build while the row moves, and every row it
+  overtakes plays a plucked note, each a step higher up the scale and slowing down with the row, so that the
+  run arrives on the tonic exactly as the row lands: a bell, a chord, a boom and a cymbal, where the groove
+  picks up again. How long the run is, how high it ends, and how loud the riser, the roll and the landing are
+  all follow the size of the jump (logarithmically, so the first places count the most; a jump over 60% of
+  the board is full strength): one place is two quiet notes, a jump over half the board the loudest moment
+  of the show, with timpani under the roll. Landing in first place adds a flourish. A reveal that overtakes
+  nobody lets the tension drain away instead.
+* **Whole-board stages.** The fly over the standings is a harp run; each row showing its new score is a
+  plucked note that rises with the board, louder the bigger the change (an octave lower and duller when the
+  score went down). While the rows sort, the groove stops and the rows that move the furthest (twelve at
+  most) each get a voice at the pitch of their position, the top of the board highest: a cluster while they
+  hang lifted, gliding up or down with their rows, and settling on the notes of the tonic chord as the rows
+  settle into the new order.
+* **Best scores and medals.** The scan down a task's column climbs the scale to the best scorer; the medals
+  resolve everything to the major key, where the music stays.
+
+**M** switches between music with effects, effects only (the board's sounds without the score under them),
+and silence.
+
 ### Scoring rules
 
 * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
@@ -238,6 +269,7 @@ red when it went down, stronger the bigger the change (single-submission reveals
   * `public/js/import.js`: client-side submissions JSON and reference scores CSV/TSV importers
   * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
   * `public/js/model.js`: scoring and the staged resolver (shared by the browser and tests)
+  * `public/js/music.js`: the procedural music (Web Audio)
   * `public/js/demo.js`: demo contest generator
   * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `server.js`: optional zero-dependency static file server for local development
