@@ -7,7 +7,7 @@ each task, and finally the medals.
 
 Scoring follows the [ICAIC contest rules](https://icaic-official.github.io/docs/contest-rules.html).
 
-No backend and no runtime dependencies. Everything runs client-side in the browser—uploaded CSV/JSON files and settings
+No backend and no runtime dependencies. Everything runs client-side in the browser—uploaded JSON/CSV files and settings
 are cached locally in the browser (`IndexedDB` + `localStorage`), so the app can be hosted directly on **GitHub Pages**
 or any static file host.
 
@@ -23,39 +23,42 @@ npm start                 # http://localhost:3000  (admin: http://localhost:3000
 npm test
 ```
 
-## Upload format (CSV / TSV)
+## Upload format (JSON)
 
-Both comma-separated (`.csv`) and tab-separated (`.tsv`) UTF-8 files are supported. Header names are
-case-insensitive and may come in any order.
+The submissions file is a UTF-8 JSON array with one object per submission. Field names are
+case-insensitive and may come in any order. Values may be strings, numbers or booleans; a missing
+field or `null` counts as blank.
 
-| Column | Required | Description |
+| Field | Required | Description |
 |---|---|---|
-| `runId` | No | Submission ID for ordering same-timestamp runs (defaults to row order). |
+| `runId` | No | Submission ID for ordering same-timestamp runs (defaults to the order in the file). |
 | `login` | Yes | Unique participant/team identifier. |
 | `name` | No | Display name (defaults to `login`). |
 | `university` | No | University, shown after the name in a smaller type in individual contests (a team contest's team name is the university's own). |
 | `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
-| `chosen` | No | `true`/`1`/`yes` when the participant selected this submission for final scoring (two per participant and task). |
+| `chosen` | No | `true` (or `1`/`"yes"`) when the participant selected this submission for final scoring (two per participant and task). |
 | `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
 | `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
 | `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
-| `timeFromStart` | Yes | Time from contest start: `HH:MM:SS` (e.g. `01:23:45`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
-| `virtual` | No | `true`/`1`/`yes` for virtual participations (excluded). |
+| `timeFromStart` | Yes | Time from contest start: `"HH:MM:SS"` (e.g. `"01:23:45"`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
+| `virtual` | No | `true` (or `1`/`"yes"`) for virtual participations (excluded). |
 
 Internally `runId` is the submission `id`, `chosen` is `flagged`, `privateScore` is `testScore`,
 `publicScore` is `valScore` and `timeFromStart` is `time`; the rest of this document uses the internal names.
 
 Example:
 
-```csv
-runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
-1,team01,Gradient Descenders,A,true,0.8125,0.8400,OK,00:24:10
-2,team02,Neural Owls,A,true,0.9010,0.8850,OK,00:31:00
-3,team01,Gradient Descenders,A,false,0.7900,0.8600,OK,03:02:00
-4,team01,Gradient Descenders,A,true,0.8800,0.8700,OK,04:35:00
+```json
+[
+  { "runId": 1, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8125, "publicScore": 0.8400, "verdict": "OK", "timeFromStart": "00:24:10" },
+  { "runId": 2, "login": "team02", "name": "Neural Owls", "problem": "A", "chosen": true, "privateScore": 0.9010, "publicScore": 0.8850, "verdict": "OK", "timeFromStart": "00:31:00" },
+  { "runId": 3, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": false, "privateScore": 0.7900, "publicScore": 0.8600, "verdict": "OK", "timeFromStart": "03:02:00" },
+  { "runId": 4, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8800, "publicScore": 0.8700, "verdict": "OK", "timeFromStart": "04:35:00" }
+]
 ```
 
-`data/icaic-demo-submissions.csv` is a complete example.
+`data/icaic-demo-submissions.json` is a complete example. A previously cached contest file (a JSON
+object rather than an array) is also accepted.
 
 ### Scicomm Reference Scores (CSV / TSV)
 
@@ -65,7 +68,7 @@ separately for the validation and the test data.
 
 | Column | Required | Description |
 |---|---|---|
-| `ps_letter` | Yes | Task alias, matching `problem` in the submissions CSV (case-insensitive). |
+| `ps_letter` | Yes | Task alias, matching `problem` in the submissions JSON (case-insensitive). |
 | `ps_name` | No | Task name, shown under the task letter. |
 | `direction (better)` | Yes | `higher` or `lower`: which raw metric values are better. |
 | `Min_Score (validation)`, `SC_Score (validation)` | Yes | Baseline and SC metric on the validation data; normalize `publicScore`. |
@@ -86,7 +89,7 @@ submissions file is loaded; **Remove** clears them.
 
 ## Presentation workflow
 
-1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and the **Scicomm Reference
+1. Open `admin.html`. Load your **Submissions JSON** (or a cached contest JSON file) and the **Scicomm Reference
    Scores** CSV, choose the **Contest type**
    (Individual or Team) and set the **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes
    from contest start). The resolver's title is `ICAIC <year>` (the **Year** field, blank = the current year)
@@ -227,11 +230,11 @@ red when it went down, stronger the bigger the change (single-submission reveals
 * `public/`: static site deployed to GitHub Pages
   * `public/index.html`, `public/js/app.js`, `public/resolver.css`: the presentation screen
   * `public/admin.html`, `public/js/admin.js`, `public/admin.css`: the admin page
-  * `public/js/import.js`: client-side CSV/TSV parser and importer
+  * `public/js/import.js`: client-side submissions JSON and reference scores CSV/TSV importers
   * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
   * `public/js/model.js`: scoring and the staged resolver (shared by the browser and tests)
   * `public/js/demo.js`: demo contest generator
   * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `server.js`: optional zero-dependency static file server for local development
 * `.github/workflows/pages.yml`: GitHub Actions workflow to deploy `public/` to GitHub Pages
-* `data/`: example submissions CSV
+* `data/`: example submissions JSON

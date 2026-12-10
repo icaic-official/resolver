@@ -47,8 +47,8 @@
 
     <form id="dataForm" class="card">
       <label>
-        <span>Submissions CSV</span>
-        <input id="submissionsFile" type="file" accept=".csv,.tsv,.json,text/csv,text/tab-separated-values,application/json,text/plain">
+        <span>Submissions JSON <small>(an array of objects with runId, login, name, university, problem, chosen, privateScore, publicScore, verdict, timeFromStart)</small></span>
+        <input id="submissionsFile" type="file" accept=".json,application/json">
       </label>
       <div class="actions">
         <button id="loadData" type="submit" class="primary">Load data</button>

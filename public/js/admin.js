@@ -1,4 +1,4 @@
-import { parseSubmissionsCsv, parseReferenceScoresCsv } from './import.js';
+import { parseSubmissionsJson, parseReferenceScoresCsv } from './import.js';
 import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
@@ -160,28 +160,32 @@ $('dataForm').addEventListener('submit', async (e) => {
   const btn = $('loadData');
   const subFile = $('submissionsFile').files[0];
   if (!subFile) {
-    setStatus($('dataStatus'), 'Select a submissions CSV file first.', 'error');
+    setStatus($('dataStatus'), 'Select a submissions JSON file first.', 'error');
     return;
   }
 
   btn.disabled = true;
   setStatus($('dataStatus'), 'Loading…');
   try {
-    const text = await subFile.text();
+    const text = (await subFile.text()).replace(/^\uFEFF/, '');
+    if (!text.trim()) throw new Error('Please select a non-empty submissions JSON file.');
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (err) {
+      throw new Error(`Invalid JSON file: ${err.message}`);
+    }
     let data;
-    if (subFile.name.toLowerCase().endsWith('.json')) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error('Invalid JSON file.');
-      }
-      const err = validateCache(data);
-      if (err) throw new Error(`Invalid cache file: ${err}`);
-      data.importedAt = new Date().toISOString();
-    } else {
-      if (!text.trim()) throw new Error('Please select a non-empty submissions CSV file.');
+    if (Array.isArray(parsed)) {
+      // A list of submissions, one object per submission.
       const contestName = $('titleOverride').value.trim() || $('titleOverride').placeholder || subFile.name.replace(/\.[^.]+$/, '');
-      data = parseSubmissionsCsv(text, { contestName });
+      data = parseSubmissionsJson(text, { contestName });
+    } else {
+      // A previously cached contest object.
+      data = parsed;
+      const err = validateCache(data);
+      if (err) throw new Error(`Invalid file: expected a JSON array of submissions (${err}).`);
+      data.importedAt = new Date().toISOString();
     }
     await saveCache(data);
     $('submissionsFile').value = '';

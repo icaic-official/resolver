@@ -1,13 +1,12 @@
-// Dependency-free CSV/TSV parser and importer for ICAIC contest submissions.
+// Dependency-free importers for ICAIC contest data: submissions (JSON) and reference scores (CSV/TSV).
 
-export const SUBMISSIONS_TEMPLATE = [
-  'runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart',
-  '1,team01,Gradient Descenders,A,true,0.8125,0.8400,OK,00:24:10',
-  '2,team02,Neural Owls,A,true,0.9010,0.8850,OK,00:31:00',
-  '3,team01,Gradient Descenders,A,false,0.7900,0.8600,OK,03:02:00',
-  '4,team02,Neural Owls,B,true,2.6100,2.5000,OK,04:12:05',
-  '5,team01,Gradient Descenders,A,true,0.8800,0.8700,OK,04:35:00',
-].join('\n') + '\n';
+export const SUBMISSIONS_TEMPLATE = JSON.stringify([
+  { runId: 1, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8125, publicScore: 0.8400, verdict: 'OK', timeFromStart: '00:24:10' },
+  { runId: 2, login: 'team02', name: 'Neural Owls', problem: 'A', chosen: true, privateScore: 0.9010, publicScore: 0.8850, verdict: 'OK', timeFromStart: '00:31:00' },
+  { runId: 3, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: false, privateScore: 0.7900, publicScore: 0.8600, verdict: 'OK', timeFromStart: '03:02:00' },
+  { runId: 4, login: 'team02', name: 'Neural Owls', problem: 'B', chosen: true, privateScore: 2.6100, publicScore: 2.5000, verdict: 'OK', timeFromStart: '04:12:05' },
+  { runId: 5, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8800, publicScore: 0.8700, verdict: 'OK', timeFromStart: '04:35:00' },
+], null, 2) + '\n';
 
 /**
  * RFC 4180 CSV parser (also auto-detects TSV when the header line uses tabs and no commas).
@@ -155,7 +154,7 @@ function parseDirection(raw) {
  * Min_Score (test), SC_Score (test). Headers are matched ignoring case, spaces and punctuation;
  * ps_name is optional.
  *
- * Scores are the raw metrics, as in the submissions CSV: for a lower-is-better task the SC score
+ * Scores are the raw metrics, as in the submissions file: for a lower-is-better task the SC score
  * is below the Min score. A lower-is-better row already written in the rules' higher-is-better
  * form (negated, so SC above Min and neither positive) is accepted and converted back.
  * Returns { references: [{ alias, name, direction, valMin, valSc, testMin, testSc }], warnings }.
@@ -225,35 +224,48 @@ export function parseReferenceScoresCsv(text) {
 }
 
 /**
- * Parses a submissions CSV into the normalized contest cache object.
- * Required columns: login, problem, timeFromStart, verdict
- * Optional columns: runId, name, university, chosen, privateScore, publicScore, virtual
+ * Parses a submissions JSON file into the normalized contest cache object.
+ * The file is a JSON array with one object per submission, using the same field names as the
+ * former CSV headers (case-insensitive, any order):
+ * Required fields: login, problem, timeFromStart, verdict
+ * Optional fields: runId, name, university, chosen, privateScore, publicScore, virtual
  * Mapped to submission fields: runId -> id, chosen -> flagged, privateScore -> testScore,
  * publicScore -> valScore, timeFromStart -> timeMs
- * (headers are case-insensitive)
+ * Values may be strings, numbers or booleans; null or a missing field counts as blank.
  */
-export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = null } = {}) {
-  const { headers, rows } = parseCsv(text);
+export function parseSubmissionsJson(text, { contestName = '', durationMinutes = null } = {}) {
+  const input = String(text ?? '').replace(/^\uFEFF/, '');
+  if (!input.trim()) throw new Error('Submissions JSON file is empty.');
+  let entries;
+  try {
+    entries = JSON.parse(input);
+  } catch (err) {
+    throw new Error(`Invalid submissions JSON: ${err.message}`);
+  }
+  if (!Array.isArray(entries)) {
+    throw new Error('Submissions JSON must be an array of submission objects.');
+  }
 
-  const iLogin = colIndex(headers, 'login');
-  const iProblem = colIndex(headers, 'problem');
-  const iTime = colIndex(headers, 'timefromstart');
-  const iVerdict = colIndex(headers, 'verdict');
-  const iId = colIndex(headers, 'runid');
-  const iName = colIndex(headers, 'name');
-  const iUniversity = colIndex(headers, 'university');
-  const iTestScore = colIndex(headers, 'privatescore');
-  const iValScore = colIndex(headers, 'publicscore');
-  const iFlagged = colIndex(headers, 'chosen');
-  const iVirtual = colIndex(headers, 'virtual');
+  // Field names are case-insensitive; null, nested values and missing fields read as blank.
+  const fieldSet = new Set();
+  const rows = entries.map((entry, i) => {
+    const cells = {};
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      for (const [key, value] of Object.entries(entry)) {
+        const k = key.trim().toLowerCase();
+        fieldSet.add(k);
+        cells[k] = value == null || typeof value === 'object' ? '' : String(value).trim();
+      }
+    }
+    return { line: i + 1, cells };
+  });
+  const cell = (cells, name) => cells[name] ?? '';
 
-  const missing = [];
-  if (iLogin === -1) missing.push('login');
-  if (iProblem === -1) missing.push('problem');
-  if (iTime === -1) missing.push('timeFromStart');
-  if (iVerdict === -1) missing.push('verdict');
+  const missing = entries.length
+    ? ['login', 'problem', 'timeFromStart', 'verdict'].filter((f) => !fieldSet.has(f.toLowerCase()))
+    : [];
   if (missing.length) {
-    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: runId, login, name, university, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
+    throw new Error(`Submissions JSON is missing required field(s): ${missing.join(', ')}. Expected fields: runId, login, name, university, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
   }
 
   const warnings = [];
@@ -265,36 +277,35 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   let seq = 1;
 
   for (const { line, cells } of rows) {
-    const login = (cells[iLogin] || '').trim();
-    const problem = (cells[iProblem] || '').trim();
-    const rawTime = cells[iTime] ?? '';
-    const verdict = (cells[iVerdict] || '').trim();
-    const name = iName !== -1 ? (cells[iName] || '').trim() : '';
-    const university = iUniversity !== -1 ? (cells[iUniversity] || '').trim() : '';
-    const virtual = iVirtual !== -1 ? parseBool(cells[iVirtual]) : false;
+    const login = cell(cells, 'login');
+    const problem = cell(cells, 'problem');
+    const rawTime = cell(cells, 'timefromstart');
+    const verdict = cell(cells, 'verdict');
+    const name = cell(cells, 'name');
+    const university = cell(cells, 'university');
+    const virtual = parseBool(cell(cells, 'virtual'));
 
     if (!login || !problem) {
       skippedRows++;
-      if (skippedRows <= 5) warnings.push(`Line ${line}: skipped row with missing login or problem.`);
+      if (skippedRows <= 5) warnings.push(`Submission ${line}: skipped entry with missing login or problem.`);
       continue;
     }
 
     const timeMs = parseTimeMs(rawTime);
     if (timeMs == null) {
       skippedRows++;
-      if (skippedRows <= 5) warnings.push(`Line ${line}: skipped row with unrecognized time "${rawTime}". Use HH:MM:SS, seconds, or <n>ms/<n>s/<n>m.`);
+      if (skippedRows <= 5) warnings.push(`Submission ${line}: skipped entry with unrecognized timeFromStart "${rawTime}". Use HH:MM:SS, seconds, or <n>ms/<n>s/<n>m.`);
       continue;
     }
 
-    const numberAt = (idx) => {
-      if (idx === -1) return null;
-      const parsed = parseOptionalNumber(cells[idx]);
+    const numberAt = (field) => {
+      const parsed = parseOptionalNumber(cell(cells, field));
       if (!parsed.ok) invalidScoreCount++;
       return parsed.value;
     };
-    const testScore = numberAt(iTestScore);
-    const valScore = numberAt(iValScore);
-    const flagged = iFlagged !== -1 ? parseBool(cells[iFlagged]) : false;
+    const testScore = numberAt('privatescore');
+    const valScore = numberAt('publicscore');
+    const flagged = parseBool(cell(cells, 'chosen'));
 
     const pKey = login.toLowerCase();
     const cur = participantsByKey.get(pKey) || { id: login, login, name: '', university: '', virtual: false };
@@ -305,9 +316,10 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     problemSet.add(problem);
 
     let id = seq++;
-    if (iId !== -1 && cells[iId]) {
-      const n = Number(cells[iId]);
-      id = Number.isFinite(n) ? n : cells[iId];
+    const rawId = cell(cells, 'runid');
+    if (rawId) {
+      const n = Number(rawId);
+      id = Number.isFinite(n) ? n : rawId;
     }
 
     const sub = { id, participantId: cur.id, problem, timeMs, verdict, testScore, valScore, flagged };
@@ -315,13 +327,13 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   }
 
   if (skippedRows > 5) {
-    warnings.push(`Skipped ${skippedRows} invalid submission rows in total.`);
+    warnings.push(`Skipped ${skippedRows} invalid submissions in total.`);
   }
   if (invalidScoreCount > 0) {
     warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric privateScore or publicScore (ignored).`);
   }
   if (!submissions.length) {
-    throw new Error('Submissions CSV contained no valid submission rows.');
+    throw new Error('Submissions JSON contained no valid submissions.');
   }
 
   const virtualCount = [...participantsByKey.values()].filter((p) => p.virtual).length;

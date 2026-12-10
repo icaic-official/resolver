@@ -6,11 +6,21 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCsv,
   parseTimeMs,
-  parseSubmissionsCsv, parseReferenceScoresCsv, REFERENCE_SCORES_HEADER,
+  parseSubmissionsJson, parseReferenceScoresCsv, REFERENCE_SCORES_HEADER,
   SUBMISSIONS_TEMPLATE,
 } from '../public/js/import.js';
 import { buildModel, icaicView, countReveals } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
+
+// Builds a submissions JSON file from compact comma-separated lines (first line = field names; blank = absent).
+function subsJson(text) {
+  const [head, ...lines] = text.trim().split('\n');
+  const keys = head.split(',');
+  return JSON.stringify(lines.map((line) => {
+    const cells = line.split(',');
+    return Object.fromEntries(keys.map((k, i) => [k, cells[i]]).filter(([, v]) => v !== undefined && v !== ''));
+  }));
+}
 
 test('parseCsv handles UTF-8 BOM, CRLF, quoted commas, escaped quotes, and TSV', () => {
   const csv = '\uFEFFlogin,name,problem\r\nteam01,"Alpha, ""The"" Team",A\r\n\r\nteam02,Beta,B\r\n';
@@ -39,7 +49,7 @@ test('parseTimeMs parses HH:MM:SS, units, and plain seconds', () => {
 });
 
 test('starter submissions template parses cleanly and resolves', () => {
-  const data = parseSubmissionsCsv(SUBMISSIONS_TEMPLATE, { contestName: 'Template Contest', durationMinutes: 300 });
+  const data = parseSubmissionsJson(SUBMISSIONS_TEMPLATE, { contestName: 'Template Contest', durationMinutes: 300 });
   assert.equal(data.warnings.length, 0);
   assert.equal(data.problems.length, 2);
   assert.equal(data.participants.length, 2);
@@ -52,7 +62,7 @@ test('starter submissions template parses cleanly and resolves', () => {
   assert.deepEqual(rows.map((r) => r.team.login), ['team02', 'team01']);
 });
 
-test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad numbers are reported', () => {
+test('parseSubmissionsJson: natural problem order, virtual flag, bad rows and bad numbers are reported', () => {
   const csv = [
     'login,problem,timeFromStart,verdict,privateScore,publicScore,chosen,virtual',
     'u1,P10,120000ms,OK,42.5,40,true,false',
@@ -61,7 +71,7 @@ test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad
     'u3,P2,bad-time,OK,100,100,true,false',
   ].join('\n');
 
-  const data = parseSubmissionsCsv(csv, { contestName: 'AI Cup' });
+  const data = parseSubmissionsJson(subsJson(csv), { contestName: 'AI Cup' });
   assert.deepEqual(data.problems.map((p) => p.alias), ['P2', 'P10']);
   assert.equal(data.submissions.length, 3);
   assert.equal(data.submissions[1].valScore, null);
@@ -71,11 +81,15 @@ test('parseSubmissionsCsv: natural problem order, virtual flag, bad rows and bad
   assert.ok(data.warnings.some((w) => w.includes('virtual participation')));
 });
 
-test('parseSubmissionsCsv rejects missing required columns', () => {
-  assert.throws(() => parseSubmissionsCsv('login,problem,timeFromStart\nu1,A,00:10:00'), /verdict/);
+test('parseSubmissionsJson rejects missing required fields, invalid JSON and non-arrays', () => {
+  assert.throws(() => parseSubmissionsJson('[{"login": "u1",'), /Invalid submissions JSON/);
+  assert.throws(() => parseSubmissionsJson('{"login": "u1"}'), /must be an array/);
+  assert.throws(() => parseSubmissionsJson('  '), /empty/);
+  assert.throws(() => parseSubmissionsJson('[]'), /no valid submissions/);
+  assert.throws(() => parseSubmissionsJson(subsJson('login,problem,timeFromStart\nu1,A,00:10:00')), /verdict/);
 });
 
-test('parseSubmissionsCsv maps privateScore, publicScore and chosen to testScore, valScore and flagged (case-insensitive headers, any column order)', () => {
+test('parseSubmissionsJson maps privateScore, publicScore and chosen to testScore, valScore and flagged (case-insensitive headers, any column order)', () => {
   const subs = [
     'RUNID,login,problem,PrivateScore,publicscore,chosen,verdict,timeFromStart',
     '1,t1,A,0.85,0.80,true,OK,00:20:00',
@@ -85,7 +99,7 @@ test('parseSubmissionsCsv maps privateScore, publicScore and chosen to testScore
     '5,t2,B,1.0,2.0,false,OK,00:55:00',
   ].join('\n');
 
-  const data = parseSubmissionsCsv(subs, { contestName: 'ICAIC Test' });
+  const data = parseSubmissionsJson(subsJson(subs), { contestName: 'ICAIC Test' });
   assert.deepEqual(data.submissions[0], { id: 1, participantId: 't1', problem: 'A', timeMs: 1200000, verdict: 'OK', testScore: 0.85, valScore: 0.80, flagged: true });
   assert.equal(data.submissions[4].flagged, false);
   const model = buildModel(data, { freezeMinutes: 60, icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2' });
@@ -97,14 +111,14 @@ test('parseSubmissionsCsv maps privateScore, publicScore and chosen to testScore
 });
 
 test('old column names (id, time, testScore, valScore, flagged) are no longer read', () => {
-  const data = parseSubmissionsCsv('id,login,problem,timeFromStart,verdict,testScore,valScore,flagged\n7,u1,A,00:05:00,OK,0.7,0.8,true\n');
-  assert.throws(() => parseSubmissionsCsv('login,problem,time,verdict\nu1,A,00:05:00,OK\n'), /timeFromStart/);
+  const data = parseSubmissionsJson(subsJson('id,login,problem,timeFromStart,verdict,testScore,valScore,flagged\n7,u1,A,00:05:00,OK,0.7,0.8,true\n'));
+  assert.throws(() => parseSubmissionsJson(subsJson('login,problem,time,verdict\nu1,A,00:05:00,OK\n')), /timeFromStart/);
   assert.deepEqual(data.submissions[0], { id: 1, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: null, valScore: null, flagged: false });
 });
 
-test('example submissions CSV in ./data parses cleanly and has submissions to reveal', () => {
+test('example submissions JSON in ./data parses cleanly and has submissions to reveal', () => {
   const dataDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
-  const data = parseSubmissionsCsv(fs.readFileSync(path.join(dataDir, 'icaic-demo-submissions.csv'), 'utf8'), { contestName: 'demo' });
+  const data = parseSubmissionsJson(fs.readFileSync(path.join(dataDir, 'icaic-demo-submissions.json'), 'utf8'), { contestName: 'demo' });
   assert.equal(data.warnings.length, 0);
   const model = buildModel(data, { freezeMinutes: '04:00:00' });
   assert.ok(countReveals(model) > 0);
@@ -143,17 +157,30 @@ test('parseReferenceScoresCsv rejects missing columns, bad values and an SC scor
   assert.throws(() => parseReferenceScoresCsv(REFERENCE_SCORES_HEADER), /no task rows/);
 });
 
-test('parseSubmissionsCsv: the optional university column reaches the model', () => {
+test('parseSubmissionsJson: the optional university column reaches the model', () => {
   const csv = [
     'login,name,University,problem,verdict,timeFromStart',
     'team01,Alpha,National University of Singapore,A,OK,00:10:00',
     'team01,Alpha,,A,OK,00:20:00',
     'team02,Beta,,A,OK,00:15:00',
   ].join('\n');
-  const data = parseSubmissionsCsv(csv);
+  const data = parseSubmissionsJson(subsJson(csv));
   assert.deepEqual(data.participants.map((p) => p.university), ['National University of Singapore', undefined]);
   const m = buildModel(data, {});
   assert.deepEqual(m.teams.map((t) => [t.login, t.university]).sort(),
     [['team01', 'National University of Singapore'], ['team02', '']]);
-  assert.equal(parseSubmissionsCsv(SUBMISSIONS_TEMPLATE).participants.every((p) => !('university' in p)), true);
+  assert.equal(parseSubmissionsJson(SUBMISSIONS_TEMPLATE).participants.every((p) => !('university' in p)), true);
+});
+
+test('parseSubmissionsJson accepts native JSON numbers, booleans and nulls', () => {
+  const data = parseSubmissionsJson(JSON.stringify([
+    { runId: 9, login: 'u1', name: 'One', problem: 'A', chosen: true, privateScore: 0.75, publicScore: 0, verdict: 'OK', timeFromStart: 300 },
+    { runId: 10, login: 'u1', problem: 'A', chosen: false, privateScore: null, publicScore: null, verdict: 'RE', timeFromStart: '00:06:00', virtual: false },
+  ]));
+  assert.equal(data.warnings.length, 0);
+  assert.deepEqual(data.submissions, [
+    { id: 9, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: 0.75, valScore: 0, flagged: true },
+    { id: 10, participantId: 'u1', problem: 'A', timeMs: 360000, verdict: 'RE', testScore: null, valScore: null, flagged: false },
+  ]);
+  assert.deepEqual(data.participants, [{ id: 'u1', login: 'u1', name: 'One' }]);
 });
