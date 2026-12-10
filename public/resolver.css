@@ -274,8 +274,8 @@ html, body {
   box-shadow: 0 0 18px rgba(251, 191, 36, 0.8);
 }
 
-/* ── problem cells: the score over a thin bar that fills with it. The cell is a box narrower
-   than its column, which only shows when a state colours it. ── */
+/* ── problem cells: a box narrower than its column, outlined and tinted by its result, with
+   the score over a thin bar that fills with it. ── */
 .team-row .c-prob {
   position: relative; margin: 0 auto; width: calc(var(--cellw) * .76);
   height: calc(var(--rowh) * .68);
@@ -285,6 +285,8 @@ html, body {
   line-height: 1.02; font-weight: 500;
   font-size: min(calc(var(--fs-m) * .86), calc(var(--cellw) * .15));
   color: var(--dim);
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
 .c-prob .m, .c-prob .s, .c-prob .r { position: relative; z-index: 1; white-space: nowrap; }
@@ -299,12 +301,25 @@ html, body {
 }
 .c-prob.partial .fill, .c-prob.solved .fill, .c-prob.zero .fill { display: block; }
 
-.c-prob.solved { color: var(--solved-text); font-weight: 700; }
+.c-prob.solved {
+  color: var(--solved-text); font-weight: 700;
+  background: rgba(16, 185, 129, 0.18); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.5);
+}
 .c-prob.solved .fill { --w: 100%; --bar: var(--solved); }
-.c-prob.zero { color: var(--failed); }
-.c-prob.partial { color: #dfe6ff; }
+.c-prob.zero {
+  color: var(--failed);
+  background: rgba(255, 107, 107, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.38);
+}
+.c-prob.partial {
+  color: #dfe6ff;
+  background: color-mix(in srgb, rgba(16, 185, 129, 0.24) calc(var(--pct, 50) * 1%), rgba(59, 130, 246, 0.14));
+  box-shadow: inset 0 0 0 1px rgba(133, 159, 255, 0.4);
+}
 .c-prob.partial .fill { --w: calc(var(--pct, 50) * 1%); }
-.c-prob.raw { color: #dfe6ff; }
+.c-prob.raw {
+  color: #dfe6ff;
+  background: rgba(59, 130, 246, 0.14); box-shadow: inset 0 0 0 1px rgba(133, 159, 255, 0.4);
+}
 /* teams without a flagged result yet wait below the ranked ones */
 .team-row.unranked .c-team, .team-row.unranked .c-place { opacity: .5; }
 
