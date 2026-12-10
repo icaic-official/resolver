@@ -33,6 +33,7 @@ case-insensitive and may come in any order.
 | `runId` | No | Submission ID for ordering same-timestamp runs (defaults to row order). |
 | `login` | Yes | Unique participant/team identifier. |
 | `name` | No | Display name (defaults to `login`). |
+| `university` | No | University, shown after the name in a smaller type in individual contests (a team contest's team name is the university's own). |
 | `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
 | `chosen` | No | `true`/`1`/`yes` when the participant selected this submission for final scoring (two per participant and task). |
 | `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
@@ -103,11 +104,15 @@ submissions file is loaded; **Remove** clears them.
 | ← / Backspace | undo |
 | scroll wheel | scroll the leaderboard up / down (the next step snaps back) |
 | F | skip to the flagged standings, then past the remaining reveals |
+| + / − / 0 | bigger / smaller / default text in the leaderboard rows (remembered by the browser) |
 | A | autoplay on/off |
 | R R | restart |
 | Esc | stop autoplay |
 
 The best scores and the medals advance on Space only; autoplay stops before them.
+
+When a revealed submission moves a participant, the board stays on that participant's new position until the
+next step; a participant moving down takes its new place number before it slides down.
 
 Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
 

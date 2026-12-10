@@ -227,7 +227,7 @@ export function parseReferenceScoresCsv(text) {
 /**
  * Parses a submissions CSV into the normalized contest cache object.
  * Required columns: login, problem, timeFromStart, verdict
- * Optional columns: runId, name, chosen, privateScore, publicScore, virtual
+ * Optional columns: runId, name, university, chosen, privateScore, publicScore, virtual
  * Mapped to submission fields: runId -> id, chosen -> flagged, privateScore -> testScore,
  * publicScore -> valScore, timeFromStart -> timeMs
  * (headers are case-insensitive)
@@ -241,6 +241,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   const iVerdict = colIndex(headers, 'verdict');
   const iId = colIndex(headers, 'runid');
   const iName = colIndex(headers, 'name');
+  const iUniversity = colIndex(headers, 'university');
   const iTestScore = colIndex(headers, 'privatescore');
   const iValScore = colIndex(headers, 'publicscore');
   const iFlagged = colIndex(headers, 'chosen');
@@ -252,7 +253,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
   if (iTime === -1) missing.push('timeFromStart');
   if (iVerdict === -1) missing.push('verdict');
   if (missing.length) {
-    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
+    throw new Error(`Submissions CSV is missing required column(s): ${missing.join(', ')}. Expected headers: runId, login, name, university, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
   }
 
   const warnings = [];
@@ -269,6 +270,7 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     const rawTime = cells[iTime] ?? '';
     const verdict = (cells[iVerdict] || '').trim();
     const name = iName !== -1 ? (cells[iName] || '').trim() : '';
+    const university = iUniversity !== -1 ? (cells[iUniversity] || '').trim() : '';
     const virtual = iVirtual !== -1 ? parseBool(cells[iVirtual]) : false;
 
     if (!login || !problem) {
@@ -295,8 +297,9 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     const flagged = iFlagged !== -1 ? parseBool(cells[iFlagged]) : false;
 
     const pKey = login.toLowerCase();
-    const cur = participantsByKey.get(pKey) || { id: login, login, name: '', virtual: false };
+    const cur = participantsByKey.get(pKey) || { id: login, login, name: '', university: '', virtual: false };
     if (name && !cur.name) cur.name = name;
+    if (university && !cur.university) cur.university = university;
     if (virtual) cur.virtual = true;
     participantsByKey.set(pKey, cur);
     problemSet.add(problem);
@@ -330,8 +333,9 @@ export function parseSubmissionsCsv(text, { contestName = '', durationMinutes = 
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
     .map((alias) => ({ alias, name: alias }));
 
-  const participants = [...participantsByKey.values()].map(({ id, login, name, virtual }) => {
+  const participants = [...participantsByKey.values()].map(({ id, login, name, university, virtual }) => {
     const p = { id, login, name: name || login };
+    if (university) p.university = university;
     if (virtual) p.virtual = true;
     return p;
   });

@@ -142,3 +142,18 @@ test('parseReferenceScoresCsv rejects missing columns, bad values and an SC scor
   assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,2,1,2\na,y,higher,1,2,1,2`), /more than once/);
   assert.throws(() => parseReferenceScoresCsv(REFERENCE_SCORES_HEADER), /no task rows/);
 });
+
+test('parseSubmissionsCsv: the optional university column reaches the model', () => {
+  const csv = [
+    'login,name,University,problem,verdict,timeFromStart',
+    'team01,Alpha,National University of Singapore,A,OK,00:10:00',
+    'team01,Alpha,,A,OK,00:20:00',
+    'team02,Beta,,A,OK,00:15:00',
+  ].join('\n');
+  const data = parseSubmissionsCsv(csv);
+  assert.deepEqual(data.participants.map((p) => p.university), ['National University of Singapore', undefined]);
+  const m = buildModel(data, {});
+  assert.deepEqual(m.teams.map((t) => [t.login, t.university]).sort(),
+    [['team01', 'National University of Singapore'], ['team02', '']]);
+  assert.equal(parseSubmissionsCsv(SUBMISSIONS_TEMPLATE).participants.every((p) => !('university' in p)), true);
+});

@@ -128,7 +128,7 @@ html, body {
   position: absolute; left: 0; right: 0;
   height: calc(var(--rowh) - var(--gap));
   padding: 0 10px;
-  font-size: calc(var(--u) * .48);
+  font-size: calc(var(--u) * .48 * var(--rowfont, 1));
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: max(6px, calc(var(--rowh) * .16));
@@ -153,6 +153,12 @@ html, body {
 }
 .c-team .team-name {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 3em;
+}
+/* University after the name: smaller and muted, and the first to give way when space runs out. */
+.c-team .team-uni {
+  flex: 0 1000 auto; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: .62em; font-weight: 600; letter-spacing: .02em; color: var(--muted);
 }
 
 /* ── best-score badges ── */
@@ -240,7 +246,7 @@ html, body {
   border-radius: max(4px, calc(var(--rowh) * .11));
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1.02; font-weight: 700; font-variant-numeric: tabular-nums;
-  font-size: min(calc(var(--u) * .31), calc(var(--cellw) * .22));
+  font-size: min(calc(var(--u) * .31 * var(--rowfont, 1)), calc(var(--cellw) * .22));
   background: rgba(255, 255, 255, 0.032); color: #c7d5f0; overflow: hidden;
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
@@ -310,7 +316,7 @@ html, body {
 .debug .team-row .c-prob {
   display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch); justify-content: center; align-content: center;
   align-items: baseline; column-gap: .5em;
-  font-size: min(calc(var(--u) * .31), calc(var(--cellw) / var(--cellem, 8)));
+  font-size: min(calc(var(--u) * .31 * var(--rowfont, 1)), calc(var(--cellw) / var(--cellem, 8)));
 }
 .debug .c-prob .m { grid-area: 1 / 1; justify-self: end; }
 .debug .c-prob .mr { grid-area: 1 / 2; }

@@ -16,9 +16,13 @@ let animGen = 0;
 let lastDrawOpts = {};
 let autoplay = false;
 let resetArmed = 0;
-let manualTop = null; // first visible row set with the scroll wheel; null follows the cursor
+let manualTop = null; // first visible row held (scroll wheel, or after a row moved); null follows the cursor
 let wheelAcc = 0;
 const rowEls = new Map();
+const FONT_KEY = 'icaic-resolver:rowFontScale';
+const FONT_MIN = 0.6;
+const FONT_MAX = 1.6;
+let rowFont = 1; // text size of the rows, as a factor of the default
 
 function setupModel() {
   model = buildModel(rawData, settings);
@@ -44,6 +48,7 @@ async function init() {
   $('title').textContent = model.title;
   $('subtitle').textContent = model.subtitle || '';
   buildBoard();
+  loadRowFont();
   applyDebug();
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
 
@@ -103,10 +108,12 @@ function buildBoard() {
   const rows = $('rows');
   rows.innerHTML = '';
   rowEls.clear();
+  // In a team contest the team name already is the university's, so only individuals show one.
+  const showUni = model.contestType === 'individual';
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span>${showUni && team.university ? `<span class="team-uni">${esc(team.university)}</span>` : ''}<span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     el.dataset.team = team.id;
     rows.appendChild(el);
@@ -231,6 +238,7 @@ function esc(s) {
  * opts.order   – view defining vertical positions (defaults to opts.content)
  * opts.places  – view whose place numbers are shown (defaults to opts.content), so new places
  *                appear only once the rows have slid into position
+ * opts.newPlaceIds – teams whose place numbers come from opts.content all the same
  * opts.cursorId – team to highlight; opts.selected / opts.flash – cell key to animate;
  * opts.flashAlias – task column to animate for every team; opts.moving – team id
  * opts.lifted   – team ids raised out of the board while the rows sort
@@ -246,6 +254,7 @@ function draw(opts = {}) {
   const places = opts.places || content;
   const pos = new Map(order.rows.map((r, i) => [r.team.id, i]));
   const placeOf = new Map(places.rows.map((r) => [r.team.id, formatPlace(r)]));
+  if (opts.newPlaceIds) for (const r of content.rows) if (opts.newPlaceIds.has(r.team.id)) placeOf.set(r.team.id, formatPlace(r));
   const bestStep = !('cursorId' in opts) && cur.step?.type === 'best' ? cur.step : null;
   const cursorId = 'cursorId' in opts ? opts.cursorId
     : cur.step?.type === 'reveal' ? cur.step.teamId
@@ -373,6 +382,15 @@ function scoreDeltas(prev, cur) {
   }));
 }
 
+/** Teams whose place is worse (a higher number) in `cur` than in `prev`. */
+function droppedIds(prev, cur) {
+  const before = new Map(prev.rows.map((r) => [r.team.id, r.place]));
+  return new Set(cur.rows.filter((r) => {
+    const a = before.get(r.team.id);
+    return a != null && r.place != null && r.place > a;
+  }).map((r) => r.team.id));
+}
+
 /** Rows that fit on screen and the furthest the board can scroll, in rows. */
 function scrollRange() {
   const visible = Math.max(1, Math.floor($('viewport').clientHeight / rowH));
@@ -435,20 +453,22 @@ async function animateBatch(prev, cur, alias, gen) {
   if (!alive()) return;
 
   // 3. Sort while scrolling down, both taking the same time: the rows that change place lift
-  //    out, glide to their new positions, and settle back in.
+  //    out, glide to their new positions, and settle back in. Rows going down show their new
+  //    place numbers as they lift; the others once they have settled.
+  const newPlaceIds = droppedIds(prev, cur);
   const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
   const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
   if (lifted.size || maxScroll > 0) {
     const ms = Math.max(1600, glanceMs(maxScroll));
     const root = document.documentElement.style;
     if (lifted.size) {
-      draw({ ...base, content: cur, order: prev, places: prev, lifted, scrollTop: 0 });
+      draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, scrollTop: 0 });
       await sleep(350);
       if (!alive()) return;
     }
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', 'cubic-bezier(.45, 0, .25, 1)');
-    draw({ ...base, content: cur, places: prev, lifted, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
+    draw({ ...base, content: cur, places: prev, newPlaceIds, lifted, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
     await sleep(ms);
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
@@ -557,8 +577,18 @@ async function next() {
       if (from !== to) {
         await sleep(550);
         if (gen !== animGen) return;
-        draw({ content: cur, places: prev, cursorId: act.teamId, moving: act.teamId });
+        // Rows going down (those overtaken) take their new place numbers first, then slide down.
+        const newPlaceIds = droppedIds(prev, cur);
+        if (newPlaceIds.size) {
+          draw({ content: cur, order: prev, places: prev, newPlaceIds, cursorId: act.teamId, flash: k, popDelta });
+          await sleep(650);
+          if (gen !== animGen) return;
+        }
+        draw({ content: cur, places: prev, newPlaceIds, cursorId: act.teamId, moving: act.teamId });
         await sleep(1100);
+        if (gen !== animGen) return;
+        // Stay on the moved row until the next step, rather than scrolling on to the next one.
+        manualTop = currentTop();
       } else {
         await sleep(350);
       }
@@ -641,9 +671,30 @@ function currentTop() {
   return m ? Math.round(-Number(m[1]) / rowH) : 0;
 }
 
+/** Restores the rows' text size saved by the + and - keys. */
+function loadRowFont() {
+  const n = Number(localStorage.getItem(FONT_KEY));
+  rowFont = Number.isFinite(n) && n > 0 ? Math.min(FONT_MAX, Math.max(FONT_MIN, n)) : 1;
+  document.documentElement.style.setProperty('--rowfont', rowFont);
+}
+
+/** Makes the rows' text bigger (+1) or smaller (-1) by a tenth, or back to the default (0). */
+function stepRowFont(dir) {
+  const next = dir === 0 ? 1 : Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round((rowFont + dir * 0.1) * 10) / 10));
+  if (next !== rowFont) {
+    rowFont = next;
+    document.documentElement.style.setProperty('--rowfont', rowFont);
+    try { localStorage.setItem(FONT_KEY, String(rowFont)); } catch { /* ignore */ }
+  }
+  toast(`Text size ${Math.round(rowFont * 100)}%`);
+}
+
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
+  if (k === '+' || k === '=') { e.preventDefault(); stepRowFont(1); return; }
+  if (k === '-' || k === '_') { e.preventDefault(); stepRowFont(-1); return; }
+  if (k === '0') { e.preventDefault(); stepRowFont(0); return; }
   if (k === ' ') { e.preventDefault(); next(); }
   else if (k === 'Enter' || k === 'ArrowRight' || k === 'PageDown' || k === 'ArrowDown') { e.preventDefault(); if (!spaceOnly()) next(); }
   else if (k === 'ArrowLeft' || k === 'Backspace' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); undo(); }
