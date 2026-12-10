@@ -400,8 +400,8 @@ html, body {
   color: #1e1b4b; background: #c4b5fd;
 }
 
-/* ── foot: a bar that fills as the reveals go, and beside it how many are left (then the task
-   whose best score is announced, and the final standings). It keeps its height when empty. ── */
+/* ── foot: a bar that fills as the reveals go, and beside it how many are left (then the
+   final standings). It keeps its height when empty. ── */
 .foot {
   flex: none; display: flex; align-items: center; gap: 2vw;
   padding: .4vh 3.6vw 1.8vh; min-height: calc(var(--fs-s) * 1.5 + 2.2vh);

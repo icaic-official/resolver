@@ -395,8 +395,8 @@ function moveDirs(prev, cur) {
  * the progress of the reveals for the bottom of the screen:
  *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
- *  (Normalised Test Set), with the reveals still to come, the best score being announced or the
- *  final standings.
+ *  (Normalised Test Set) → Best Score: Problem X while a task's best score is announced; the note
+ *  at the bottom gives the reveals still to come, then the final standings.
  */
 function phaseInfo(cur) {
   const { pos } = cur;
@@ -420,10 +420,11 @@ function phaseInfo(cur) {
   if (step.type === 'promote') {
     return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, set, note: leftNote, progress };
   }
+  // The task whose best score is being announced takes the phase's place in the header.
   const best = selectedBest() || (step.type === 'best' ? step : null);
+  if (best) return { phase: `Best Score: Problem ${best.alias}`, set, note: '', progress };
   let note = leftNote;
-  if (best) note = `Best score: Problem ${esc(best.alias)}`;
-  else if (step.type === 'medals') note = 'Final standings';
+  if (step.type === 'medals') note = 'Final standings';
   else if (step.type === 'reveal' && !revealsLeft) note = 'All submissions revealed';
   return { phase: 'After Scoreboard Freeze', set, note, progress };
 }
