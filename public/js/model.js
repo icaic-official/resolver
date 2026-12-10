@@ -376,7 +376,9 @@ export function countReveals(model) {
 function icaicNorm(stage, x) {
   if (!stage.hasNorm) return clamp100(x);
   const denom = stage.maxScore - stage.minScore;
-  return denom > 0 ? clamp100((100 * (x - stage.minScore)) / denom) : 0;
+  // Divide before scaling: the submission holding Max_Score then gets exactly 100, where
+  // (100 × numerator) / denominator can round to 99.99999999999999.
+  return denom > 0 ? clamp100(100 * ((x - stage.minScore) / denom)) : 0;
 }
 
 /**
