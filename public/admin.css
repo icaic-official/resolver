@@ -164,6 +164,10 @@ button:disabled {
   line-height: 1.45;
 }
 
+p.status:empty {
+  display: none;
+}
+
 .status.ok {
   color: #9ff0c0;
 }

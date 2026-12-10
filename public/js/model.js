@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   rowsOnScreen: 16,
   revealDelayMs: 900,
   autoplayMs: 1200,
+  debug: false,              // resolver shows each participant's validation score per task and validation total
 };
 
 const PENDING = new Set(['', 'NO REPORT', 'NOREPORT', 'COMPILING', 'RUNNING', 'WAITING', 'QUEUED', 'TESTING', 'PENDING', 'JUDGING']);
@@ -353,9 +354,12 @@ function icaicNorm(stage, x) {
  *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score },
  *                   score being the normalized test score (0 for a failed or unscored run)
  *  pre[alias]     – standing from the flagged submissions before the freeze: { has, score, ms }
+ *  valTotal       – sum of the normalized validation scores over all tasks: what orders the board
+ *                   after the last validation stage, and breaks ties in the test stages
  */
 function icaicTeam(model, t) {
   const val = {}, flagged = {}, pre = {};
+  let valTotal = 0;
   for (const p of model.problems) {
     const cfg = model.icaic[p.alias];
     let best = null;
@@ -378,10 +382,11 @@ function icaicTeam(model, t) {
       if (score > before.score) { before.score = score; before.ms = s.timeMs; }
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
+    if (best) valTotal += val[p.alias].norm;
     flagged[p.alias] = list;
     pre[p.alias] = before;
   }
-  return { val, flagged, pre };
+  return { val, flagged, pre, valTotal };
 }
 
 /**

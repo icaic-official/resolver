@@ -95,6 +95,8 @@ async function load() {
   $('subtitleOverride').value = state.settings?.subtitleOverride ?? '';
   $('durationMinutes').value = state.settings?.durationMinutes ?? '';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
+  $('debug').checked = Boolean(state.settings?.debug);
+  renderDebugStatus();
   const type = normContestType(state.settings?.contestType);
   for (const input of contestTypeInputs) input.checked = input.value === type;
   renderHeadingDefaults();
@@ -133,6 +135,23 @@ $('settingsForm').addEventListener('submit', async (e) => {
     setStatus($('saved'), err.message, 'error');
   } finally {
     btn.disabled = false;
+  }
+});
+
+function renderDebugStatus() {
+  setStatus($('debugStatus'), $('debug').checked ? 'Debug mode is on: turn it off before presenting' : '', 'error');
+}
+
+// Debug mode is saved as soon as it is toggled; an open resolver tab follows it.
+$('debug').addEventListener('change', () => {
+  const debug = $('debug').checked;
+  try {
+    saveSettings({ debug });
+    if (state?.settings) state.settings.debug = debug;
+    renderDebugStatus();
+  } catch (err) {
+    $('debug').checked = !debug;
+    setStatus($('debugStatus'), err.message, 'error');
   }
 });
 

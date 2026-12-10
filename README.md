@@ -111,6 +111,14 @@ The best scores and the medals advance on Space only; autoplay stops before them
 
 Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
 
+### Debug mode
+
+The **Debug mode** checkbox on the admin page makes the resolver show, at every stage, each participant's
+normalized `valScore` under every task cell (the raw value is in the cell's tooltip) and a **Val total** column
+with their sum over all tasks: the value that orders the board after the last validation stage and breaks ties
+in the test stages. It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
+the current step. A "Debug" tag under the title marks it; turn it off before presenting.
+
 ### Stages
 
 Each press of Space is one step:

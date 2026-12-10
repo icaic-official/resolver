@@ -298,6 +298,22 @@ test('ICAIC test stage: the test total takes precedence, ties (including a total
   }
 });
 
+test('ICAIC valTotal (debug mode): sum of the normalized validation scores over all tasks, 0 without any', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.70, null),
+    sub(1, 'A', 20, 0.80, null), // the better of the two counts
+    sub(1, 'B', 30, 0.75, null),
+    sub(1, 'C', HOUR4 + 5, 0.90, null), // after the freeze: not a validation score
+    sub(2, 'A', 10, 0.50, null), // below the baseline -> 0
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
+  const total = (name) => m.teams.find((t) => t.name === name).icaic.valTotal;
+  near(total('X'), n915(0.80) + n915(0.75));
+  assert.equal(total('Y'), 0);
+  // The last validation stage orders the board by it.
+  const lastVal = icaicView(m, m.steps.findIndex((s) => s.type === 'promote'));
+  assert.deepEqual(names(lastVal).slice(0, 2), ['X', 'Y']);
+});
+
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
   const m = stagedFixture({ freezeMinutes: '' });
   assert.equal(m.freezeMs, 0);

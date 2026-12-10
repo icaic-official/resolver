@@ -1,5 +1,5 @@
 import { buildModel, StagedResolver, formatScore, CONTEST_TYPES } from './model.js';
-import { loadState } from './storage.js';
+import { loadState, loadSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,7 +23,9 @@ const rowEls = new Map();
 function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new StagedResolver(model);
-  storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(settings))}`;
+  // Debug mode only adds to what is drawn, so switching it keeps the saved position.
+  const { debug, ...keyed } = settings;
+  storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(keyed))}`;
   restore();
 }
 
@@ -42,14 +44,25 @@ async function init() {
   $('title').textContent = model.title;
   $('subtitle').textContent = model.subtitle || '';
   buildBoard();
-  layout();
-  drawInstant();
+  applyDebug();
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
   window.addEventListener('wheel', onWheel, { passive: false });
+  // Debug mode follows the admin page's toggle without a reload.
+  window.addEventListener('storage', () => {
+    const debug = Boolean(loadSettings().debug);
+    if (debug !== Boolean(settings.debug)) { settings.debug = debug; applyDebug(); }
+  });
   document.addEventListener('click', (e) => { if (!e.target.closest('a, button') && !spaceOnly()) next(); });
+}
+
+/** Shows or hides the debug columns (validation score per task, validation total). */
+function applyDebug() {
+  document.body.classList.toggle('debug', Boolean(settings.debug));
+  layout();
+  drawInstant(busy ? lastDrawOpts : {});
 }
 
 function hash(str) {
@@ -80,6 +93,7 @@ function buildBoard() {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
   }
+  h('c-valtotal', 'Val total');
   h('c-total', 'Score');
 
   const rows = $('rows');
@@ -89,9 +103,9 @@ function buildBoard() {
     const el = document.createElement('div');
     el.className = 'row team-row';
     el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span></div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}<div class="c-total"></div>`;
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     rows.appendChild(el);
-    rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), probs: [...el.querySelectorAll('.c-prob')] });
+    rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
   }
 }
 
@@ -110,10 +124,12 @@ function layout() {
   const place = u * 1.4;
   const total = Math.max(58, u * 2.6);
   const teamMin = Math.max(u * 4, w * 0.24);
-  const cellW = Math.max(u * 1.05, Math.min(u * 1.45, (w - place - total - teamMin) / probs));
+  const valTotal = settings.debug ? total : 0;
+  // Debug cells are wider, for the validation score under the cell's own.
+  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 1.8 : 1.45), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
-  root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px) ${total}px`);
+  root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
 }
 
 function esc(s) {
@@ -171,6 +187,8 @@ function draw(opts = {}) {
     const totalPop = Boolean(opts.popIds?.has(team.id) && !opts.flashAlias && r.totals);
     const totalCls = `c-total${totalPop ? ` flash${popTone(ui.total, opts.popDelta?.get(team.id))}` : ''}`;
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
+    const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
+    if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
 
     model.problems.forEach((p, j) => {
       const k = keyOf(team.id, p.alias);
@@ -199,6 +217,13 @@ function draw(opts = {}) {
       }
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
+      // Debug: the task's normalized validation score, whatever the stage shows (raw on hover).
+      const v = settings.debug ? team.icaic.val[p.alias] : null;
+      const sub = !settings.debug ? '' : v ? `val ${formatScore(v.norm)}` : 'val –';
+      const s = cell.children[1];
+      if (s.textContent !== sub) s.textContent = sub;
+      const tip = v ? `Validation: raw ${formatScore(v.raw, true)}, normalized ${formatScore(v.norm)}` : '';
+      if (cell.title !== tip) cell.title = tip;
     });
   }
 
