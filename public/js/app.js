@@ -18,6 +18,7 @@ let autoplay = false;
 let resetArmed = 0;
 let manualTop = null; // first visible row held (scroll wheel, or after a row moved); null follows the cursor
 let wheelAcc = 0;
+let selectedPos = null; // position of the reveal whose participant is selected but not yet revealed
 const rowEls = new Map();
 const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
@@ -247,6 +248,8 @@ function esc(s) {
  *                  opts.scrollEase – duration and easing of that scroll
  */
 function draw(opts = {}) {
+  const sel = selectedReveal();
+  if (sel && !Object.keys(opts).length) opts = { cursorId: sel.teamId, selected: keyOf(sel.teamId, sel.alias) };
   lastDrawOpts = opts;
   const cur = resolver.view();
   const content = opts.content || cur;
@@ -553,10 +556,26 @@ function drawInstant(opts = {}) {
   requestAnimationFrame(() => document.body.classList.remove('no-anim'));
 }
 
-/** One step: a whole-board stage (everyone reorders together) or a single flagged submission. */
+/** The reveal step whose participant is selected, waiting for the next press to show its score. */
+function selectedReveal() {
+  const step = resolver.steps[resolver.state.pos];
+  return selectedPos === resolver.state.pos && step?.type === 'reveal' ? step : null;
+}
+
+/**
+ * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
+ * A submission takes two presses: the first moves to its participant, the second reveals it.
+ */
 async function next() {
   if (busy || resolver.state.done) return;
   manualTop = null;
+  const upcoming = resolver.steps[resolver.state.pos];
+  if (upcoming?.type === 'reveal' && !selectedReveal()) {
+    selectedPos = resolver.state.pos;
+    draw();
+    return;
+  }
+  selectedPos = null;
   busy = true;
   const gen = ++animGen;
   try {
@@ -564,14 +583,10 @@ async function next() {
     const act = resolver.next();
     persist();
     const cur = resolver.view();
-    const delay = msSetting(settings.revealDelayMs, 900);
     if (act.type === 'val' || act.type === 'promote') {
       await animateBatch(prev, cur, act.alias, gen);
     } else if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
-      draw({ content: prev, cursorId: act.teamId, selected: k });
-      await sleep(delay);
-      if (gen !== animGen) return;
       const popDelta = new Map([[act.teamId, (act.after?.score ?? 0) - (act.before?.score ?? 0)]]);
       draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k, popDelta });
       const from = prev.rows.findIndex((r) => r.team.id === act.teamId);
@@ -614,6 +629,7 @@ function fastForward() {
 
 function undo() {
   if (busy) return;
+  if (selectedReveal()) { selectedPos = null; manualTop = null; draw(); return; }
   if (resolver.undo()) { manualTop = null; persist(); draw(); }
 }
 

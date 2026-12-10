@@ -150,8 +150,9 @@ Each press of Space is one step:
    among those submissions per task). The **Score** column appears for them. The others wait below in
    validation order (by the validation scores of their flagged submissions, those after the freeze included),
    with `?` on tasks where a flagged result is still to come.
-6. **Reveals**: flagged submissions made after the freeze, one per step in chronological order across all
-   tasks. A participant's result on a task is always the highest `testScore` among their flagged submissions:
+6. **Reveals**: flagged submissions made after the freeze, in chronological order across all tasks, two
+   steps each: the first moves to the participant and highlights the task's cell, the second reveals the
+   score (undo on a highlighted cell only moves the highlight back). A participant's result on a task is always the highest `testScore` among their flagged submissions:
    a revealed submission with a higher test score than the result they hold replaces it, and one without is
    skipped, whatever its `valScore` (a result never goes down). A participant's first flagged result on a task
    is always shown, even when it scores `0`.

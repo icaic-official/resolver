@@ -14,7 +14,6 @@ export const DEFAULT_SETTINGS = {
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   rowsOnScreen: 16,
-  revealDelayMs: 900,
   autoplayMs: 1200,
   debug: false,              // resolver shows each participant's validation score per task and validation total
 };
