@@ -528,13 +528,14 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     if (r.promoted) r.totals = { score, totalTimeMs };
   });
   // Teams with a flagged result first: higher total, then lower total submission time. The
-  // others keep their validation order below them.
+  // others keep their validation order below them. Teams tied on the test result (all those on 0,
+  // for one) share a place and stay in their validation order rather than falling back to names.
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
     return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
   };
-  rows.sort((a, b) => cmpTest(a, b) || byName(a, b));
+  rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
   rows.forEach((r, i) => {
     r.index = i;
     r.place = i > 0 && r.promoted && cmpTest(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1;

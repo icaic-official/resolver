@@ -281,6 +281,23 @@ test('ICAIC: excluded participants do not affect normalisation; ties on total an
   assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 1], ['Z', 3]]);
 });
 
+test('ICAIC test stage: the test total takes precedence, ties (including a total of 0) keep the validation order', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.70, 0.50, true), // X: test below the baseline -> 0
+    sub(2, 'A', 10, 0.90, 0.40, true), // Y: 0 as well, better validation than X
+    sub(3, 'A', 10, 0.65, 0.80, true), // Z: worst validation, the only test score above 0
+    sub(4, 'A', 10, 0.80, null, true, { verdict: 'RT' }), // W: failed flagged run -> 0, no validation
+    sub(4, 'A', 20, 0.80, 0.10, false), // W: unflagged, counts for validation only
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  const promoteIdx = m.steps.findIndex((s) => s.type === 'promote');
+  assert.deepEqual(names(icaicView(m, promoteIdx)), ['Y', 'W', 'X', 'Z']);
+  for (const pos of [promoteIdx + 1, m.steps.length]) {
+    const v = icaicView(m, pos);
+    assert.deepEqual(v.rows.map((r) => [r.team.name, r.place, r.totals.score > 0]),
+      [['Z', 1, true], ['Y', 2, false], ['W', 2, false], ['X', 2, false]]);
+  }
+});
+
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
   const m = stagedFixture({ freezeMinutes: '' });
   assert.equal(m.freezeMs, 0);

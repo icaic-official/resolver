@@ -160,7 +160,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
   display to 4 decimal places.
 * Participants are ranked by higher total test score, then lower total submission time, summed across tasks
   that beat the baseline (using the earlier submission if two earn the same task score). Remaining ties share
-  a rank.
+  a rank and are listed in their validation order (sum of normalized `valScore`s), so participants whose test
+  total is `0` stay sorted by their validation scores.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied at a medal boundary all receive the higher medal, so the counts can exceed 4.
   Participants without any flagged result are unranked and receive no medal.
