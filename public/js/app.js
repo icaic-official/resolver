@@ -1,6 +1,6 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES } from './model.js';
 import { loadState, loadSettings } from './storage.js';
-import * as sound from './sound.js';
+import * as music from './music.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +69,7 @@ async function init() {
   document.addEventListener('click', (e) => {
     const copy = e.target.closest('button.copy');
     if (copy) onCopy(copy);
-    else if (!e.target.closest('a, button') && !spaceOnly()) { sound.unlock(); next(); }
+    else if (!e.target.closest('a, button') && !spaceOnly()) { music.unlock(); next(); }
   });
 }
 
@@ -377,6 +377,13 @@ function draw(opts = {}) {
   model.problems.forEach((p, j) => headProbEls[j]?.classList.toggle('col-hl', opts.colAlias === p.alias));
   drawClock(cur);
   drawStatus(cur);
+  // The music follows the board: how far the resolver has come, whether a reveal or a best score
+  // is selected and waiting, and the medals.
+  music.scene({
+    intensity: music.suspense(resolver.steps, cur.pos),
+    finale: Boolean(cur.medals),
+    hold: Boolean(selectedReveal() || selectedBest()),
+  });
 }
 
 /** Row moves between two orders: 'up' or 'down' per team whose position changes. */
@@ -523,6 +530,7 @@ async function animateBatch(prev, cur, alias, gen) {
   if (!alive()) return;
   if (maxScroll > 0) {
     const ms = Math.min(900, Math.max(350, maxScroll * 30));
+    music.sweep(ms);
     draw({ ...base, content: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
     await sleep(ms + PAUSE);
     if (!alive()) return;
@@ -544,7 +552,10 @@ async function animateBatch(prev, cur, alias, gen) {
   const kEnd = Math.min(n - 1, Math.max(kStart, n - 1 - half));
   const scrollMs = Math.max(1, popAt[kEnd] - popAt[kStart]);
   for (let k = 0; k < n; k++) {
-    popIds.add(prev.rows[n - 1 - k].team.id);
+    const popId = prev.rows[n - 1 - k].team.id;
+    popIds.add(popId);
+    // A note per row, rising with the board.
+    music.pop(n > 1 ? k / (n - 1) : 1, popDelta.get(popId));
     const mixed = { ...cur, rows: cur.rows.map((r) => (popIds.has(r.team.id) ? r : prevById.get(r.team.id))) };
     const scrolling = maxScroll > 0 && k >= kStart;
     draw({
@@ -569,14 +580,18 @@ async function animateBatch(prev, cur, alias, gen) {
     const ms = Math.min(3000, Math.max(1000, maxScroll * 70));
     const root = document.documentElement.style;
     if (lifted.size) {
+      // The music sorts with the board: a voice per moving row, gliding from the pitch of its old
+      // position to that of its new one.
+      const moves = cur.rows.map((r, i) => [prevPos.get(r.team.id), i]).filter(([a, b]) => a != null && a !== b);
+      music.sort({ moves, n: cur.rows.length, leadMs: LIFT_MS, ms, ease: SORT_EASE });
       draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, dirs, scrollTop: 0 });
-      await sleep(250);
+      await sleep(LIFT_MS);
       if (!alive()) return;
     }
+    const ease = `cubic-bezier(${SORT_EASE.join(', ')})`;
     root.setProperty('--move-ms', `${ms}ms`);
-    root.setProperty('--move-ease', 'cubic-bezier(.45, 0, .25, 1)');
-    if (lifted.size) sound.zoom(ms);
-    draw({ ...base, content: cur, places: prev, newPlaceIds, lifted, dirs, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'cubic-bezier(.45, 0, .25, 1)' });
+    root.setProperty('--move-ease', ease);
+    draw({ ...base, content: cur, places: prev, newPlaceIds, lifted, dirs, scrollTop: maxScroll, scrollMs: ms, scrollEase: ease });
     await sleep(ms);
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
@@ -598,6 +613,9 @@ async function animateBatch(prev, cur, alias, gen) {
 
 /** Easing of a row overtaking others: quick off the mark, then a long slow-down like a slot reel. */
 const SLOT_EASE = [0.2, 0.75, 0.25, 1];
+/** Easing of the rows of a whole-board stage sorting, and how long they hang lifted before they move. */
+const SORT_EASE = [0.45, 0, 0.25, 1];
+const LIFT_MS = 250;
 
 /**
  * Fraction of the time a CSS cubic-bezier([x1, y1, x2, y2]) takes to reach `progress` (0–1), so
@@ -628,16 +646,16 @@ async function animateBest(act, prev, cur, gen) {
   // Ease-out: the steps lengthen as the light nears the best scorer.
   const at = (i) => (target ? totalMs * (1 - (1 - i / target) ** 2.2) : 0);
   const base = { content: prev, cursorId: null, colAlias: act.alias };
+  // A note for every row the light passes, climbing to the one it stops on.
+  music.best({ timesMs: Array.from({ length: target }, (_, i) => at(i)), ms: target ? totalMs : 0 });
   for (let i = 0; i <= target; i++) {
     const gap = i < target ? at(i + 1) - at(i) : 0;
     draw({ ...base, scanId: cur.rows[i].team.id, scrollTop: topFor(i), scrollMs: Math.max(120, gap), scrollEase: 'linear' });
     if (i < target) {
-      sound.ticks([0]);
       await sleep(gap);
       if (!alive()) return;
     }
   }
-  sound.ding();
   manualTop = topFor(target);
   draw();
 }
@@ -755,29 +773,37 @@ async function next() {
       await animateBest(act, prev, cur, gen);
     } else if (act.type === 'reveal') {
       const k = keyOf(act.teamId, act.alias);
-      const popDelta = new Map([[act.teamId, (act.after?.score ?? 0) - (act.before?.score ?? 0)]]);
-      draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k, popDelta });
+      const delta = (act.after?.score ?? 0) - (act.before?.score ?? 0);
+      const popDelta = new Map([[act.teamId, delta]]);
       const from = prev.rows.findIndex((r) => r.team.id === act.teamId);
       const to = cur.rows.findIndex((r) => r.team.id === act.teamId);
-      if (from !== to) {
-        await sleep(550);
+      // Rows going down (those overtaken) take their new place numbers first, then slide down.
+      const newPlaceIds = droppedIds(prev, cur);
+      // Like a slot machine: the row slows down as it nears its place. The further it climbs, the
+      // longer it takes.
+      const rows = Math.abs(to - from);
+      const ms = Math.round(Math.min(5000, Math.max(1200, 800 + rows * 170)));
+      const scoreMs = 550; // the new score on its own, before anything moves
+      const placesMs = newPlaceIds.size ? 650 : 0;
+      // The music is told the whole step at once, so that its run-up ends as the row lands: a
+      // note for every row overtaken, and everything bigger the further the jump.
+      music.reveal({
+        delta, rows, up: to < from, n: cur.rows.length, top: to === 0,
+        leadMs: scoreMs + placesMs, moveMs: ms,
+        timesMs: Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)),
+      });
+      draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k, popDelta });
+      if (rows) {
+        await sleep(scoreMs);
         if (gen !== animGen) return;
-        // Rows going down (those overtaken) take their new place numbers first, then slide down.
-        const newPlaceIds = droppedIds(prev, cur);
-        if (newPlaceIds.size) {
+        if (placesMs) {
           draw({ content: cur, order: prev, places: prev, newPlaceIds, cursorId: act.teamId, flash: k, popDelta });
-          await sleep(650);
+          await sleep(placesMs);
           if (gen !== animGen) return;
         }
-        // Like a slot machine: a click for every row overtaken, slowing down with the row, and a
-        // ding once it is in place. The further it climbs, the longer it takes.
-        const rows = Math.abs(to - from);
-        const ms = Math.round(Math.min(5000, Math.max(1200, 800 + rows * 170)));
         const root = document.documentElement.style;
         root.setProperty('--move-ms', `${ms}ms`);
         root.setProperty('--move-ease', `cubic-bezier(${SLOT_EASE.join(', ')})`);
-        sound.ticks(Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)));
-        sound.ding(ms);
         draw({ content: cur, places: prev, newPlaceIds, cursorId: act.teamId, moving: act.teamId, scrollMs: ms, scrollEase: `cubic-bezier(${SLOT_EASE.join(', ')})` });
         await sleep(ms + 150);
         root.removeProperty('--move-ms');
@@ -791,6 +817,7 @@ async function next() {
       if (gen !== animGen) return;
       draw();
     } else {
+      if (act.type === 'medals') music.fanfare();
       draw();
     }
   } finally {
@@ -886,11 +913,13 @@ function stepRowFont(dir) {
   toast(`Text size ${Math.round(rowFont * 100)}%`);
 }
 
+const SOUND_LABELS = { all: 'Music and sound effects', fx: 'Sound effects only', off: 'Sound off' };
+
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
-  sound.unlock();
-  if (k === 'm' || k === 'M') { toast(sound.toggleMuted() ? 'Sound off' : 'Sound on'); return; }
+  music.unlock();
+  if (k === 'm' || k === 'M') { toast(SOUND_LABELS[music.cycleSoundMode()]); return; }
   if (k === '+' || k === '=') { e.preventDefault(); stepRowFont(1); return; }
   if (k === '-' || k === '_') { e.preventDefault(); stepRowFont(-1); return; }
   if (k === '0') { e.preventDefault(); stepRowFont(0); return; }
@@ -907,6 +936,7 @@ function onKey(e) {
       busy = false;
       autoplay = false;
       autoplayGen++;
+      music.cancel();
       resolver.reset();
       manualTop = null;
       persist();
