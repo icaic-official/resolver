@@ -513,7 +513,7 @@ export class Engine {
       if (r && r.time - this.nextTime < dur * 0.6) {
         // An event lands here: restart on its downbeat rather than play a step just before it.
         this.nextTime = Math.max(r.time, this.nextTime - dur * 0.5);
-        this.step = r.step;
+        if (r.step != null) this.step = r.step;
         this.mode = r.mode;
         this.resync = null;
         this.landed = true;
@@ -562,8 +562,9 @@ export class Engine {
     if (this.mode === 'groove' && this.step === 0 && !this.landed) this.updateKey();
     this.landed = false;
     const T = this.tensionAt(t);
-    // How far a hold has settled in, 0–1 over four seconds: it eases in rather than cutting the groove.
-    this.settle = hold ? Math.min(1, this.settle + dur / 4) : 0;
+    // How far a hold has settled in, 0–1: it eases in over four seconds and out again as slowly, so
+    // what a hold added is still there after it lands, and carries into the next one.
+    this.settle = clamp(this.settle + (hold ? dur : -dur) / 4);
     const settle = this.settle;
     // Energy: what the layers go by. A hold keeps the groove going over its chord, thinned a little
     // as it settles, and the tension builds on that.
@@ -582,10 +583,11 @@ export class Engine {
     this.strLfo.frequency.setTargetAtTime(7 + 7 * T, t, 0.3);
 
     const bassNote = tonic + chord.bass;
+    // A ticking clock fades in over the groove with a hold, and out after it.
+    const every = T > 0.8 ? 1 : T > 0.5 ? 2 : 4;
+    if (settle > 0.05 && s % every === 0) this.clockTick(t, (s % 4 === 0 ? 1 : 0.55) * settle, (s / every) % 2 === 1);
     if (hold) {
-      // A ticking clock fades in over the groove, and a quiet groove gains a heartbeat and a pulse.
-      const every = T > 0.8 ? 1 : T > 0.5 ? 2 : 4;
-      if (s % every === 0) this.clockTick(t, (s % 4 === 0 ? 1 : 0.55) * settle, (s / every) % 2 === 1);
+      // A quiet groove gains a heartbeat and a pulse.
       if (E < 0.5) {
         const v = settle * (E < 0.2 ? 1 : 0.6); // above 0.2 the groove has the first of these already
         if ((s === 8 || s === 11) && v > 0.05) this.kick(t, (s === 8 ? 0.6 : 0.4) * v);
@@ -633,7 +635,7 @@ export class Engine {
     }
 
     // Bell melody: a random walk over the pentatonic scale, sparser once the groove is busy.
-    if (!hold && [0, 6, 10, 14].includes(s) && this.rand() < (E < 0.35 ? 0.42 : 0.28)) {
+    if ([0, 6, 10, 14].includes(s) && this.rand() < (E < 0.35 ? 0.42 : 0.28)) {
       const jump = [-2, -1, -1, 1, 1, 2][Math.floor(this.rand() * 6)];
       this.walk = clamp(this.walk + jump, 0, 10);
       const scale = finale ? SCALES.pentaMajor : SCALES.pentaMinor;
@@ -701,22 +703,21 @@ export class Engine {
     if (this.mode === 'finale') return;
     this.updateKey();
     this.mode = 'hold';
-    this.settle = 0;
     this.resync = null; // the groove keeps its place in the bar: nothing restarts with the press
     const t = this.now();
-    this.rampTension(tension, t, t + 2);
+    // Never down: what is left of the last landing's tension stays, and this builds on it.
+    this.rampTension(Math.max(tension, this.tensionAt(t)), t, t + 2);
   }
 
   /** Back to the groove without a landing (a selection undone). */
   release() {
     if (this.mode !== 'hold') return;
     this.mode = 'groove';
-    this.step = 0;
     const t = this.now();
-    this.rampTension(0, t, t + 1);
+    this.rampTension(0, t, t + 3);
   }
 
-  /** The sequencer restarts on `step` at `time`, where an event lands. */
+  /** The sequencer restarts on `step` at `time`, where an event lands (null: it keeps its place). */
   land(time, step = 0, mode = 'groove') {
     this.resync = { time, step, mode };
   }
@@ -743,13 +744,13 @@ export class Engine {
     }
 
     if (!rows) {
-      // Nobody overtaken: the tension drains away. An improved score still resolves to the
-      // tonic; one that changed nothing slips to the next chord instead (a deceptive cadence).
+      // Nobody overtaken: the groove takes over again where it is in the bar, and the tension
+      // drains away slowly.
       const tL = t0 + 0.4;
       if (delta > 0) this.bell(tL, tonic + 36, 0.08 + 0.1 * gain, 1.3);
       else this.boom(tL, 0.14);
-      this.rampTension(0, t0, tL + 0.8);
-      this.land(tL, delta > 0 ? 0 : 32);
+      this.rampTension(0, t0, tL + 4);
+      this.land(tL, null);
       return;
     }
 
@@ -759,7 +760,7 @@ export class Engine {
     this.build({ t0, tM, tL, rel, up, timesMs });
     this.hit(tL, rel, up, top);
     this.rampTension(0.3 + 0.7 * rel, t0, tL);
-    this.rampTension(0, tL, tL + 2);
+    this.rampTension(0, tL, tL + 4);
     this.land(tL);
   }
 
@@ -887,7 +888,7 @@ export class Engine {
     const rel = Math.min(0.75, 0.3 + 0.5 * (moves.length / Math.max(1, n)));
     this.hit(tL, rel, true, false);
     this.rampTension(0.35 + 0.5 * rel, t0, tL);
-    this.rampTension(0, tL, tL + 2);
+    this.rampTension(0, tL, tL + 4);
     this.land(tL);
   }
 
@@ -906,7 +907,7 @@ export class Engine {
       this.rampTension(1, t0, tL);
     }
     this.hit(tL, rel, true, true);
-    this.rampTension(0, tL, tL + 2);
+    this.rampTension(0, tL, tL + 4);
     this.land(tL);
   }
 

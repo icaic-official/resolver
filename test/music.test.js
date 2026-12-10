@@ -191,7 +191,8 @@ test('a reveal builds up with the jump and lands on the downbeat', () => {
     assert.ok(Math.abs(r.engine.resync.time - r.landing) < 1e-6);
     const peak = r.engine.tensionAt(r.landing);
     assert.ok(peak > r.engine.tensionAt(r.landing - 1));
-    assert.equal(r.engine.tensionAt(r.landing + 3), 0);
+    assert.ok(r.engine.tensionAt(r.landing + 1) > 0); // and lets go slowly
+    assert.equal(r.engine.tensionAt(r.landing + 5), 0);
   }
   assert.ok(big.engine.tensionAt(big.landing) > small.engine.tensionAt(small.landing) + 0.4);
   assert.ok(big.engine.tensionAt(big.landing) > 0.95);
@@ -207,10 +208,11 @@ test('a reveal builds up with the jump and lands on the downbeat', () => {
 
 test('a reveal that moves nobody lets the tension go', () => {
   const same = playReveal(0, { delta: 0 });
-  assert.equal(same.engine.resync.step, 32); // deceptive cadence: on to the next chord
-  const better = playReveal(0, { delta: 12 });
-  assert.equal(better.engine.resync.step, 0);
-  same.run(2);
+  assert.equal(same.engine.resync.step, null); // the groove keeps its place in the bar
+  const step = same.engine.step;
+  same.run(0.3);
+  assert.ok(same.engine.step !== step && same.engine.step < step + 8);
+  same.run(5);
   assert.equal(same.engine.mode, 'groove');
   assert.equal(same.engine.tensionAt(same.state.now), 0);
   assert.ok(same.created < playReveal(1).created);
@@ -305,4 +307,19 @@ test('a selection eases into the hold instead of cutting the groove', () => {
   assert.ok(count(at + 0.2, at + 1.2) > before * 0.75, 'the groove is still there a second into the hold');
   assert.ok(count(at + 3.5, at + 4.5) > before * 0.4, 'and only thinned once the hold has settled');
   assert.ok(engine.settle === 1);
+});
+
+test('what a hold added carries over a landing into the next hold', () => {
+  const r = playReveal(3);
+  r.run(r.landing - r.state.now + 0.5);
+  assert.equal(r.engine.mode, 'groove');
+  const settle = r.engine.settle;
+  const tension = r.engine.tensionAt(r.state.now);
+  assert.ok(settle > 0.6, `the clock and the strings are still fading: ${settle}`);
+  assert.ok(tension > 0.3);
+  // The next selection builds on what is left instead of starting over.
+  r.engine.scene({ intensity: 0.55, hold: true });
+  assert.ok(r.engine.tensionAt(r.state.now + 1) >= tension - 1e-9);
+  r.run(0.5);
+  assert.ok(r.engine.settle > settle);
 });
