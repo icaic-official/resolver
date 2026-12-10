@@ -181,7 +181,7 @@ Each press of Space is one step:
 7. **Best scores**: two steps per task, in task order. The first goes to the top of the board and highlights
    the task's column; the second runs a light down the column from the top row, slowing as it goes and
    scrolling the board along, to the participant with the overall best final score on that task (the highest
-   on the board on a tie), who is spotlit (all of them on a tie), and a ★ badge with the task letter pops in
+   on the board on a tie), who is spotlit (all of them on a tie), and a gold hexagon badge with the task letter and a star pops in
    next to their name. Undo on a highlighted column only removes the highlight. Badges stack. Tasks where nobody scored above `0` are skipped.
 8. **Medals**: the final standings with gold, silver and bronze.
 

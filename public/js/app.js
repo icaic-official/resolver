@@ -677,8 +677,18 @@ function popGaps(n, avg) {
   return gaps;
 }
 
+/** A gold hexagon with the task letter, an inner outline and a star on its top right corner. */
+function badgeSvg(alias) {
+  return `<svg viewBox="0 0 110 116" aria-hidden="true">`
+    + `<polygon class="hex" points="52,12 95.3,37 95.3,87 52,112 8.7,87 8.7,37"/>`
+    + `<polygon class="hex-in" points="52,24 84.9,43 84.9,81 52,100 19.1,81 19.1,43"/>`
+    + `<text x="52" y="63">${esc(alias)}</text>`
+    + `<polygon class="star" points="90.0,1.0 94.4,12.9 107.1,13.4 97.1,21.3 100.6,33.6 90.0,26.5 79.4,33.6 82.9,21.3 72.9,13.4 85.6,12.9"/>`
+    + `</svg>`;
+}
+
 /**
- * Best-score badges (★ and the task letter) next to the team name, one per task, stacking. The badge for the task being
+ * Best-score badges (a gold hexagon with the task letter) next to the team name, one per task, stacking. The badge for the task being
  * announced pops in; badges are only rebuilt when they change so the animation plays once.
  */
 function drawBadges(ui, aliases, popAlias) {
@@ -687,7 +697,7 @@ function drawBadges(ui, aliases, popAlias) {
   ui.badgeKey = k;
   ui.badges.innerHTML = aliases.map((alias) => {
     const p = model.problems.find((x) => x.alias === alias);
-    return `<span class="badge${alias === popAlias ? ' pop' : ''}" title="Best score: ${esc(p?.name || alias)}"><b>★</b>${esc(alias)}</span>`;
+    return `<span class="badge${alias === popAlias ? ' pop' : ''}" title="Best score: ${esc(p?.name || alias)}">${badgeSvg(alias)}</span>`;
   }).join('');
 }
 
