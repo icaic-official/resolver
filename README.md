@@ -63,12 +63,14 @@ object rather than an array) is also accepted.
 ### Scicomm Reference Scores (CSV / TSV)
 
 A second file, loaded under **Scicomm Reference Scores** in the admin page, gives the baseline (`Min_Score`)
-and Scientific Committee (`SC_Score`) results that the scores are normalized against, one row per task and
-separately for the validation and the test data.
+and Scientific Committee (`SC_Score`) results that the scores are normalized against, one row per task and contest,
+separately for the validation and the test data. One file holds the tasks of both the team and the individual
+contest; the resolver uses the rows of the **Contest** type selected in the admin page.
 
 | Column | Required | Description |
 |---|---|---|
 | `ps_letter` | Yes | Task alias, matching `problem` in the submissions JSON (case-insensitive). |
+| `contest` | Yes | `team` or `individual`: the contest the task belongs to. |
 | `ps_name` | No | Task name, shown under the task letter. |
 | `direction (better)` | Yes | `higher` or `lower`: which raw metric values are better. |
 | `Min_Score (validation)`, `SC_Score (validation)` | Yes | Baseline and SC metric on the validation data; normalize `publicScore`. |
@@ -79,9 +81,10 @@ score. (A lower-is-better row written already negated, in the rules' higher-is-b
 The SC score must beat the Min score on both data sets, otherwise the file is rejected.
 
 ```csv
-ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)
-A,Image Classification,higher,0.60,0.95,0.58,0.93
-B,Tabular Regression,lower,5.0,2.0,5.2,2.1
+ps_letter,contest,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)
+A,team,Image Classification,higher,0.60,0.95,0.58,0.93
+B,team,Tabular Regression,lower,5.0,2.0,5.2,2.1
+A,individual,Text Classification,higher,0.70,0.90,0.68,0.88
 ```
 
 The reference scores are stored with the settings in the browser, so they stay in place when another

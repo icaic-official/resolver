@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = {
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
-  referenceScores: [],       // Scicomm Reference Scores per task: { alias, name, direction, valMin, valSc, testMin, testSc } (raw metrics)
+  referenceScores: [],       // Scicomm Reference Scores per task and contest: { alias, contest, name, direction, valMin, valSc, testMin, testSc } (raw metrics)
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   autoplayMs: 1200,
@@ -82,6 +82,10 @@ export const CONTEST_TYPES = {
 };
 
 export const normContestType = (t) => (t === 'individual' ? 'individual' : 'team');
+
+/** The reference scores of one contest type; rows without a contest (older files) apply to both. */
+export const referencesForContest = (refs, contestType) => (Array.isArray(refs) ? refs : [])
+  .filter((r) => r && (!r.contest || normContestType(r.contest) === normContestType(contestType)));
 
 export const contestYear = (year, now = new Date()) => String(year ?? '').trim() || String(now.getFullYear());
 
@@ -226,11 +230,12 @@ export function buildModel(data, settingsIn = {}) {
   const names = parseNameOverrides(settings.nameOverrides);
   // Per-task normalization references, most specific first: the "icaicTasks" lines (only honored
   // when passed in directly, by tests), the Scicomm Reference Scores loaded in the admin page
-  // (separate Min/SC scores for the validation and the test data), then the data's own
+  // (separate Min/SC scores for the validation and the test data; only the rows of the chosen
+  // contest type), then the data's own
   // baseline/sc (demo data), which serve both stages.
   const icaicOverrides = parseIcaicTasks(settingsIn.icaicTasks);
   const references = new Map();
-  for (const r of Array.isArray(settings.referenceScores) ? settings.referenceScores : []) {
+  for (const r of referencesForContest(settings.referenceScores, settings.contestType)) {
     if (r && r.alias != null) references.set(String(r.alias).trim().toLowerCase(), r);
   }
   const referenceFor = (alias) => references.get(String(alias).trim().toLowerCase());

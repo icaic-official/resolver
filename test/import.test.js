@@ -134,26 +134,31 @@ test('demo generator produces flagged submissions before and after a 4h freeze',
 test('parseReferenceScoresCsv reads per-stage Min and SC scores as raw metrics', () => {
   const { references, warnings } = parseReferenceScoresCsv([
     REFERENCE_SCORES_HEADER,
-    'A,Image Classification,higher,0.60,0.95,0.55,0.90',
-    'B,"Tabular, Regression",Lower,5,2,6,3',
-    'C,Converted,lower,-5,-2,-6,-3',
+    'A,team,Image Classification,higher,0.60,0.95,0.55,0.90',
+    'B,Team,"Tabular, Regression",Lower,5,2,6,3',
+    'C,team,Converted,lower,-5,-2,-6,-3',
+    'A,individual,Solo Task,higher,0.1,0.2,0.3,0.4',
   ].join('\n'));
   assert.deepEqual(references, [
-    { alias: 'A', name: 'Image Classification', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.55, testSc: 0.90 },
-    { alias: 'B', name: 'Tabular, Regression', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
-    { alias: 'C', name: 'Converted', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+    { alias: 'A', contest: 'team', name: 'Image Classification', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.55, testSc: 0.90 },
+    { alias: 'B', contest: 'team', name: 'Tabular, Regression', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+    { alias: 'C', contest: 'team', name: 'Converted', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+    { alias: 'A', contest: 'individual', name: 'Solo Task', direction: 'higher', valMin: 0.1, valSc: 0.2, testMin: 0.3, testSc: 0.4 },
   ]);
   assert.equal(warnings.length, 2);
 });
 
 test('parseReferenceScoresCsv rejects missing columns, bad values and an SC score that does not beat Min', () => {
-  assert.throws(() => parseReferenceScoresCsv('ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation)\nA,x,higher,1,2'),
+  assert.throws(() => parseReferenceScoresCsv('ps_letter,contest,ps_name,direction (better),Min_Score (validation),SC_Score (validation)\nA,team,x,higher,1,2'),
     /missing required column\(s\): Min_Score \(test\), SC_Score \(test\)/);
-  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,sideways,1,2,1,2`), /unrecognized direction/);
-  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,,1,2`), /SC_Score \(validation\) for task A is missing/);
-  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,2,2,1`), /test SC score for task A \(1\) must be higher/);
-  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,lower,2,5,5,2`), /validation SC score for task A \(5\) must be lower/);
-  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,2,1,2\na,y,higher,1,2,1,2`), /more than once/);
+  assert.throws(() => parseReferenceScoresCsv('ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)\nA,x,higher,1,2,1,2'),
+    /missing required column\(s\): contest/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,mixed,x,higher,1,2,1,2`), /unrecognized contest "mixed"/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,sideways,1,2,1,2`), /unrecognized direction/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,higher,1,,1,2`), /SC_Score \(validation\) for task A is missing/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,higher,1,2,2,1`), /test SC score for task A \(1\) must be higher/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,lower,2,5,5,2`), /validation SC score for task A \(5\) must be lower/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,team,x,higher,1,2,1,2\na,team,y,higher,1,2,1,2`), /more than once for the team contest/);
   assert.throws(() => parseReferenceScoresCsv(REFERENCE_SCORES_HEADER), /no task rows/);
 });
 

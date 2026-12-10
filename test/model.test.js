@@ -655,3 +655,17 @@ test('ICAIC final result: the raw test score held at the end is the best one amo
     }
   }
 });
+
+test('Scicomm reference scores apply only to their own contest type', () => {
+  const referenceScores = [
+    { alias: 'A', contest: 'team', name: 'Team A', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.50, testSc: 0.90 },
+    { alias: 'A', contest: 'individual', name: 'Solo A', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+  ];
+  const data = icaicContest([sub(1, 'A', 10, 0.85, 0.80, true)]);
+  const team = buildModel(data, { freezeMinutes: HOUR4, referenceScores, contestType: 'team' });
+  const solo = buildModel(data, { freezeMinutes: HOUR4, referenceScores, contestType: 'individual' });
+  assert.equal(team.problems[0].name, 'Team A');
+  assert.equal(solo.problems[0].name, 'Solo A');
+  assert.equal(team.icaic.A.direction, 'higher');
+  assert.equal(solo.icaic.A.direction, 'lower');
+});

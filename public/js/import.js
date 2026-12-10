@@ -138,7 +138,7 @@ function slugify(str) {
   return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 }
 
-export const REFERENCE_SCORES_HEADER = 'ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)';
+export const REFERENCE_SCORES_HEADER = 'ps_letter,contest,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)';
 
 function parseDirection(raw) {
   const s = String(raw ?? '').trim().toLowerCase();
@@ -150,20 +150,22 @@ function parseDirection(raw) {
 /**
  * Parses the Scicomm Reference Scores CSV: one row per task with the baseline (Min_Score) and the
  * Scientific Committee (SC_Score) results on the validation and on the test data.
- * Columns: ps_letter, ps_name, direction (better), Min_Score (validation), SC_Score (validation),
- * Min_Score (test), SC_Score (test). Headers are matched ignoring case, spaces and punctuation;
- * ps_name is optional.
+ * Columns: ps_letter, contest, ps_name, direction (better), Min_Score (validation),
+ * SC_Score (validation), Min_Score (test), SC_Score (test). Headers are matched ignoring case, spaces
+ * and punctuation; ps_name is optional. `contest` is "team" or "individual": the file holds the tasks
+ * of both contests, and the resolver uses the rows of the contest type chosen in the admin page.
  *
  * Scores are the raw metrics, as in the submissions file: for a lower-is-better task the SC score
  * is below the Min score. A lower-is-better row already written in the rules' higher-is-better
  * form (negated, so SC above Min and neither positive) is accepted and converted back.
- * Returns { references: [{ alias, name, direction, valMin, valSc, testMin, testSc }], warnings }.
+ * Returns { references: [{ alias, contest, name, direction, valMin, valSc, testMin, testSc }], warnings }.
  */
 export function parseReferenceScoresCsv(text) {
   const { headers: rawHeaders, rows } = parseCsv(text);
   const headers = rawHeaders.map((h) => h.replace(/[^a-z0-9]+/g, ''));
   const cols = {
     alias: colIndex(headers, 'psletter'),
+    contest: colIndex(headers, 'contest', 'contesttype'),
     name: colIndex(headers, 'psname'),
     direction: colIndex(headers, 'directionbetter', 'direction'),
     valMin: colIndex(headers, 'minscorevalidation'),
@@ -172,7 +174,7 @@ export function parseReferenceScoresCsv(text) {
     testSc: colIndex(headers, 'scscoretest'),
   };
   const labels = {
-    alias: 'ps_letter', direction: 'direction (better)',
+    alias: 'ps_letter', contest: 'contest', direction: 'direction (better)',
     valMin: 'Min_Score (validation)', valSc: 'SC_Score (validation)',
     testMin: 'Min_Score (test)', testSc: 'SC_Score (test)',
   };
@@ -187,8 +189,14 @@ export function parseReferenceScoresCsv(text) {
   for (const { line, cells } of rows) {
     const alias = (cells[cols.alias] || '').trim();
     if (!alias) throw new Error(`Line ${line}: missing ps_letter.`);
-    if (seen.has(alias.toLowerCase())) throw new Error(`Line ${line}: task ${alias} is listed more than once.`);
-    seen.add(alias.toLowerCase());
+    const contestRaw = (cells[cols.contest] || '').trim();
+    const contest = contestRaw.toLowerCase();
+    if (contest !== 'team' && contest !== 'individual') {
+      throw new Error(`Line ${line}: unrecognized contest "${contestRaw}" for task ${alias}. Use "team" or "individual".`);
+    }
+    const key = `${contest}:${alias.toLowerCase()}`;
+    if (seen.has(key)) throw new Error(`Line ${line}: task ${alias} is listed more than once for the ${contest} contest.`);
+    seen.add(key);
 
     const direction = parseDirection(cells[cols.direction]);
     if (!direction) {
@@ -201,7 +209,7 @@ export function parseReferenceScoresCsv(text) {
       }
       return parsed.value;
     };
-    const ref = { alias, name: cols.name !== -1 ? (cells[cols.name] || '').trim() : '', direction };
+    const ref = { alias, contest, name: cols.name !== -1 ? (cells[cols.name] || '').trim() : '', direction };
     for (const [stage, label] of [['val', 'validation'], ['test', 'test']]) {
       let min = number(`${stage}Min`);
       let sc = number(`${stage}Sc`);

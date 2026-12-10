@@ -1,5 +1,5 @@
 import { parseSubmissionsJson, parseReferenceScoresCsv } from './import.js';
-import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
+import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings, referencesForContest } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +16,12 @@ function renderHeadingDefaults() {
   $('titleOverride').placeholder = h.defaultTitle;
   $('subtitleOverride').placeholder = h.defaultSubtitle;
 }
-for (const input of contestTypeInputs) input.addEventListener('change', renderHeadingDefaults);
+for (const input of contestTypeInputs) {
+  input.addEventListener('change', () => {
+    renderHeadingDefaults();
+    renderReferences();
+  });
+}
 $('year').addEventListener('input', renderHeadingDefaults);
 
 function setStatus(el, text, kind = '') {
@@ -54,16 +59,22 @@ function renderDataStatus() {
 
 const taskList = (aliases) => `${aliases.length === 1 ? 'task' : 'tasks'} ${aliases.join(', ')}`;
 
-// The loaded Scicomm Reference Scores, checked against the tasks of the loaded submissions.
+// The loaded Scicomm Reference Scores of the contest type selected above, checked against the
+// tasks of the loaded submissions.
 function renderReferences(notes = []) {
-  const refs = Array.isArray(state?.settings?.referenceScores) ? state.settings.referenceScores : [];
+  const all = Array.isArray(state?.settings?.referenceScores) ? state.settings.referenceScores : [];
+  const type = selectedContestType();
+  const label = CONTEST_TYPES[type].label.toLowerCase();
+  const refs = referencesForContest(all, type);
   const table = $('referenceTable');
   const body = table.tBodies[0];
   body.replaceChildren();
   table.hidden = !refs.length;
-  $('clearReference').hidden = !refs.length;
+  $('clearReference').hidden = !all.length;
   if (!refs.length) {
-    setStatus($('referenceStatus'), 'No reference scores loaded: raw scores are used as points, without normalisation.');
+    setStatus($('referenceStatus'), all.length
+      ? `No reference scores for the ${label} contest in the loaded file: raw scores are used as points, without normalisation.`
+      : 'No reference scores loaded: raw scores are used as points, without normalisation.', all.length ? 'error' : '');
     return;
   }
   const problems = state.data?.problems || [];
@@ -79,7 +90,8 @@ function renderReferences(notes = []) {
     tr.insertCell().textContent = r.direction === 'lower' ? 'Lower' : 'Higher';
     for (const k of ['valMin', 'valSc', 'testMin', 'testSc']) tr.insertCell().textContent = String(r[k]);
   }
-  const parts = [`Reference scores loaded for ${taskList(refs.map((r) => r.alias))}`];
+  const parts = [`${CONTEST_TYPES[type].label} contest reference scores loaded for ${taskList(refs.map((r) => r.alias))}`];
+  if (type !== normContestType(state.settings?.contestType)) parts.push('Save the contest type above to use them in the resolver');
   const missing = problems.filter((p) => !covered.has(String(p.alias).toLowerCase())).map((p) => p.alias);
   const unused = refs.filter((r) => problems.length && !known.has(String(r.alias).toLowerCase())).map((r) => r.alias);
   if (missing.length) parts.push(`Missing for ${taskList(missing)} of the loaded submissions (raw scores used as points)`);
