@@ -182,7 +182,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
 * Without reference scores for a task, its raw value is used as `0–100` points (the admin page says so).
 * Only flagged submissions count towards the final ranking; there is no automatic selection. A task score is the
   highest normalized test score among the participant's flagged submissions on that task, those after the
-  freeze included, whatever their `valScore` (the earlier one if two have the same test score). Failed or
+  freeze included, whatever their `valScore` (the earlier one if two have the same test score; between submissions that normalize to the same score, such
+  as two below the baseline that both get `0`, the raw score debug mode shows is the best of them). Failed or
   unscored flagged submissions
   receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.
 * Full IEEE 754 double precision is used for normalization, summation, ranking and medal boundaries; scores

@@ -389,14 +389,27 @@ function takesOver(f, held) {
 }
 
 /**
+ * Between flagged submissions with the same normalized score (both below the baseline and on 0,
+ * for one), the standing shows the best raw metric: `f`'s replaces the one `held` when it is
+ * better. The score and the time of the standing stay as they are, so nothing moves on the board.
+ */
+function takeBetterRaw(f, held) {
+  if (f.score !== held.score || f.x == null || (held.x != null && f.x <= held.x)) return;
+  held.raw = f.raw;
+  held.x = f.x;
+}
+
+/**
  * Per-team ICAIC data:
  *  val[alias]     – best validation result before the freeze: { raw, x, norm, ms } or null
- *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw },
- *                   score being the normalized test score (0 for a failed or unscored run) and
- *                   raw the test metric it comes from (null for such a run)
+ *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw, x },
+ *                   score being the normalized test score (0 for a failed or unscored run), raw
+ *                   the test metric it comes from and x that metric as higher is better (both
+ *                   null for such a run)
  *  pre[alias]     – standing from the flagged submissions before the freeze, the one with the
- *                   highest test score among them (see takesOver): { has, score, ms, raw }, raw
- *                   being the metric behind the score (for a score of 0, the first one there is)
+ *                   highest test score among them (see takesOver): { has, score, ms, raw, x }, raw
+ *                   being the best metric among the flagged submissions with that score, those
+ *                   after the freeze included (see takeBetterRaw)
  *  valAll[alias]  – best validation result among the flagged submissions of the whole contest,
  *                   those after the freeze included, normalized over all of them:
  *                   { raw, x, norm, ms } or null
@@ -413,7 +426,7 @@ function icaicTeam(model, t) {
     const cfg = model.icaic[p.alias];
     let best = null, bestAll = null;
     const list = [];
-    let before = { has: false, score: 0, ms: null, raw: null };
+    let before = { has: false, score: 0, ms: null, raw: null, x: null };
     for (const s of t.subs[p.alias]) {
       const valid = isValidVerdict(s.verdict);
       if (valid && s.valScore != null) {
@@ -424,12 +437,13 @@ function icaicTeam(model, t) {
       }
       if (!s.flagged) continue;
       const raw = valid && s.testScore != null ? s.testScore : null;
-      const score = raw != null ? icaicNorm(cfg.test, toHigherIsBetter(raw, cfg.direction)) : 0;
-      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw };
+      const x = raw != null ? toHigherIsBetter(raw, cfg.direction) : null;
+      const score = raw != null ? icaicNorm(cfg.test, x) : 0;
+      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw, x };
       list.push(f);
       if (s.frozen) continue;
-      if (takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw };
-      else if (before.raw == null) before.raw = raw;
+      if (takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw, x };
+      else takeBetterRaw(f, before);
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
     valAll[p.alias] = bestAll ? { ...bestAll, norm: icaicNorm(cfg.valAll, bestAll.x) } : null;
@@ -470,7 +484,7 @@ function buildIcaicSteps(model) {
   const cur = new Map();
   for (const team of model.teams) {
     for (const p of problems) {
-      cur.set(key(team.id, p.alias), { ...team.icaic.pre[p.alias] });
+      cur.set(key(team.id, p.alias), team.icaic.pre[p.alias]);
       for (const f of team.icaic.flagged[p.alias]) if (f.frozen) events.push({ team, alias: p.alias, f });
     }
   }
@@ -480,9 +494,10 @@ function buildIcaicSteps(model) {
     const before = cur.get(k);
     // The team's result is its highest test score among its flagged submissions: one that does
     // not score higher than the result held is skipped. A team's first flagged result on a task
-    // is always shown, even when it scores 0.
-    if (!takesOver(f, before)) continue;
-    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw };
+    // is always shown, even when it scores 0. A skipped one with the same score and a better raw
+    // metric only gives the result held that metric.
+    if (!takesOver(f, before)) { takeBetterRaw(f, before); continue; }
+    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw, x: f.x };
     cur.set(k, after);
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }

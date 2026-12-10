@@ -579,3 +579,34 @@ test('ICAIC task result: two flagged submissions with the same valScore, the hig
   r.setPos(m.steps.length);
   assert.deepEqual(raws(), { X: 0.85, Y: 0.82, Z: 0.90, W: 2.9 });
 });
+
+test('ICAIC task result: between flagged submissions with the same score, the best raw metric is the one shown', () => {
+  // Task C, test Min 9.6 and SC 73.465: both of X's flagged submissions are below the baseline.
+  const m = buildModel(icaicContest([
+    sub(1, 'C', 254, 13.1893, 5.9069, true),
+    sub(1, 'C', 258, 13.1893, 6.3764, true),
+    // Y: the same, one on each side of the freeze; Z: across two reveals; W: lower is better on B
+    sub(2, 'C', 100, 12, 5.5, true),
+    sub(2, 'C', 250, 12, 7.5, true),
+    sub(3, 'C', 252, 11, 4, true),
+    sub(3, 'C', 256, 11, 8, true),
+    sub(3, 'C', 257, 11, 6, true),
+    sub(4, 'B', 110, 3, 7.5, true),
+    sub(4, 'B', 120, 3, 6.5, true),
+    sub(4, 'B', 130, 3, null, true, { verdict: 'RE' }),
+  ]), {
+    freezeMinutes: HOUR4,
+    referenceScores: [
+      { alias: 'B', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+      { alias: 'C', direction: 'higher', valMin: 10.6, valSc: 74.79, testMin: 9.6, testSc: 73.465 },
+    ],
+  });
+  // Nothing but each team's first result after the freeze is a step.
+  assert.deepEqual(m.steps.filter((s) => s.type === 'reveal').map((s) => [s.teamId, s.timeMs]),
+    [[3, min(252)], [1, min(254)]]);
+  const r = new StagedResolver(m);
+  r.setPos(m.steps.length);
+  const cells = Object.fromEntries(r.view().rows.map((x) => [x.team.name, x.cells[x.team.name === 'W' ? 'B' : 'C']]));
+  assert.deepEqual(Object.values(cells).map((c) => c.score), [0, 0, 0, 0]);
+  assert.deepEqual([cells.X.raw, cells.Y.raw, cells.Z.raw, cells.W.raw], [6.3764, 7.5, 8, 6.5]);
+});
