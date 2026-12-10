@@ -105,16 +105,14 @@ html, body {
   font-size: 1em; font-weight: 700; line-height: calc(var(--fs-l) * 1.08); letter-spacing: -.015em;
   color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
-/* The data set and the note keep their lines when empty, so the board under them does not move. */
+/* The data set keeps its line when empty, so the board under it does not move. */
 .dataset { font-size: calc(var(--fs-s) * 1.2); font-weight: 500; line-height: 1.2; min-height: 1.2em; color: var(--muted); }
-.phase-note { font-size: var(--fs-s); font-weight: 600; color: var(--nus-orange-soft); min-height: 1.2em; line-height: 1.2; }
-.phase-note b { color: var(--text); }
 
 /* ── layout ── */
 .main {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: minmax(0, 1fr);
-  padding: 0 3.6vw 2vh;
+  padding: 0 3.6vw 1vh;
 }
 .board { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
@@ -402,6 +400,28 @@ html, body {
   color: #1e1b4b; background: #c4b5fd;
 }
 
+/* ── foot: a bar that fills as the reveals go, and beside it how many are left (then the task
+   whose best score is announced, and the final standings). It keeps its height when empty. ── */
+.foot {
+  flex: none; display: flex; align-items: center; gap: 2vw;
+  padding: .4vh 3.6vw 1.8vh; min-height: calc(var(--fs-s) * 1.5 + 2.2vh);
+}
+.progress {
+  flex: 1; height: max(8px, 1.3vh); border-radius: 99px; overflow: hidden;
+  background: rgba(133, 159, 255, 0.18); transition: opacity .3s;
+}
+.progress.off { opacity: 0; }
+.progress i {
+  display: block; height: 100%; width: 0; border-radius: 99px;
+  background: linear-gradient(to right, var(--nus-orange), var(--nus-orange-soft));
+  transition: width .5s ease;
+}
+.phase-note {
+  flex: none; min-width: 12em; text-align: right; white-space: nowrap;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; line-height: 1.2; color: var(--nus-orange-soft);
+}
+.phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; }
+
 /* ── empty state ── */
 .empty {
   position: fixed; inset: 0; z-index: 5;
@@ -412,6 +432,6 @@ html, body {
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .fill {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .fill, .no-anim .progress i {
   transition: none !important;
 }

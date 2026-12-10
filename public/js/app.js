@@ -391,7 +391,8 @@ function moveDirs(prev, cur) {
 }
 
 /**
- * The phase shown in the middle of the header, with the data set under it:
+ * The phase shown in the middle of the header, with the data set under it, and the note and
+ * the progress of the reveals for the bottom of the screen:
  *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
  *  (Normalised Test Set), with the reveals still to come, the best score being announced or the
@@ -401,31 +402,34 @@ function phaseInfo(cur) {
   const { pos } = cur;
   const steps = resolver.steps;
   const letters = (n) => model.problems.slice(0, n).map((p) => p.alias).join(' + ');
-  if (pos === 0) return { phase: 'Alphabetical Order', set: '', note: '' };
+  if (pos === 0) return { phase: 'Alphabetical Order', set: '', note: '', progress: null };
   const step = steps[pos - 1];
   if (step.type === 'val') {
     return {
       phase: `Pre-Scoreboard Freeze: Problem ${letters(step.shown)}`,
       set: `${step.raw ? 'Unnormalised' : 'Normalised'} Validation Set`,
       note: '',
+      progress: null,
     };
   }
   const set = 'Normalised Test Set';
   const revealsLeft = steps.slice(pos).filter((s) => s.type === 'reveal').length;
+  const revealsTotal = steps.filter((s) => s.type === 'reveal').length;
+  const progress = revealsTotal ? { done: revealsTotal - revealsLeft, total: revealsTotal } : null;
   const leftNote = revealsLeft ? `<b>${revealsLeft}</b> ${revealsLeft === 1 ? 'reveal' : 'reveals'} left` : '';
   if (step.type === 'promote') {
-    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, set, note: leftNote };
+    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, set, note: leftNote, progress };
   }
   const best = selectedBest() || (step.type === 'best' ? step : null);
   let note = leftNote;
   if (best) note = `Best score: Problem ${esc(best.alias)}`;
   else if (step.type === 'medals') note = 'Final standings';
   else if (step.type === 'reveal' && !revealsLeft) note = 'All submissions revealed';
-  return { phase: 'After Scoreboard Freeze', set, note };
+  return { phase: 'After Scoreboard Freeze', set, note, progress };
 }
 
 function drawStatus(cur) {
-  const { phase, set, note } = phaseInfo(cur);
+  const { phase, set, note, progress } = phaseInfo(cur);
   const el = $('phase');
   if (el.textContent !== phase) el.textContent = phase;
   // The phase stays on one line, in a smaller size when it is too long for the header, so the
@@ -437,6 +441,14 @@ function drawStatus(cur) {
   if (setEl.textContent !== set) setEl.textContent = set;
   const noteEl = $('phaseNote');
   if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
+  // The bar at the bottom fills as the flagged submissions are revealed; it only shows once they are.
+  const bar = $('progress');
+  bar.classList.toggle('off', !progress);
+  if (progress) {
+    bar.setAttribute('aria-valuemax', progress.total);
+    bar.setAttribute('aria-valuenow', progress.done);
+    $('progressFill').style.width = `${(progress.done / progress.total) * 100}%`;
+  }
 }
 
 /**

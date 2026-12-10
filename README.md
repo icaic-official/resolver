@@ -119,8 +119,9 @@ The best scores and the medals advance on Space only; autoplay stops before them
 
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
 A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
-Normalised Validation Set or Normalised Test Set), and, once the test scores are shown, how many reveals are
-left (then the task whose best score is announced, and the final standings).
+Normalised Validation Set or Normalised Test Set). Once the test scores are shown, the bottom of the screen
+has a bar that fills as the reveals go and, at its right, how many reveals are left (then the task whose best
+score is announced, and the final standings).
 
 Sound effects are synthesized in the browser (no audio files): a whoosh while a whole-board stage sorts, and
 slot-machine clicks while a revealed participant overtakes others, one per row and slowing down with it,
