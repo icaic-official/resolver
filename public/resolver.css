@@ -244,7 +244,8 @@ html, body {
   background: rgba(255, 255, 255, 0.032); color: #c7d5f0; overflow: hidden;
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
-.c-prob .m, .c-prob .s { position: relative; z-index: 1; }
+.c-prob .m, .c-prob .s, .c-prob .r { position: relative; z-index: 1; }
+.c-prob .r { display: none; }
 .c-prob .s { font-size: .6em; opacity: .82; margin-top: 1px; }
 .c-prob .s:empty { display: none; }
 .c-prob .fill {
@@ -302,11 +303,24 @@ html, body {
   35% { transform: scale(1); filter: none; }
 }
 
-/* ── debug mode: validation score under every task cell, validation total before the score ── */
+/* ── debug mode: validation score under every task cell, validation total before the score.
+   Each cell is two rows (its own score, the validation score) of two columns (normalized, raw). ── */
 .debug .c-valtotal { display: block; }
 .debug .row.head .c-valtotal { color: #c4b5fd; font-size: 1em; }
-.debug .team-row .c-prob { font-size: min(calc(var(--u) * .31), calc(var(--cellw) * .19)); }
+.debug .team-row .c-prob {
+  display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch); justify-content: center; align-content: center;
+  align-items: baseline; column-gap: .5em;
+  font-size: min(calc(var(--u) * .31), calc(var(--cellw) / var(--cellem, 8)));
+}
+.debug .c-prob .m { grid-area: 1 / 1; justify-self: end; }
+.debug .c-prob .mr { grid-area: 1 / 2; }
+.debug .c-prob .s { grid-area: 2 / 1; justify-self: end; }
+.debug .c-prob .sr { grid-area: 2 / 2; }
+/* The first stage's score is the raw one itself, and a result still to be revealed has neither. */
+.debug .c-prob.raw .m, .debug .c-prob.pending .m { grid-column: 1 / -1; justify-self: center; }
 .debug .c-prob .s { color: #c4b5fd; opacity: 1; white-space: nowrap; font-size: .84em; word-spacing: .2em; margin-top: 0; }
+.debug .c-prob .r { display: block; justify-self: start; white-space: nowrap; font-size: .84em; font-weight: 600; opacity: .72; }
+.debug .c-prob .sr { color: #c4b5fd; }
 .debug .c-prob .fill { display: none; }
 .debug .titles::after {
   content: "Debug"; display: inline-block; margin-top: .6vh; padding: .1em .6em; border-radius: 999px;

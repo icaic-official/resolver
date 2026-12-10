@@ -381,9 +381,11 @@ function icaicNorm(stage, x) {
 /**
  * Per-team ICAIC data:
  *  val[alias]     – best validation result before the freeze: { raw, x, norm, ms } or null
- *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score },
- *                   score being the normalized test score (0 for a failed or unscored run)
- *  pre[alias]     – standing from the flagged submissions before the freeze: { has, score, ms }
+ *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw },
+ *                   score being the normalized test score (0 for a failed or unscored run) and
+ *                   raw the test metric it comes from (null for such a run)
+ *  pre[alias]     – standing from the flagged submissions before the freeze: { has, score, ms, raw },
+ *                   raw being the metric behind the score (for a score of 0, the first one there is)
  *  valAll[alias]  – best validation result of the whole contest, submissions after the freeze
  *                   included, normalized over all of them: { raw, x, norm, ms } or null
  *  valTotal       – sum of valAll[alias].norm over all tasks, and valTimeMs the summed time of the
@@ -399,7 +401,7 @@ function icaicTeam(model, t) {
     const cfg = model.icaic[p.alias];
     let best = null, bestAll = null;
     const list = [];
-    const before = { has: false, score: 0, ms: null };
+    const before = { has: false, score: 0, ms: null, raw: null };
     for (const s of t.subs[p.alias]) {
       const valid = isValidVerdict(s.verdict);
       if (valid && s.valScore != null) {
@@ -409,13 +411,13 @@ function icaicTeam(model, t) {
         if (!bestAll || x > bestAll.x) bestAll = { raw: s.valScore, x, ms: s.timeMs };
       }
       if (!s.flagged) continue;
-      const score = valid && s.testScore != null
-        ? icaicNorm(cfg.test, toHigherIsBetter(s.testScore, cfg.direction))
-        : 0;
-      list.push({ id: s.id, timeMs: s.timeMs, frozen: s.frozen, score });
+      const raw = valid && s.testScore != null ? s.testScore : null;
+      const score = raw != null ? icaicNorm(cfg.test, toHigherIsBetter(raw, cfg.direction)) : 0;
+      list.push({ id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw });
       if (s.frozen) continue;
       before.has = true;
-      if (score > before.score) { before.score = score; before.ms = s.timeMs; }
+      if (score > before.score) { before.score = score; before.ms = s.timeMs; before.raw = raw; }
+      else if (before.raw == null) before.raw = raw;
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
     valAll[p.alias] = bestAll ? { ...bestAll, norm: icaicNorm(cfg.valAll, bestAll.x) } : null;
@@ -467,8 +469,8 @@ function buildIcaicSteps(model) {
     // task is always shown, even when it scores 0.
     if (before.has && f.score <= before.score) continue;
     const after = f.score > before.score
-      ? { has: true, score: f.score, ms: f.timeMs }
-      : { has: true, score: before.score, ms: before.ms };
+      ? { has: true, score: f.score, ms: f.timeMs, raw: f.raw }
+      : { has: true, score: before.score, ms: before.ms, raw: before.raw ?? f.raw };
     cur.set(k, after);
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
@@ -495,7 +497,8 @@ function buildIcaicSteps(model) {
  * place and placeEnd are the first and last place of the range the team shares with those it
  * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs }) is null until the team has a
  * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
- * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none'.
+ * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
+ * raw being the metric the score was normalized from (null when there is none).
  */
 export function icaicView(model, pos = 0, steps = model.steps) {
   pos = Math.max(0, Math.min(steps.length, Math.floor(pos) || 0));
@@ -575,7 +578,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
         r.promoted = true;
         score += c.score;
         if (c.score > 0 && c.ms != null) totalTimeMs += c.ms;
-        r.cells[p.alias] = { kind: 'test', score: c.score, raw: null };
+        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null };
       } else {
         r.cells[p.alias] = { kind: pending.has(k) ? 'pending' : 'none', score: null, raw: null };
       }

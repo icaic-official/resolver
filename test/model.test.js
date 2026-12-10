@@ -176,6 +176,28 @@ test('ICAIC stage 6: teams with flagged submissions before the freeze move to th
   assert.deepEqual(Object.values(w.cells).map((c) => c.kind), ['pending', 'none', 'none']);
 });
 
+test('ICAIC cells carry the raw score their normalised one comes from (shown in debug mode)', () => {
+  const m = stagedFixture();
+  const raws = (pos) => Object.fromEntries(icaicView(m, pos).rows.map((r) => [r.team.name, Object.values(r.cells).map((c) => c.raw)]));
+  // Validation stages: the best valScore before the freeze of the tasks shown so far.
+  assert.deepEqual(raws(4), { X: [0.70, 0.85, 0.93], Y: [0.90, 0.70, 0.915], Z: [0.80, 0.78, 0.80], W: [null, null, null] });
+  // Test stages: the testScore of the flagged submission behind the cell, nothing while it is pending.
+  assert.deepEqual(raws(5), { X: [0.72, 0.85, null], Y: [0.80, null, 0.75], Z: [null, null, null], W: [null, null, null] });
+  // After the reveals: X keeps its 0.72 (the later 0.65 is worse), and W's failed run has no raw score.
+  assert.deepEqual(raws(8), { X: [0.72, 0.85, null], Y: [0.80, 0.90, 0.75], Z: [0.90, null, null], W: [null, null, null] });
+});
+
+test('ICAIC raw score of a flagged result that earns 0 points', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.50, 0.55, true),                      // below the baseline: 0 points, raw 0.55
+    sub(2, 'A', 20, 0.50, 0.99, true, { verdict: 'RE' }),   // a failed run first: no raw score yet
+    sub(2, 'A', 30, 0.50, 0.58, true),                      // then a scored one that earns 0 as well
+    sub(3, 'A', 40, 0.90, 0.90, true),
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  const v = icaicView(m, m.steps.findIndex((s) => s.type === 'promote') + 1);
+  assert.deepEqual(v.rows.map((r) => [r.team.name, r.cells.A.score > 0, r.cells.A.raw]), [['Z', true, 0.90], ['X', false, 0.55], ['Y', false, 0.58]]);
+});
+
 test('ICAIC stage 7: flagged submissions after the freeze are revealed one by one in time order, worse ones skipped', () => {
   const m = stagedFixture();
   const r = new StagedResolver(m);

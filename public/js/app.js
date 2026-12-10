@@ -103,7 +103,7 @@ function buildBoard() {
     const el = document.createElement('div');
     el.className = 'row team-row';
     el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span></div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="s"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
   }
@@ -127,11 +127,30 @@ function layout() {
   const total = Math.max(58, u * 2.6);
   const teamMin = Math.max(u * 4, w * 0.24);
   const valTotal = settings.debug ? total : 0;
-  // Debug cells are wider, for the validation score under the cell's own.
-  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 1.8 : 1.45), (w - place - total - valTotal - teamMin) / probs));
+  // Debug cells are wider, for the validation score under the cell's own and the raw value beside
+  // each of the two: `em` is the width they take, in units of the cell's font size.
+  const rawCh = settings.debug ? rawChars() : 0;
+  const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
+  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 1.45), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
+  root.setProperty('--cellem', em || 1);
+  root.setProperty('--rawch', rawCh);
   root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
+}
+
+/** Length of the longest raw score that debug mode can show. */
+function rawChars() {
+  let n = 1;
+  const count = (raw) => { if (raw != null) n = Math.max(n, formatScore(raw, true).length); };
+  for (const team of model.teams) {
+    for (const p of model.problems) {
+      count(team.icaic.val[p.alias]?.raw);
+      count(team.icaic.valAll[p.alias]?.raw);
+      for (const f of team.icaic.flagged[p.alias]) count(f.raw);
+    }
+  }
+  return n;
 }
 
 function esc(s) {
@@ -218,13 +237,21 @@ function draw(opts = {}) {
       }
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
-      // Debug: the task's normalized validation score over the whole contest, submissions after the
-      // freeze included, whatever the stage shows (raw on hover).
+      // Debug: the raw score beside the cell's normalized one, and under them the task's validation
+      // score over the whole contest, submissions after the freeze included, whatever the stage
+      // shows: normalized, then raw.
+      const [, mr, s, sr] = cell.children;
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;
+      const shownRaw = settings.debug && (c.kind === 'val' || c.kind === 'test') && c.raw != null ? formatScore(c.raw, true) : '';
       const sub = !settings.debug ? '' : v ? `val ${formatScore(v.norm)}` : 'val –';
-      const s = cell.children[1];
+      const subRaw = v ? formatScore(v.raw, true) : '';
+      if (mr.textContent !== shownRaw) mr.textContent = shownRaw;
       if (s.textContent !== sub) s.textContent = sub;
-      const tip = v ? `Validation: raw ${formatScore(v.raw, true)}, normalized ${formatScore(v.norm)}` : '';
+      if (sr.textContent !== subRaw) sr.textContent = subRaw;
+      const tips = [];
+      if (shownRaw) tips.push(`${c.kind === 'test' ? 'Test' : 'Validation at the freeze'}: normalized ${main}, raw ${shownRaw}`);
+      if (v) tips.push(`Validation, whole contest: normalized ${formatScore(v.norm)}, raw ${subRaw}`);
+      const tip = tips.join('\n');
       if (cell.title !== tip) cell.title = tip;
     });
   }

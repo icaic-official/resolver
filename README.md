@@ -114,10 +114,13 @@ Progress is saved in the browser's `localStorage`, so an accidental reload resum
 ### Debug mode
 
 The **Debug mode** checkbox on the admin page makes the resolver show, at every stage, each participant's
-normalized `valScore` under every task cell (the raw value is in the cell's tooltip) and a **Val total** column
-with their sum over all tasks. These are the validation scores of the whole contest, submissions after the
-freeze included: the values behind the validation order of the test stages, which breaks ties on the test
-result. (The validation stages themselves show the scores as they stood at the freeze, so the two can differ.)
+normalized `valScore` under every task cell and a **Val total** column with their sum over all tasks. These
+are the validation scores of the whole contest, submissions after the freeze included: the values behind the
+validation order of the test stages, which breaks ties on the test result. (The validation stages themselves
+show the scores as they stood at the freeze, so the two can differ.)
+Every score in a task cell also has the raw one it was normalized from to its right, in smaller type: the
+`valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
+the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
 It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
 the current step. A "Debug" tag under the title marks it; turn it off before presenting.
 
