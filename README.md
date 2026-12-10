@@ -101,6 +101,7 @@ submissions file is loaded; **Remove** clears them.
 |---|---|
 | Space / → / Enter / click | next step |
 | ← / Backspace | undo |
+| scroll wheel | scroll the leaderboard up / down (the next step snaps back) |
 | F | skip to the flagged standings, then past the remaining reveals |
 | A | autoplay on/off |
 | R R | restart |

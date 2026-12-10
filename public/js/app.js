@@ -16,6 +16,8 @@ let animGen = 0;
 let lastDrawOpts = {};
 let autoplay = false;
 let resetArmed = 0;
+let manualTop = null; // first visible row set with the scroll wheel; null follows the cursor
+let wheelAcc = 0;
 const rowEls = new Map();
 
 function setupModel() {
@@ -46,6 +48,7 @@ async function init() {
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
+  window.addEventListener('wheel', onWheel, { passive: false });
   document.addEventListener('click', (e) => { if (!e.target.closest('a, button') && !spaceOnly()) next(); });
 }
 
@@ -204,10 +207,12 @@ function draw(opts = {}) {
   let top = 0;
   const focusId = opts.moving ?? cursorId;
   if ('scrollTop' in opts) top = Math.min(maxScroll, Math.max(0, opts.scrollTop));
+  else if (manualTop != null) top = manualTop = Math.min(maxScroll, Math.max(0, manualTop));
   else if (focusId != null && pos.has(focusId)) top = Math.min(maxScroll, Math.max(0, pos.get(focusId) - Math.floor(visible * 0.7)));
   const rowsEl = $('rows');
   rowsEl.style.transitionDuration = opts.scrollMs != null ? `${opts.scrollMs}ms` : '';
   rowsEl.style.transitionTimingFunction = opts.scrollEase || '';
+  if (manualTop != null) { rowsEl.style.transitionDuration = '220ms'; rowsEl.style.transitionTimingFunction = 'ease-out'; }
   rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
   drawClock(cur);
@@ -407,6 +412,7 @@ function drawInstant(opts = {}) {
 /** One step: a whole-board stage (everyone reorders together) or a single flagged submission. */
 async function next() {
   if (busy || resolver.state.done) return;
+  manualTop = null;
   busy = true;
   const gen = ++animGen;
   try {
@@ -447,13 +453,14 @@ async function next() {
 function fastForward() {
   if (busy || resolver.state.done) return;
   if (!resolver.fastForward()) return;
+  manualTop = null;
   persist();
   draw();
 }
 
 function undo() {
   if (busy) return;
-  if (resolver.undo()) { persist(); draw(); }
+  if (resolver.undo()) { manualTop = null; persist(); draw(); }
 }
 
 let autoplayGen = 0;
@@ -482,6 +489,36 @@ function spaceOnly() {
   return nextType === 'best' || (nextType === 'medals' && resolver.steps[pos - 1]?.type === 'best');
 }
 
+/**
+ * Scroll wheel: moves the board up or down by whole rows, so the audience can look over the
+ * standings between steps. Ignored while a step is animating; the next step returns to following
+ * the cursor.
+ */
+function onWheel(e) {
+  if (e.ctrlKey) return; // leave pinch / browser zoom alone
+  e.preventDefault();
+  if (busy) return;
+  const { maxScroll } = scrollRange();
+  if (maxScroll <= 0) return;
+  const px = e.deltaMode === 1 ? e.deltaY * rowH : e.deltaMode === 2 ? e.deltaY * $('viewport').clientHeight : e.deltaY;
+  if (Math.sign(px) !== Math.sign(wheelAcc)) wheelAcc = 0;
+  wheelAcc += px;
+  const rows = Math.trunc(wheelAcc / rowH);
+  if (!rows) return;
+  wheelAcc -= rows * rowH;
+  if (manualTop == null) manualTop = currentTop();
+  const top = Math.min(maxScroll, Math.max(0, manualTop + rows));
+  if (top === manualTop) { wheelAcc = 0; return; }
+  manualTop = top;
+  draw();
+}
+
+/** First visible row as currently drawn. */
+function currentTop() {
+  const m = /translateY\((-?[\d.]+)px\)/.exec($('rows').style.transform);
+  return m ? Math.round(-Number(m[1]) / rowH) : 0;
+}
+
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
@@ -499,6 +536,7 @@ function onKey(e) {
       autoplay = false;
       autoplayGen++;
       resolver.reset();
+      manualTop = null;
       persist();
       draw();
     } else resetArmed = Date.now();
