@@ -381,26 +381,22 @@ function icaicNorm(stage, x) {
 
 /**
  * Whether flagged submission `f` takes a task over from the standing `held`: a participant's result
- * on a task is that of the flagged submission with the highest validation score, whatever its
- * test score. The earlier one stays when two have the same validation score. A flagged submission
- * without a validation score (a failed run, or no score in the data) ranks below any that has
- * one; between two of those, the higher test score counts (the earlier one on a tie).
+ * on a task is their highest test score among their flagged submissions, whatever the validation
+ * scores. The earlier one stays when two have the same score, so a result never goes down.
  */
 function takesOver(f, held) {
-  if (!held.has) return true;
-  if (f.vx == null || held.vx == null) return f.vx != null || (held.vx == null && f.score > held.score);
-  return f.vx > held.vx;
+  return !held.has || f.score > held.score;
 }
 
 /**
  * Per-team ICAIC data:
  *  val[alias]     – best validation result before the freeze: { raw, x, norm, ms } or null
- *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw, vx },
- *                   score being the normalized test score (0 for a failed or unscored run),
- *                   raw the test metric it comes from (null for such a run) and vx its validation
- *                   score, higher is better (null for a failed run or one without a score)
+ *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw },
+ *                   score being the normalized test score (0 for a failed or unscored run) and
+ *                   raw the test metric it comes from (null for such a run)
  *  pre[alias]     – standing from the flagged submissions before the freeze, the one with the
- *                   highest validation score among them (see takesOver): { has, score, ms, raw, vx }
+ *                   highest test score among them (see takesOver): { has, score, ms, raw }, raw
+ *                   being the metric behind the score (for a score of 0, the first one there is)
  *  valAll[alias]  – best validation result among the flagged submissions of the whole contest,
  *                   those after the freeze included, normalized over all of them:
  *                   { raw, x, norm, ms } or null
@@ -417,13 +413,11 @@ function icaicTeam(model, t) {
     const cfg = model.icaic[p.alias];
     let best = null, bestAll = null;
     const list = [];
-    let before = { has: false, score: 0, ms: null, raw: null, vx: null };
+    let before = { has: false, score: 0, ms: null, raw: null };
     for (const s of t.subs[p.alias]) {
       const valid = isValidVerdict(s.verdict);
-      let vx = null;
       if (valid && s.valScore != null) {
         const x = toHigherIsBetter(s.valScore, cfg.direction);
-        vx = x;
         // Strict '>' keeps the earlier submission when two have the same score.
         if (!s.frozen && (!best || x > best.x)) best = { raw: s.valScore, x, ms: s.timeMs };
         if (s.flagged && (!bestAll || x > bestAll.x)) bestAll = { raw: s.valScore, x, ms: s.timeMs };
@@ -431,9 +425,11 @@ function icaicTeam(model, t) {
       if (!s.flagged) continue;
       const raw = valid && s.testScore != null ? s.testScore : null;
       const score = raw != null ? icaicNorm(cfg.test, toHigherIsBetter(raw, cfg.direction)) : 0;
-      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw, vx };
+      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw };
       list.push(f);
-      if (!s.frozen && takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw, vx };
+      if (s.frozen) continue;
+      if (takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw };
+      else if (before.raw == null) before.raw = raw;
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
     valAll[p.alias] = bestAll ? { ...bestAll, norm: icaicNorm(cfg.valAll, bestAll.x) } : null;
@@ -455,10 +451,9 @@ function icaicTeam(model, t) {
  *  - {type:'promote'}                          teams with flagged submissions before the freeze move to
  *                                              the top, ordered by their test (actual) total
  *  - {type:'reveal', teamId, alias, before, after, timeMs, subId}
- *                                              one flagged submission after the freeze, chronological,
- *                                              replacing the team's result on the task (which can go
- *                                              down); those whose validation score is not higher than
- *                                              that of the submission the team holds are skipped
+ *                                              one flagged submission after the freeze, chronological;
+ *                                              those whose test score is not higher than the result
+ *                                              the team holds on the task are skipped
  *  - {type:'best', alias, teamIds, score}     per task, in task order: the team(s) holding the
  *                                              overall best final score on it (skipped if nobody scored)
  *  - {type:'medals'}                           final standings: gold, silver and bronze are shown
@@ -483,12 +478,11 @@ function buildIcaicSteps(model) {
   for (const { team, alias, f } of events) {
     const k = key(team.id, alias);
     const before = cur.get(k);
-    // The team's result is that of its flagged submission with the highest validation score: one
-    // that does not have a higher validation score than the one held is skipped, and one that has
-    // replaces it, even with a lower test score. A team's first flagged result on a task is always
-    // shown, even when it scores 0.
+    // The team's result is its highest test score among its flagged submissions: one that does
+    // not score higher than the result held is skipped. A team's first flagged result on a task
+    // is always shown, even when it scores 0.
     if (!takesOver(f, before)) continue;
-    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw, vx: f.vx };
+    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw };
     cur.set(k, after);
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
