@@ -238,7 +238,7 @@ function draw(opts = {}) {
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
       // Debug: the raw score beside the cell's normalized one, and under them the task's validation
-      // score over the whole contest, submissions after the freeze included, whatever the stage
+      // score among its flagged submissions, those after the freeze included, whatever the stage
       // shows: normalized, then raw.
       const [, mr, s, sr] = cell.children;
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;
@@ -250,7 +250,7 @@ function draw(opts = {}) {
       if (sr.textContent !== subRaw) sr.textContent = subRaw;
       const tips = [];
       if (shownRaw) tips.push(`${c.kind === 'test' ? 'Test' : 'Validation at the freeze'}: normalized ${main}, raw ${shownRaw}`);
-      if (v) tips.push(`Validation, whole contest: normalized ${formatScore(v.norm)}, raw ${subRaw}`);
+      if (v) tips.push(`Validation, best flagged submission: normalized ${formatScore(v.norm)}, raw ${subRaw}`);
       const tip = tips.join('\n');
       if (cell.title !== tip) cell.title = tip;
     });

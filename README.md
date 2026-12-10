@@ -115,9 +115,10 @@ Progress is saved in the browser's `localStorage`, so an accidental reload resum
 
 The **Debug mode** checkbox on the admin page makes the resolver show, at every stage, each participant's
 normalized `valScore` under every task cell and a **Val total** column with their sum over all tasks. These
-are the validation scores of the whole contest, submissions after the freeze included: the values behind the
+are the validation scores of the flagged submissions of the whole contest, those after the freeze included
+(the highest `valScore` among a participant's flagged submissions on the task): the values behind the
 validation order of the test stages, which breaks ties on the test result. (The validation stages themselves
-show the scores as they stood at the freeze, so the two can differ.)
+show the best scores at the freeze, flagged or not, so the two can differ.)
 Every score in a task cell also has the raw one it was normalized from to its right, in smaller type: the
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
@@ -137,7 +138,7 @@ Each press of Space is one step:
 5. **Flagged standings**: the board switches to test scores. Participants with a flagged submission before the
    freeze move to the top, ordered by their actual total at the freeze (normalized `testScore` of their best
    flagged submission per task). The **Score** column appears for them. The others wait below in
-   validation order (by the validation scores of the whole contest, submissions after the freeze included),
+   validation order (by the validation scores of their flagged submissions, those after the freeze included),
    with `?` on tasks where a flagged result is still to come.
 6. **Reveals**: flagged submissions made after the freeze, one per step in chronological order across all
    tasks. A flagged submission that does not beat what the participant already holds on that task is skipped,
@@ -163,8 +164,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
   `Norm_Score = clamp(100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), 0, 100)`.
 * `Max_Submission` is the best validation score before the freeze for the validation stages, and the best test
   score among **all flagged** submissions of the contest for the test stages (so test scores do not shift
-  while submissions are revealed). The validation order of the test stages uses the best validation score of
-  the whole contest.
+  while submissions are revealed). The validation order of the test stages uses the best validation score among
+  the flagged submissions of the whole contest.
 * `Min_Score` and `SC_Score` come from the Scicomm Reference Scores: the validation pair for the validation
   stages and the test pair for the test stages.
 * Without reference scores for a task, its raw value is used as `0–100` points (the admin page says so).
@@ -176,8 +177,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
 * Participants are ranked by higher total test score, then lower total submission time, summed across tasks
   that beat the baseline (using the earlier submission if two earn the same task score). Participants still tied
   are placed by their validation score, so those whose test total is `0` are ranked by their validation scores.
-  That score is the sum of each task's best normalized `valScore` over the whole contest,
-  flagged or not and submissions after the freeze included.
+  That score is the sum of each task's best normalized `valScore` among the participant's flagged
+  submissions of the whole contest, those after the freeze included (unflagged submissions do not count).
   Only participants tied on both the test result and the validation score share the range of places they take
   up between them, shown as `4-5` for two participants tied after three others (the next participant is then
   6th). They are listed by the lower total time of those validation submissions, then by the earliest of

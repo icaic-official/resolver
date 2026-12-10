@@ -320,20 +320,23 @@ test('ICAIC test stage: the test total takes precedence, ties (including a total
   }
 });
 
-test('ICAIC valTotal: whole-contest validation scores, submissions after the freeze included, order the ties of the test stages', () => {
+test('ICAIC valTotal: validation scores of the flagged submissions of the whole contest, those after the freeze included, order the ties of the test stages', () => {
   const m = buildModel(icaicContest([
     sub(1, 'A', 10, 0.70, 0.50, true), // X: test below the baseline -> 0
-    sub(1, 'A', 20, 0.80, null), // the better of X's two before the freeze
-    sub(1, 'B', 30, 0.75, null),
+    sub(1, 'A', 20, 0.80, null), // the better of X's two before the freeze, but not flagged
+    sub(1, 'B', 30, 0.75, null), // not flagged either
     sub(2, 'A', 10, 0.65, 0.50, true), // Y: test 0 as well, behind X before the freeze
-    sub(2, 'C', HOUR4 + 5, 0.97, null), // after the freeze: Y overtakes X on validation
+    sub(2, 'C', HOUR4 + 5, 0.97, 0.50, true), // flagged after the freeze: Y overtakes X on validation
+    sub(3, 'C', HOUR4 + 6, 0.99, null), // not flagged: does not count, nor raise Max_Score
     sub(3, 'A', 10, 0.50, 0.40, true), // Z: validation below the baseline -> 0
   ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
   const team = (name) => m.teams.find((t) => t.name === name).icaic;
-  // Normalized over the submissions of the whole contest: C's best, 0.97, is above the reference score.
+  // Normalized over the flagged submissions of the whole contest: C's best, 0.97, is above the reference score.
   assert.equal(m.icaic.C.val.maxScore, 0.915);
   assert.equal(m.icaic.C.valAll.maxScore, 0.97);
-  near(team('X').valTotal, n915(0.80) + n915(0.75));
+  near(team('X').valTotal, n915(0.70));
+  assert.equal(team('X').valAll.A.raw, 0.70);
+  assert.equal(team('X').valAll.B, null);
   near(team('Y').valTotal, n915(0.65) + 100);
   assert.equal(team('Y').val.C, null);
   assert.equal(team('Y').valAll.C.raw, 0.97);
@@ -341,7 +344,7 @@ test('ICAIC valTotal: whole-contest validation scores, submissions after the fre
   // The validation stages still show the board as it was at the freeze...
   const promoteIdx = m.steps.findIndex((s) => s.type === 'promote');
   assert.deepEqual(names(icaicView(m, promoteIdx)), ['X', 'Y', 'Z']);
-  // ...while the test stages list those tied on the test result by the whole-contest validation.
+  // ...while the test stages list those tied on the test result by the validation scores of their flagged submissions.
   const v = icaicView(m, promoteIdx + 1);
   assert.deepEqual(v.rows.map((r) => [r.team.name, formatPlace(r)]), [['Y', '1'], ['X', '2'], ['Z', '3']]);
 });
@@ -351,24 +354,24 @@ test('ICAIC: participants tied on the validation score are ordered by their earl
     sub(1, 'A', 30, 0.50, 0.50, true), // X: validation and test below the baseline -> 0
     sub(2, 'A', 20, 0.50, 0.50, true), // Y: the same scores, submitted earlier
     sub(3, 'A', 25, 0.55, 0.50, true), // Z: 0 as well
-    sub(3, 'B', 10, 0.40, null), // Z's earliest
+    sub(3, 'B', 10, 0.40, null), // Z's earliest, not flagged
     sub(4, 'A', 5, null, 0.50, true), // W: no validation score at all
   ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
-  assert.deepEqual(m.teams.map((t) => t.icaic.valFirstMs), [min(30), min(20), min(10), null]);
+  assert.deepEqual(m.teams.map((t) => t.icaic.valFirstMs), [min(30), min(20), min(25), null]);
   // Normalised A alone: Y before Z before X; W has no submission behind its 0.
   assert.deepEqual(icaicView(m, 2).rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['Z', 2], ['X', 3], ['W', 4]]);
   // With B shown, Z's submission at 0:10 is the earliest.
   assert.deepEqual(names(icaicView(m, 3)), ['Z', 'Y', 'X', 'W']);
-  // Test stages: everyone is tied on a test total of 0 and listed in that validation order.
+  // Test stages: everyone is tied on a test total of 0 and listed by their earliest flagged submission.
   const final = icaicView(m, m.steps.length);
-  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['Z', 1], ['Y', 1], ['X', 1], ['W', 1]]);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['Z', 1], ['X', 1], ['W', 1]]);
 });
 
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
   const m = stagedFixture({ freezeMinutes: '' });
   assert.equal(m.freezeMs, 0);
   assert.deepEqual(names(icaicView(m, 4)), ['W', 'X', 'Y', 'Z']);
-  // Waiting for their reveals, in the order of their whole-contest validation scores.
+  // Waiting for their reveals, in the order of the validation scores of their flagged submissions.
   const promoted = icaicView(m, 5);
   assert.deepEqual(names(promoted), ['Y', 'X', 'Z', 'W']);
   assert.ok(promoted.rows.every((r) => !r.promoted && r.totals == null));

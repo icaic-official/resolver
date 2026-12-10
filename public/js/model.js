@@ -289,8 +289,8 @@ export function buildModel(data, settingsIn = {}) {
 
   // Per-task normalization targets (contest rules 2.8), separately for the validation and the test
   // data. Validation scores are normalized over the submissions before the freeze (what the staged
-  // board shows), and separately over those of the whole contest (`valAll`: the validation order
-  // of the test stages, and debug mode); test scores over all flagged submissions.
+  // board shows), and separately over the flagged ones of the whole contest (`valAll`: the
+  // validation order of the test stages, and debug mode); test scores over all flagged submissions.
   const icaic = {};
   for (const p of problems) {
     const ov = icaicOverrides.get(p.alias);
@@ -308,7 +308,7 @@ export function buildModel(data, settingsIn = {}) {
         if (sub.valScore != null) {
           const x = toHigherIsBetter(sub.valScore, direction);
           if (!sub.frozen && (valMax == null || x > valMax)) valMax = x;
-          if (valAllMax == null || x > valAllMax) valAllMax = x;
+          if (sub.flagged && (valAllMax == null || x > valAllMax)) valAllMax = x;
         }
         if (sub.flagged && sub.testScore != null) {
           const x = toHigherIsBetter(sub.testScore, direction);
@@ -386,8 +386,9 @@ function icaicNorm(stage, x) {
  *                   raw the test metric it comes from (null for such a run)
  *  pre[alias]     – standing from the flagged submissions before the freeze: { has, score, ms, raw },
  *                   raw being the metric behind the score (for a score of 0, the first one there is)
- *  valAll[alias]  – best validation result of the whole contest, submissions after the freeze
- *                   included, normalized over all of them: { raw, x, norm, ms } or null
+ *  valAll[alias]  – best validation result among the flagged submissions of the whole contest,
+ *                   those after the freeze included, normalized over all of them:
+ *                   { raw, x, norm, ms } or null
  *  valTotal       – sum of valAll[alias].norm over all tasks, and valTimeMs the summed time of the
  *                   submissions behind it: the validation order of the test stages, which breaks
  *                   ties on the test result (and what debug mode shows)
@@ -408,7 +409,7 @@ function icaicTeam(model, t) {
         const x = toHigherIsBetter(s.valScore, cfg.direction);
         // Strict '>' keeps the earlier submission when two have the same score.
         if (!s.frozen && (!best || x > best.x)) best = { raw: s.valScore, x, ms: s.timeMs };
-        if (!bestAll || x > bestAll.x) bestAll = { raw: s.valScore, x, ms: s.timeMs };
+        if (s.flagged && (!bestAll || x > bestAll.x)) bestAll = { raw: s.valScore, x, ms: s.timeMs };
       }
       if (!s.flagged) continue;
       const raw = valid && s.testScore != null ? s.testScore : null;
@@ -561,7 +562,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
       for (const id of s.teamIds) bests.set(id, [...(bests.get(id) || []), s.alias]);
     } else if (s.type === 'medals' && i < pos) medals = true;
   }
-  // Validation order of the test stages: by the validation scores of the whole contest, the
+  // Validation order of the test stages: by the validation scores of the flagged submissions, the
   // submissions after the freeze included (higher total, then lower total submission time, then
   // the earliest to submit).
   [...rows]
