@@ -146,14 +146,15 @@ Each press of Space is one step:
 4. **Task B, C, ...**: one step per further task shows its normalized `valScore`; everyone is reordered at once
    by the sum of the normalized validation scores shown so far. The sum itself is not displayed.
 5. **Flagged standings**: the board switches to test scores. Participants with a flagged submission before the
-   freeze move to the top, ordered by their actual total at the freeze (normalized `testScore` of their best
-   flagged submission per task). The **Score** column appears for them. The others wait below in
+   freeze move to the top, ordered by their actual total at the freeze (normalized `testScore` of their
+   flagged submission with the highest `valScore` per task). The **Score** column appears for them. The others wait below in
    validation order (by the validation scores of their flagged submissions, those after the freeze included),
    with `?` on tasks where a flagged result is still to come.
 6. **Reveals**: flagged submissions made after the freeze, one per step in chronological order across all
-   tasks. A flagged submission that does not beat what the participant already holds on that task is skipped,
-   so the final board uses the better of the flagged submissions. A participant's first flagged result on a
-   task is always shown, even when it scores `0`.
+   tasks. A participant's result on a task is always that of their flagged submission with the highest
+   `valScore`: a revealed submission with a higher `valScore` than the one they hold replaces it, even when its
+   test score is lower (the result then goes down), and one without a higher `valScore` is skipped. A
+   participant's first flagged result on a task is always shown, even when it scores `0`.
 7. **Best scores**: one step per task, in task order. The board scrolls to the participant with the overall
    best final score on that task (all of them on a tie), and a ★ badge with the task letter pops in next to
    their name. Badges stack. Tasks where nobody scored above `0` are skipped.
@@ -180,12 +181,15 @@ red when it went down, stronger the bigger the change (single-submission reveals
   stages and the test pair for the test stages.
 * Without reference scores for a task, its raw value is used as `0–100` points (the admin page says so).
 * Only flagged submissions count towards the final ranking; there is no automatic selection. A task score is the
-  higher normalized test score of the participant's flagged submissions. Failed or unscored flagged submissions
+  normalized test score of the participant's flagged submission with the highest `valScore` on that task, those
+  after the freeze included, whatever the test scores of the others (the earlier one if two have the same
+  `valScore`; flagged submissions without a `valScore` count only when none has one, the higher test score
+  then). Failed or unscored flagged submissions
   receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.
 * Full IEEE 754 double precision is used for normalization, summation, ranking and medal boundaries; scores
   display to 4 decimal places.
 * Participants are ranked by higher total test score, then lower total submission time, summed across tasks
-  that beat the baseline (using the earlier submission if two earn the same task score). Participants still tied
+  that beat the baseline (the time of the submission the task score comes from). Participants still tied
   are placed by their validation score, so those whose test total is `0` are ranked by their validation scores.
   That score is the sum of each task's best normalized `valScore` among the participant's flagged
   submissions of the whole contest, those after the freeze included (unflagged submissions do not count).
