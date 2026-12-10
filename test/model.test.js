@@ -610,3 +610,29 @@ test('ICAIC task result: between flagged submissions with the same score, the be
   assert.deepEqual(Object.values(cells).map((c) => c.score), [0, 0, 0, 0]);
   assert.deepEqual([cells.X.raw, cells.Y.raw, cells.Z.raw, cells.W.raw], [6.3764, 7.5, 8, 6.5]);
 });
+
+test('ICAIC final result: the raw test score held at the end is the best one among the flagged submissions', () => {
+  // Deterministic pseudo-random contests: scores on both sides of the baseline, ties, failed runs,
+  // submissions on both sides of the freeze, a higher- and a lower-is-better task.
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  for (let round = 0; round < 200; round++) {
+    const subs = [];
+    for (let i = 0; i < 40; i++) {
+      const flagged = rnd() < 0.6;
+      subs.push(sub(pick([1, 2, 3, 4]), pick(['A', 'B']), Math.floor(rnd() * 299) + 1, pick([1, 2, 3, 4, 5, 6, 7, 8]),
+        flagged ? pick([1, 2, 3, 4, 5, 6, 7, 8]) : null, flagged, rnd() < 0.1 ? { verdict: 'RE' } : {}));
+    }
+    const m = buildModel(icaicContest(subs), { freezeMinutes: pick(['', 100, 200, 300]), icaicTasks: 'A: higher 4 7\nB: lower 5 2' });
+    const r = new StagedResolver(m);
+    r.setPos(m.steps.length);
+    for (const row of r.view().rows) {
+      for (const [alias, best] of [['A', Math.max], ['B', Math.min]]) {
+        const raws = subs.filter((x) => x.participantId === row.team.id && x.problem === alias && x.flagged && !x.verdict)
+          .map((x) => x.testScore);
+        assert.equal(row.cells[alias].raw ?? null, raws.length ? best(...raws) : null, `round ${round}, ${row.team.name} ${alias}`);
+      }
+    }
+  }
+});
