@@ -117,7 +117,7 @@ submissions file is loaded; **Remove** clears them.
 | A | autoplay on/off |
 | R R | restart |
 | Esc | stop autoplay |
-| M | music and sound effects / sound effects only / sound off (remembered by the browser) |
+| M | music and sound effects / sound effects only / sound off (remembered by the browser), when Sound is on in the admin page |
 
 The best scores and the medals advance on Space only; autoplay stops before them.
 
@@ -128,7 +128,8 @@ has a bar that fills as the reveals go and, at its right, how many reveals are l
 score is announced, and the final standings).
 
 The resolver plays music it composes as it goes, synthesized in the browser (no audio files); see
-[Music](#music). The browser only plays sound after the first key press or click on the page.
+[Music](#music). It is silent unless **Sound** is checked in the Debug card of the admin page (off by default;
+an open resolver tab follows the checkbox). The browser only plays sound after the first key press or click on the page.
 
 When a revealed submission moves a participant, the board stays on that participant's new position until the
 next step; a participant moving down takes its new place number before it slides down. Rows going up are

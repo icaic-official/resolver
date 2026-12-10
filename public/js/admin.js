@@ -108,6 +108,7 @@ async function load() {
   $('durationMinutes').value = state.settings?.durationMinutes ?? '';
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   $('debug').checked = Boolean(state.settings?.debug);
+  $('sound').checked = Boolean(state.settings?.sound);
   renderDebugStatus();
   const type = normContestType(state.settings?.contestType);
   for (const input of contestTypeInputs) input.checked = input.value === type;
@@ -163,6 +164,18 @@ $('debug').addEventListener('change', () => {
     renderDebugStatus();
   } catch (err) {
     $('debug').checked = !debug;
+    setStatus($('debugStatus'), err.message, 'error');
+  }
+});
+
+// Sound likewise, saved as soon as it is toggled and followed by an open resolver tab.
+$('sound').addEventListener('change', () => {
+  const sound = $('sound').checked;
+  try {
+    saveSettings({ sound });
+    if (state?.settings) state.settings.sound = sound;
+  } catch (err) {
+    $('sound').checked = !sound;
     setStatus($('debugStatus'), err.message, 'error');
   }
 });

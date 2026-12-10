@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   autoplayMs: 1200,
+  sound: false,              // the resolver plays its music and sound effects (off: silent, M does nothing)
   debug: false,              // resolver shows each participant's validation score per task and validation total
 };
 

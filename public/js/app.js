@@ -31,8 +31,9 @@ const ROWS_ON_SCREEN = 11;
 function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new StagedResolver(model);
-  // Debug mode only adds to what is drawn, so switching it keeps the saved position.
-  const { debug, ...keyed } = settings;
+  // Debug mode only adds to what is drawn and sound to what is heard, so switching them keeps the
+  // saved position.
+  const { debug, sound, ...keyed } = settings;
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(keyed))}`;
   restore();
 }
@@ -54,6 +55,7 @@ async function init() {
   buildBoard();
   loadRowFont();
   applyDebug();
+  music.setEnabled(settings.sound);
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
   // A font that arrives later changes what fits, such as the phase on its one line.
   document.fonts?.addEventListener?.('loadingdone', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
@@ -61,10 +63,13 @@ async function init() {
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
   window.addEventListener('wheel', onWheel, { passive: false });
-  // Debug mode follows the admin page's toggle without a reload.
+  // Debug mode and sound follow the admin page's toggles without a reload.
   window.addEventListener('storage', () => {
-    const debug = Boolean(loadSettings().debug);
+    const saved = loadSettings();
+    const debug = Boolean(saved.debug);
     if (debug !== Boolean(settings.debug)) { settings.debug = debug; applyDebug(); }
+    settings.sound = Boolean(saved.sound);
+    music.setEnabled(settings.sound);
   });
   document.addEventListener('click', (e) => {
     const copy = e.target.closest('button.copy');
@@ -932,7 +937,7 @@ function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
   music.unlock();
-  if (k === 'm' || k === 'M') { toast(SOUND_LABELS[music.cycleSoundMode()]); return; }
+  if (k === 'm' || k === 'M') { toast(music.isEnabled() ? SOUND_LABELS[music.cycleSoundMode()] : 'Sound is off: turn it on in the admin page'); return; }
   if (k === '+' || k === '=') { e.preventDefault(); stepRowFont(1); return; }
   if (k === '-' || k === '_') { e.preventDefault(); stepRowFont(-1); return; }
   if (k === '0') { e.preventDefault(); stepRowFont(0); return; }

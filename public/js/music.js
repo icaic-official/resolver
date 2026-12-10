@@ -22,6 +22,7 @@
 //
 // Browsers only start audio after a key press or click, so the keyboard and click handlers call
 // unlock(). M switches between music with effects, effects only, and silence (remembered).
+// setEnabled() is the admin page's Sound switch over all of it, off by default.
 
 const MODE_KEY = 'icaic-resolver:sound';
 const LEGACY_MUTE_KEY = 'icaic-resolver:muted';
@@ -943,6 +944,7 @@ let ctx = null;
 let engine = null;
 let lastScene = null;
 let soundMode = 'all';
+let enabled = false; // the admin page's Sound setting: nothing plays, whatever the mode, while it is off
 try {
   const saved = localStorage.getItem(MODE_KEY);
   if (SOUND_MODES.includes(saved)) soundMode = saved;
@@ -950,7 +952,7 @@ try {
 } catch { /* ignore */ }
 
 function ensure() {
-  if (soundMode === 'off') return null;
+  if (!enabled || soundMode === 'off') return null;
   if (!ctx) {
     const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Ctx) return null;
@@ -966,14 +968,34 @@ function ensure() {
 }
 
 /** The engine, once a key press or click has started it and unless the sound is off. */
-const live = () => (engine && soundMode !== 'off' ? engine : null);
+const live = () => (engine && enabled && soundMode !== 'off' ? engine : null);
 
 export function unlock() { ensure(); }
 
 export function getSoundMode() { return soundMode; }
 
+export function isEnabled() { return enabled; }
+
+/**
+ * Turns all sound on or off (the admin page's Sound setting). Turned on, it starts with the next
+ * key press or click, from where the resolver stands then.
+ */
+export function setEnabled(on) {
+  on = Boolean(on);
+  if (on === enabled) return;
+  enabled = on;
+  if (!on) {
+    if (ctx) ctx.suspend().catch(() => {});
+  } else if (engine && soundMode !== 'off') {
+    // Nothing was scheduled while it was off.
+    engine.cancel();
+    if (lastScene) engine.scene(lastScene);
+  }
+}
+
 /** Music and effects → effects only → off. Returns the new mode. */
 export function cycleSoundMode() {
+  if (!enabled) return soundMode;
   const was = soundMode;
   soundMode = SOUND_MODES[(SOUND_MODES.indexOf(soundMode) + 1) % SOUND_MODES.length];
   try { localStorage.setItem(MODE_KEY, soundMode); } catch { /* ignore */ }
