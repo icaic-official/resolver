@@ -396,7 +396,7 @@ function moveDirs(prev, cur) {
  *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
  *  (Normalised Test Set) → Best Score: Problem X while a task's best score is announced; the note
- *  at the bottom gives the reveals still to come, then the final standings.
+ *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings.
  */
 function phaseInfo(cur) {
   const { pos } = cur;
@@ -422,11 +422,11 @@ function phaseInfo(cur) {
   }
   // The task whose best score is being announced takes the phase's place in the header.
   const best = selectedBest() || (step.type === 'best' ? step : null);
-  if (best) return { phase: `Best Score: Problem ${best.alias}`, set, note: '', progress };
+  const phase = best ? `Best Score: Problem ${best.alias}` : 'After Scoreboard Freeze';
   let note = leftNote;
   if (step.type === 'medals') note = 'Final standings';
-  else if (step.type === 'reveal' && !revealsLeft) note = 'All submissions revealed';
-  return { phase: 'After Scoreboard Freeze', set, note, progress };
+  else if (!revealsLeft) note = 'All submissions revealed';
+  return { phase, set, note, progress };
 }
 
 function drawStatus(cur) {
