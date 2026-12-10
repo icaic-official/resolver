@@ -555,3 +555,27 @@ test('ICAIC task result: the highest test score among the flagged submissions, t
   // The time of the submission that counts is the one summed.
   assert.deepEqual(final.rows.map((x) => x.totals.totalTimeMs), [min(270) + min(265), min(255), min(50)]);
 });
+
+test('ICAIC task result: two flagged submissions with the same valScore, the higher test score counts', () => {
+  const m = buildModel(icaicContest([
+    // X: both before the freeze, the later one has the higher test score
+    sub(1, 'A', 10, 0.80, 0.70, true),
+    sub(1, 'A', 20, 0.80, 0.85, true),
+    // Y: both before the freeze, the earlier one has the higher test score
+    sub(2, 'A', 15, 0.75, 0.82, true),
+    sub(2, 'A', 25, 0.75, 0.60, true),
+    // Z: one on each side of the freeze, the later one has the higher test score
+    sub(3, 'A', 30, 0.70, 0.65, true),
+    sub(3, 'A', 250, 0.70, 0.90, true),
+    // W: lower is better on B, same valScore, the later one has the lower metric
+    sub(4, 'B', 40, 3.0, 3.4, true),
+    sub(4, 'B', 260, 3.0, 2.9, true),
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: lower 5 2\nC: higher 0.60 0.95' });
+  const r = new StagedResolver(m);
+  const raws = () => Object.fromEntries(r.view().rows.map((x) => [x.team.name, x.cells[x.team.name === 'W' ? 'B' : 'A'].raw]));
+  while (r.next().type !== 'promote');
+  assert.deepEqual(raws(), { X: 0.85, Y: 0.82, Z: 0.65, W: 3.4 });
+  assert.deepEqual(m.steps.filter((s) => s.type === 'reveal').map((s) => [s.teamId, s.alias]), [[3, 'A'], [4, 'B']]);
+  r.setPos(m.steps.length);
+  assert.deepEqual(raws(), { X: 0.85, Y: 0.82, Z: 0.90, W: 2.9 });
+});
