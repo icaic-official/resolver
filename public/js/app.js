@@ -764,9 +764,8 @@ async function next() {
         if (gen !== animGen) return;
         // Rows going down (those overtaken) take their new place numbers first, then slide down.
         const newPlaceIds = droppedIds(prev, cur);
-        const dirs = moveDirs(prev, cur);
         if (newPlaceIds.size) {
-          draw({ content: cur, order: prev, places: prev, newPlaceIds, dirs, cursorId: act.teamId, flash: k, popDelta });
+          draw({ content: cur, order: prev, places: prev, newPlaceIds, cursorId: act.teamId, flash: k, popDelta });
           await sleep(650);
           if (gen !== animGen) return;
         }
@@ -779,7 +778,7 @@ async function next() {
         root.setProperty('--move-ease', `cubic-bezier(${SLOT_EASE.join(', ')})`);
         sound.ticks(Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)));
         sound.ding(ms);
-        draw({ content: cur, places: prev, newPlaceIds, dirs, cursorId: act.teamId, moving: act.teamId, scrollMs: ms, scrollEase: `cubic-bezier(${SLOT_EASE.join(', ')})` });
+        draw({ content: cur, places: prev, newPlaceIds, cursorId: act.teamId, moving: act.teamId, scrollMs: ms, scrollEase: `cubic-bezier(${SLOT_EASE.join(', ')})` });
         await sleep(ms + 150);
         root.removeProperty('--move-ms');
         root.removeProperty('--move-ease');
