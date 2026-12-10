@@ -298,27 +298,39 @@ test('ICAIC test stage: the test total takes precedence, ties (including a total
   }
 });
 
-test('ICAIC valTotal (debug mode): sum of the normalized validation scores over all tasks, 0 without any', () => {
+test('ICAIC valTotal: whole-contest validation scores, submissions after the freeze included, order the ties of the test stages', () => {
   const m = buildModel(icaicContest([
-    sub(1, 'A', 10, 0.70, null),
-    sub(1, 'A', 20, 0.80, null), // the better of the two counts
+    sub(1, 'A', 10, 0.70, 0.50, true), // X: test below the baseline -> 0
+    sub(1, 'A', 20, 0.80, null), // the better of X's two before the freeze
     sub(1, 'B', 30, 0.75, null),
-    sub(1, 'C', HOUR4 + 5, 0.90, null), // after the freeze: not a validation score
-    sub(2, 'A', 10, 0.50, null), // below the baseline -> 0
+    sub(2, 'A', 10, 0.65, 0.50, true), // Y: test 0 as well, behind X before the freeze
+    sub(2, 'C', HOUR4 + 5, 0.97, null), // after the freeze: Y overtakes X on validation
+    sub(3, 'A', 10, 0.50, 0.40, true), // Z: validation below the baseline -> 0
   ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
-  const total = (name) => m.teams.find((t) => t.name === name).icaic.valTotal;
-  near(total('X'), n915(0.80) + n915(0.75));
-  assert.equal(total('Y'), 0);
-  // The last validation stage orders the board by it.
-  const lastVal = icaicView(m, m.steps.findIndex((s) => s.type === 'promote'));
-  assert.deepEqual(names(lastVal).slice(0, 2), ['X', 'Y']);
+  const team = (name) => m.teams.find((t) => t.name === name).icaic;
+  // Normalized over the submissions of the whole contest: C's best, 0.97, is above the reference score.
+  assert.equal(m.icaic.C.val.maxScore, 0.915);
+  assert.equal(m.icaic.C.valAll.maxScore, 0.97);
+  near(team('X').valTotal, n915(0.80) + n915(0.75));
+  near(team('Y').valTotal, n915(0.65) + 100);
+  assert.equal(team('Y').val.C, null);
+  assert.equal(team('Y').valAll.C.raw, 0.97);
+  assert.equal(team('Z').valTotal, 0);
+  // The validation stages still show the board as it was at the freeze...
+  const promoteIdx = m.steps.findIndex((s) => s.type === 'promote');
+  assert.deepEqual(names(icaicView(m, promoteIdx)), ['X', 'Y', 'Z']);
+  // ...while the test stages list those tied on the test result by the whole-contest validation.
+  const v = icaicView(m, promoteIdx + 1);
+  assert.deepEqual(v.rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['X', 1], ['Z', 1]]);
 });
 
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
   const m = stagedFixture({ freezeMinutes: '' });
   assert.equal(m.freezeMs, 0);
+  assert.deepEqual(names(icaicView(m, 4)), ['W', 'X', 'Y', 'Z']);
+  // Waiting for their reveals, in the order of their whole-contest validation scores.
   const promoted = icaicView(m, 5);
-  assert.deepEqual(names(promoted), ['W', 'X', 'Y', 'Z']);
+  assert.deepEqual(names(promoted), ['Y', 'X', 'Z', 'W']);
   assert.ok(promoted.rows.every((r) => !r.promoted && r.totals == null));
   const final = icaicView(m, m.steps.length);
   assert.deepEqual(names(final), ['Y', 'X', 'Z', 'W']);

@@ -115,8 +115,10 @@ Progress is saved in the browser's `localStorage`, so an accidental reload resum
 
 The **Debug mode** checkbox on the admin page makes the resolver show, at every stage, each participant's
 normalized `valScore` under every task cell (the raw value is in the cell's tooltip) and a **Val total** column
-with their sum over all tasks: the value that orders the board after the last validation stage and breaks ties
-in the test stages. It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
+with their sum over all tasks. These are the validation scores of the whole contest, submissions after the
+freeze included: the values behind the validation order of the test stages, which breaks ties on the test
+result. (The validation stages themselves show the scores as they stood at the freeze, so the two can differ.)
+It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
 the current step. A "Debug" tag under the title marks it; turn it off before presenting.
 
 ### Stages
@@ -131,8 +133,9 @@ Each press of Space is one step:
    by the sum of the normalized validation scores shown so far. The sum itself is not displayed.
 5. **Flagged standings**: the board switches to test scores. Participants with a flagged submission before the
    freeze move to the top, ordered by their actual total at the freeze (normalized `testScore` of their best
-   flagged submission per task). The **Score** column appears for them. The others wait below in their
-   validation order, with `?` on tasks where a flagged result is still to come.
+   flagged submission per task). The **Score** column appears for them. The others wait below in
+   validation order (by the validation scores of the whole contest, submissions after the freeze included),
+   with `?` on tasks where a flagged result is still to come.
 6. **Reveals**: flagged submissions made after the freeze, one per step in chronological order across all
    tasks. A flagged submission that does not beat what the participant already holds on that task is skipped,
    so the final board uses the better of the flagged submissions. A participant's first flagged result on a
@@ -157,7 +160,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
   `Norm_Score = clamp(100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), 0, 100)`.
 * `Max_Submission` is the best validation score before the freeze for the validation stages, and the best test
   score among **all flagged** submissions of the contest for the test stages (so test scores do not shift
-  while submissions are revealed).
+  while submissions are revealed). The validation order of the test stages uses the best validation score of
+  the whole contest.
 * `Min_Score` and `SC_Score` come from the Scicomm Reference Scores: the validation pair for the validation
   stages and the test pair for the test stages.
 * Without reference scores for a task, its raw value is used as `0–100` points (the admin page says so).
@@ -168,8 +172,9 @@ red when it went down, stronger the bigger the change (single-submission reveals
   display to 4 decimal places.
 * Participants are ranked by higher total test score, then lower total submission time, summed across tasks
   that beat the baseline (using the earlier submission if two earn the same task score). Remaining ties share
-  a rank and are listed in their validation order (sum of normalized `valScore`s), so participants whose test
-  total is `0` stay sorted by their validation scores.
+  a rank and are listed in validation order, so participants whose test total is `0` stay sorted by their
+  validation scores. That order is the sum of each task's best normalized `valScore` over the whole contest,
+  flagged or not and submissions after the freeze included, then the lower total time of those submissions.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied at a medal boundary all receive the higher medal, so the counts can exceed 4.
   Participants without any flagged result are unranked and receive no medal.

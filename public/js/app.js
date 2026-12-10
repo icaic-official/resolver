@@ -217,8 +217,9 @@ function draw(opts = {}) {
       }
       if (cell.className !== cls) cell.className = cls;
       if (m.textContent !== main) m.textContent = main;
-      // Debug: the task's normalized validation score, whatever the stage shows (raw on hover).
-      const v = settings.debug ? team.icaic.val[p.alias] : null;
+      // Debug: the task's normalized validation score over the whole contest, submissions after the
+      // freeze included, whatever the stage shows (raw on hover).
+      const v = settings.debug ? team.icaic.valAll[p.alias] : null;
       const sub = !settings.debug ? '' : v ? `val ${formatScore(v.norm)}` : 'val –';
       const s = cell.children[1];
       if (s.textContent !== sub) s.textContent = sub;

@@ -266,7 +266,8 @@ export function buildModel(data, settingsIn = {}) {
 
   // Per-task normalization targets (contest rules 2.8), separately for the validation and the test
   // data. Validation scores are normalized over the submissions before the freeze (what the staged
-  // board shows); test scores over all flagged submissions.
+  // board shows), and separately over those of the whole contest (`valAll`: the validation order
+  // of the test stages, and debug mode); test scores over all flagged submissions.
   const icaic = {};
   for (const p of problems) {
     const ov = icaicOverrides.get(p.alias);
@@ -276,13 +277,15 @@ export function buildModel(data, settingsIn = {}) {
       : ref || { direction: p.direction, valMin: p.baseline, valSc: p.sc, testMin: p.baseline, testSc: p.sc };
     const direction = String(src.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
     let valMax = null;
+    let valAllMax = null;
     let testMax = null;
     for (const t of shown) {
       for (const sub of t.subs[p.alias]) {
         if (!isValidVerdict(sub.verdict)) continue;
-        if (!sub.frozen && sub.valScore != null) {
+        if (sub.valScore != null) {
           const x = toHigherIsBetter(sub.valScore, direction);
-          if (valMax == null || x > valMax) valMax = x;
+          if (!sub.frozen && (valMax == null || x > valMax)) valMax = x;
+          if (valAllMax == null || x > valAllMax) valAllMax = x;
         }
         if (sub.flagged && sub.testScore != null) {
           const x = toHigherIsBetter(sub.testScore, direction);
@@ -304,6 +307,7 @@ export function buildModel(data, settingsIn = {}) {
     icaic[p.alias] = {
       direction,
       val: stage(src.valMin, src.valSc, valMax),
+      valAll: stage(src.valMin, src.valSc, valAllMax),
       test: stage(src.testMin, src.testSc, testMax),
     };
   }
@@ -354,23 +358,27 @@ function icaicNorm(stage, x) {
  *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score },
  *                   score being the normalized test score (0 for a failed or unscored run)
  *  pre[alias]     – standing from the flagged submissions before the freeze: { has, score, ms }
- *  valTotal       – sum of the normalized validation scores over all tasks: what orders the board
- *                   after the last validation stage, and breaks ties in the test stages
+ *  valAll[alias]  – best validation result of the whole contest, submissions after the freeze
+ *                   included, normalized over all of them: { raw, x, norm, ms } or null
+ *  valTotal       – sum of valAll[alias].norm over all tasks, and valTimeMs the summed time of the
+ *                   submissions behind it: the validation order of the test stages, which breaks
+ *                   ties on the test result (and what debug mode shows)
  */
 function icaicTeam(model, t) {
-  const val = {}, flagged = {}, pre = {};
-  let valTotal = 0;
+  const val = {}, valAll = {}, flagged = {}, pre = {};
+  let valTotal = 0, valTimeMs = 0;
   for (const p of model.problems) {
     const cfg = model.icaic[p.alias];
-    let best = null;
+    let best = null, bestAll = null;
     const list = [];
     const before = { has: false, score: 0, ms: null };
     for (const s of t.subs[p.alias]) {
       const valid = isValidVerdict(s.verdict);
-      if (!s.frozen && valid && s.valScore != null) {
+      if (valid && s.valScore != null) {
         const x = toHigherIsBetter(s.valScore, cfg.direction);
         // Strict '>' keeps the earlier submission when two have the same score.
-        if (!best || x > best.x) best = { raw: s.valScore, x, ms: s.timeMs };
+        if (!s.frozen && (!best || x > best.x)) best = { raw: s.valScore, x, ms: s.timeMs };
+        if (!bestAll || x > bestAll.x) bestAll = { raw: s.valScore, x, ms: s.timeMs };
       }
       if (!s.flagged) continue;
       const score = valid && s.testScore != null
@@ -382,11 +390,15 @@ function icaicTeam(model, t) {
       if (score > before.score) { before.score = score; before.ms = s.timeMs; }
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
-    if (best) valTotal += val[p.alias].norm;
+    valAll[p.alias] = bestAll ? { ...bestAll, norm: icaicNorm(cfg.valAll, bestAll.x) } : null;
+    if (bestAll) {
+      valTotal += valAll[p.alias].norm;
+      if (valAll[p.alias].norm > 0) valTimeMs += bestAll.ms;
+    }
     flagged[p.alias] = list;
     pre[p.alias] = before;
   }
-  return { val, flagged, pre, valTotal };
+  return { val, valAll, flagged, pre, valTotal, valTimeMs };
 }
 
 /**
@@ -513,9 +525,13 @@ export function icaicView(model, pos = 0, steps = model.steps) {
       for (const id of s.teamIds) bests.set(id, [...(bests.get(id) || []), s.alias]);
     } else if (s.type === 'medals' && i < pos) medals = true;
   }
-  rows.forEach((r, i) => {
+  // Validation order of the test stages: by the validation scores of the whole contest, the
+  // submissions after the freeze included (higher total, then lower total submission time).
+  [...rows]
+    .sort((a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs || byName(a, b))
+    .forEach((r, i) => { r.valIndex = i; });
+  rows.forEach((r) => {
     r.best = bests.get(r.team.id) || [];
-    r.valIndex = i;
     let score = 0, totalTimeMs = 0;
     for (const p of problems) {
       const k = key(r.team.id, p.alias);
@@ -533,8 +549,8 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     if (r.promoted) r.totals = { score, totalTimeMs };
   });
   // Teams with a flagged result first: higher total, then lower total submission time. The
-  // others keep their validation order below them. Teams tied on the test result (all those on 0,
-  // for one) share a place and stay in their validation order rather than falling back to names.
+  // others are below them in validation order. Teams tied on the test result (all those on 0,
+  // for one) share a place and are listed in validation order rather than by name.
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
