@@ -121,7 +121,7 @@ function buildBoard() {
     const el = document.createElement('div');
     el.className = 'row team-row';
     el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span>${showUni && team.university ? `<span class="team-uni">${esc(team.university)}</span>` : ''}<span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     el.dataset.team = team.id;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
@@ -214,14 +214,16 @@ function layout() {
   // Wide enough for the longest range of places a tie can show, such as "10-45".
   const placeChars = String(model.teams.length).length * 2 + 1;
   const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
-  const total = Math.max(58, u * 3.3);
-  const teamMin = Math.max(u * 4, w * 0.3);
+  const total = Math.max(58, u * 2.8);
+  const teamMin = Math.max(u * 4, w * 0.2);
   const valTotal = settings.debug ? total : 0;
   // Debug cells are wider, for the validation score under the cell's own and the raw value beside
   // each of the two: `em` is the width they take, in units of the cell's font size.
   const rawCh = settings.debug ? rawChars() : 0;
   const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
-  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.8), (w - place - total - valTotal - teamMin) / probs));
+  // Outside debug mode, wide enough for a score such as 100.0000 in the total's type size
+  // (4.65em of its .46u at the default text size, in the .88 of the column inside its box).
+  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
