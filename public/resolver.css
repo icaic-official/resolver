@@ -1,30 +1,28 @@
 @import url("./fonts/fonts.css");
 
 :root {
-  --bg: #050a18;
-  --bg2: #071024;
-  --panel: rgba(13, 23, 48, 0.88);
-  --panel-solid: #0d1730;
-  --panel2: rgba(255, 255, 255, 0.055);
-  --line: rgba(110, 155, 255, 0.15);
-  --text: #f3f7ff;
-  --muted: #8397be;
-  --nus-blue: #2563eb;
-  --nus-blue-bright: #4f9cff;
-  --nus-orange: #ff7a00;
-  --nus-orange-soft: #ff9d3b;
-  --solved: #10b981;
-  --solved-text: #6ee7b7;
-  --failed: #ff6b6b;
-  --pending: #ff7a00;
+  /* The palette of icaic.sg: navy ground, periwinkle and blue, orange accents. */
+  --bg: #07072d;
+  --panel-solid: #14174a;
+  --line: rgba(133, 159, 255, 0.18);
+  --line-strong: rgba(133, 159, 255, 0.5);
+  --text: #ffffff;
+  --muted: #bbcdff;
+  --dim: #7f8bc0;
+  --nus-blue: #1c3882;
+  --nus-blue-bright: #859fff;
+  --nus-orange: #e77e30;
+  --nus-orange-soft: #f7931e;
+  --solved: #39b54a;
+  --solved-text: #7be38a;
+  --failed: #ff6d92;
   --rowh: 48px;
   --cellw: 64px;
   --u: var(--rowh);
-  --gap: max(4px, calc(var(--rowh) * .12));
   /* The three type sizes of the board: large for the title, phase and clock; medium for the rows;
-     small for labels (subtitle, column titles, status pills, universities, badges). */
+     small for labels (subtitle, data set, column titles, universities, badges). */
   --fs-l: clamp(26px, 4.6vh, 72px);
-  --fs-m: calc(var(--u) * .56 * var(--rowfont, 1));
+  --fs-m: calc(var(--u) * .46 * var(--rowfont, 1));
   --fs-s: clamp(14px, 2.2vh, 34px);
   --up: #22c55e;
   --down: #ef4444;
@@ -34,10 +32,12 @@
 html, body {
   margin: 0; height: 100%; overflow: hidden;
   background: var(--bg); color: var(--text);
-  font-family: "Sofia Sans Condensed", "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Geom", "Sofia Sans Condensed", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-weight: 500;
 }
 .hidden { display: none !important; }
+/* A digit of a score or of the clock, each as wide as the widest, since Geom's figures are not tabular. */
+.d { display: inline-block; width: .62em; text-align: center; }
 
 
 #app {
@@ -49,24 +49,25 @@ html, body {
 /* ── header ── */
 .top {
   position: relative;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1.8vw;
-  padding: 1.6vh 2.2vw 1.8vh;
-  background: #081024;
-  border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.8vw;
+  padding: 2.2vh 3.6vw 1.6vh;
+  background:
+    radial-gradient(46% 130% at 0% 0%, rgba(231, 126, 48, 0.24), transparent 72%),
+    radial-gradient(46% 130% at 100% 0%, rgba(0, 100, 255, 0.26), transparent 72%);
 }
-.brand { display: flex; align-items: center; gap: 1.1vw; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 1.1vw; min-width: 0; max-width: 30vw; }
 .brand-logo {
-  height: clamp(60px, 11vh, 130px); width: auto;
-  flex: none; margin: -.6vh 0;
+  height: clamp(54px, 9.4vh, 120px); width: auto;
+  flex: none;
 }
 .titles { min-width: 0; }
 .title {
-  font-size: var(--fs-l); font-weight: 800; letter-spacing: .01em; line-height: 1;
+  font-size: calc(var(--fs-l) * .84); font-weight: 700; letter-spacing: -.01em; line-height: 1.05;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .2em;
 }
 .subtitle {
-  font-size: var(--fs-s); font-weight: 800; letter-spacing: .16em; text-transform: uppercase; line-height: 1.05;
-  color: var(--nus-orange-soft); margin-top: .7vh;
+  font-size: var(--fs-s); font-weight: 500; line-height: 1.1;
+  color: var(--nus-orange-soft); margin-top: .6vh;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .subtitle:empty { display: none; }
@@ -77,7 +78,7 @@ html, body {
 .clock {
   --clock: var(--up);
   justify-self: end; display: inline-flex; align-items: center; gap: .45em;
-  font-size: var(--fs-l); font-weight: 800; white-space: nowrap;
+  font-size: var(--fs-l); font-weight: 700; white-space: nowrap;
 }
 .clock-face {
   --fill: 360deg;
@@ -88,89 +89,87 @@ html, body {
 }
 .clock-text { display: flex; flex-direction: column; line-height: 1; }
 .clock-label {
-  font-size: var(--fs-s); font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  font-size: var(--fs-s); font-weight: 500;
   color: var(--muted); margin-bottom: .2em;
 }
-.clock b { color: var(--clock); font-variant-numeric: tabular-nums; font-weight: 800; transition: color .6s; }
+.clock b { color: var(--clock); font-size: .82em; font-weight: 700; transition: color .6s; }
 .clock.urgent .clock-face, .clock.urgent b { animation: clock-flash 1s steps(1, end) infinite; }
 @keyframes clock-flash { 50% { opacity: .25; } }
 
-/* ── status: phase, data-set pills, reveals left (centre of the header) ── */
+/* ── status: phase, the data set shown, reveals left (centre of the header) ── */
 .status {
-  display: flex; flex-direction: column; align-items: center; gap: .8vh; min-width: 0;
-  text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: .5vh; min-width: 0;
+  text-align: center; font-size: var(--fs-l);
 }
 .phase {
-  font-size: var(--fs-l); font-weight: 800; line-height: 1.05; letter-spacing: .01em;
-  color: var(--text); text-wrap: balance; max-width: 52vw;
+  font-size: 1em; font-weight: 700; line-height: calc(var(--fs-l) * 1.08); letter-spacing: -.015em;
+  color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
-.pills { display: flex; align-items: center; gap: .45em; font-size: var(--fs-s); }
-.pills .sep { width: 2px; align-self: stretch; margin: 0 .35em; background: var(--line); }
-.pill {
-  padding: .18em .75em; border-radius: 999px;
-  font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
-  color: #5f7399; border: 2px solid #22314f; background: transparent;
-  transition: color .3s, background-color .3s, border-color .3s;
-}
-.pill.on { color: #070b16; background: var(--nus-orange); border-color: var(--nus-orange); }
-.phase-note { font-size: var(--fs-s); font-weight: 700; letter-spacing: .06em; color: var(--nus-orange-soft); min-height: 1.2em; line-height: 1.2; }
-.phase-note b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* The data set and the note keep their lines when empty, so the board under them does not move. */
+.dataset { font-size: calc(var(--fs-s) * 1.2); font-weight: 500; line-height: 1.2; min-height: 1.2em; color: var(--muted); }
+.phase-note { font-size: var(--fs-s); font-weight: 600; color: var(--nus-orange-soft); min-height: 1.2em; line-height: 1.2; }
+.phase-note b { color: var(--text); }
 
 /* ── layout ── */
 .main {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: minmax(0, 1fr);
-  padding: 1.2vh 2.2vw 2vh;
+  padding: 0 3.6vw 2vh;
 }
 .board { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
 .row { display: grid; grid-template-columns: var(--cols); align-items: center; }
 .row.head {
-  padding: .5vh 10px;
+  padding: .4vh 10px 1vh;
   font-size: var(--fs-s);
-  color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
+  color: var(--muted); font-weight: 500;
+  border-bottom: 2px solid var(--line-strong);
 }
 .row.head > div { text-align: center; overflow: hidden; }
-.row.head .c-team { text-align: left; padding-left: .8em; }
-.row.head .c-total { color: var(--nus-orange-soft); font-weight: 800; }
-.row.head .c-prob { line-height: 1.1; letter-spacing: .04em; border-radius: 6px; transition: background-color .3s, color .3s; }
+.row.head .c-team { text-align: left; padding-left: .75em; }
+.row.head .c-total { color: var(--nus-orange-soft); font-weight: 600; }
+/* A task: its letter, with its name in full under it, on up to two lines. */
+.row.head .c-prob {
+  font-size: 1.25em; font-weight: 700; line-height: 1.05; color: var(--text);
+  border-radius: 6px; padding: .1em 0; transition: background-color .3s, color .3s;
+}
 .row.head .c-prob.col-hl { background: #fbbf24; color: #1a1003; }
 .row.head .c-prob.col-hl small { color: #1a1003; }
 .row.head .c-prob small {
-  display: block; font-size: 1em; font-weight: 600; text-transform: none; letter-spacing: 0;
-  color: #5f7399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .25em; margin-top: .1em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font-size: .68em; font-weight: 500; line-height: 1.15; color: var(--muted);
+  padding: 0 .3em; margin-top: .15em; text-wrap: balance;
 }
 
-.viewport { position: relative; flex: 1; clip-path: inset(0 -2.2vw); } /* clips rows vertically only, so lifted rows can spill sideways */
+.viewport { position: relative; flex: 1; clip-path: inset(0 -3.6vw); } /* clips rows vertically only, so lifted rows can spill sideways */
 .rows { position: absolute; inset: 0 0 auto 0; transition: transform 1.05s cubic-bezier(.22, 1, .36, 1); }
 
-/* ── team rows ── */
+/* ── team rows: open, with a hairline under each. Their ground is solid, since rows cross
+   over each other as they move. ── */
 .team-row {
   position: absolute; left: 0; right: 0;
-  height: calc(var(--rowh) - var(--gap));
+  height: var(--rowh);
   padding: 0 10px;
   font-size: var(--fs-m);
-  background: var(--panel-solid);
-  border: 1px solid var(--line);
-  border-radius: max(6px, calc(var(--rowh) * .16));
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--line);
   transition: transform var(--move-ms, 950ms) var(--move-ease, cubic-bezier(.22, 1, .36, 1)),
     scale .35s cubic-bezier(.2, 1.4, .4, 1),
-    background-color .28s, border-color .28s, box-shadow .28s;
+    background-color .28s, box-shadow .28s, border-radius .28s;
 }
-.team-row.alt { background: #0b142a; }
 
 .c-place {
-  height: calc(100% - 10px);
+  height: calc(100% - max(10px, var(--rowh) * .26));
   display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-weight: 700; white-space: nowrap;
   border-radius: max(4px, calc(var(--rowh) * .12));
-  background: var(--panel2); color: var(--text);
+  color: var(--nus-blue-bright);
   transition: background-color .28s, color .28s;
 }
 .c-team {
   display: flex; align-items: center; gap: .4em; min-width: 0;
   padding: 0 .6em 0 .75em;
-  font-weight: 700; letter-spacing: .01em;
+  font-weight: 600; letter-spacing: -.005em;
 }
 .c-team .team-name {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 3em;
@@ -179,7 +178,7 @@ html, body {
 .c-team .team-uni {
   flex: 0 1000 auto; min-width: 0;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: var(--fs-s); font-weight: 600; letter-spacing: .02em; color: var(--muted);
+  font-size: var(--fs-s); font-weight: 500; color: var(--dim);
 }
 
 /* ── best-score badges ── */
@@ -189,7 +188,7 @@ html, body {
   display: inline-flex; align-items: center; gap: .25em; flex: none;
   white-space: nowrap;
   padding: .12em .55em .12em .42em; border-radius: 999px;
-  font-size: var(--fs-s); font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  font-size: calc(var(--fs-s) * .85); font-weight: 700;
   color: #1a1003;
   background: #fbbf24;
   box-shadow: 0 0 0 1px rgba(255, 241, 184, 0.6), 0 0 12px rgba(251, 191, 36, 0.35);
@@ -212,124 +211,121 @@ html, body {
 .team-row.spotlight {
   z-index: 5;
   background: #3a3520;
-  border-color: #fbbf24;
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.6), 0 0 34px rgba(251, 191, 36, 0.35), 0 10px 28px rgba(0, 0, 0, 0.55);
+  border-radius: max(6px, calc(var(--rowh) * .14));
+  box-shadow: 0 0 0 2px #fbbf24, 0 0 34px rgba(251, 191, 36, 0.35), 0 10px 28px rgba(0, 0, 0, 0.55);
   animation: spot-in .7s ease-out;
 }
 .team-row.spotlight .c-place { background: #fbbf24; color: #080c17; }
 .team-row .c-prob.best-cell {
-  z-index: 3; overflow: visible;
+  z-index: 3; padding-bottom: 0;
   background: #fbbf24; color: #1a1003;
   box-shadow: 0 0 20px rgba(251, 191, 36, 0.85);
   animation: pop .7s ease-out;
 }
 .team-row .c-prob.best-cell .fill { display: none; }
 @keyframes spot-in { 0% { box-shadow: 0 0 0 4px #fff1b8, 0 0 70px rgba(251, 191, 36, 0.9); } }
-.c-total { text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; }
-.c-valtotal { display: none; text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; font-weight: 700; color: #c4b5fd; }
-.c-total { font-weight: 800; color: #fff; }
+.c-total { text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; }
+.c-valtotal { display: none; text-align: center; overflow: hidden; font-weight: 700; color: #c4b5fd; }
+.c-total { font-weight: 700; color: #fff; }
 
+/* The participant whose result is next: an orange wash with a bar at its left edge. */
 .team-row.cursor {
   z-index: 4;
-  background: #142650;
-  border-color: var(--nus-orange);
-  box-shadow: 0 0 0 1px rgba(255, 122, 0, 0.42), 0 10px 28px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(90deg, rgba(231, 126, 48, 0.36), rgba(231, 126, 48, 0.12) 60%, rgba(231, 126, 48, 0.22)), var(--bg);
+  box-shadow: inset max(4px, calc(var(--rowh) * .09)) 0 0 var(--nus-orange-soft);
 }
-.team-row.cursor .c-place { background: var(--nus-orange); color: #070b16; }
-.team-row.cursor .c-total { color: var(--nus-orange-soft); }
+.team-row.cursor .c-place, .team-row.cursor .c-total { color: var(--nus-orange-soft); }
 
 .team-row.moving {
   z-index: 6;
-  background: #2a2a3e;
-  border-color: var(--nus-orange-soft);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.72), 0 0 26px rgba(255, 122, 0, 0.28);
+  background: #3a2440;
+  border-radius: max(6px, calc(var(--rowh) * .14));
+  box-shadow: 0 0 0 2px var(--nus-orange-soft), 0 14px 38px rgba(0, 0, 0, 0.72), 0 0 26px rgba(247, 147, 30, 0.28);
 }
-.team-row.moving .c-place { background: var(--nus-orange); color: #070b16; }
-.team-row.moving .c-total { color: var(--nus-orange-soft); }
+.team-row.moving .c-place, .team-row.moving .c-total { color: var(--nus-orange-soft); }
 
 .team-row.lifted {
   z-index: 5;
   scale: 1.03;
-  border-color: var(--nus-blue-bright, #3b82f6);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(59, 130, 246, 0.35);
+  background: var(--panel-solid);
+  border-radius: max(6px, calc(var(--rowh) * .14));
+  box-shadow: 0 0 0 2px var(--nus-blue-bright), 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(133, 159, 255, 0.35);
 }
 
 .team-row.awarded {
-  background: color-mix(in srgb, var(--award, #fbbf24) 16%, var(--panel-solid));
-  border-color: color-mix(in srgb, var(--award, #fbbf24) 48%, transparent);
+  background: color-mix(in srgb, var(--award, #fbbf24) 18%, var(--bg));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--award, #fbbf24) 48%, transparent);
 }
 .team-row.awarded .c-place { background: var(--award, #fbbf24); color: #080c17; }
 
 /* Rows changing place while the board sorts: outlined green going up, red going down. */
 .team-row.go-down { z-index: 5; }
 .team-row.go-up { z-index: 7; }
-.team-row.go-up { border-color: var(--up); box-shadow: 0 0 0 2px var(--up), 0 12px 30px rgba(0, 0, 0, 0.6); }
-.team-row.go-down { border-color: var(--down); box-shadow: 0 0 0 2px var(--down), 0 12px 30px rgba(0, 0, 0, 0.6); }
+.team-row.go-up, .team-row.go-down { background: var(--panel-solid); border-radius: max(6px, calc(var(--rowh) * .14)); }
+.team-row.go-up { box-shadow: 0 0 0 2px var(--up), 0 12px 30px rgba(0, 0, 0, 0.6); }
+.team-row.go-down { box-shadow: 0 0 0 2px var(--down), 0 12px 30px rgba(0, 0, 0, 0.6); }
 
 /* The task whose best score is announced: its column, and the cell scanning down to the best scorer. */
 .team-row .c-prob.col-hl { background-color: #3a3218; box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.75); }
 .team-row .c-prob.scan {
-  z-index: 3; overflow: visible; background: #fbbf24; color: #1a1003;
+  z-index: 3; padding-bottom: 0; background: #fbbf24; color: #1a1003;
   box-shadow: 0 0 18px rgba(251, 191, 36, 0.8);
 }
 
-/* ── problem cells ── */
+/* ── problem cells: the score over a thin bar that fills with it. The cell is a box narrower
+   than its column, which only shows when a state colours it. ── */
 .team-row .c-prob {
-  position: relative; margin: 0 2.5px;
-  height: calc(var(--rowh) - var(--gap) - max(8px, calc(var(--rowh) * .22)));
-  border-radius: max(4px, calc(var(--rowh) * .11));
+  position: relative; margin: 0 auto; width: calc(var(--cellw) * .76);
+  height: calc(var(--rowh) * .68);
+  padding-bottom: calc(var(--rowh) * .06);
+  border-radius: max(4px, calc(var(--rowh) * .12));
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  line-height: 1.02; font-weight: 700; font-variant-numeric: tabular-nums;
-  font-size: min(var(--fs-m), calc(var(--cellw) * .24));
-  background: rgba(255, 255, 255, 0.032); color: #c7d5f0; overflow: hidden;
+  line-height: 1.02; font-weight: 500;
+  font-size: min(calc(var(--fs-m) * .86), calc(var(--cellw) * .15));
+  color: var(--dim);
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
-.c-prob .m, .c-prob .s, .c-prob .r { position: relative; z-index: 1; }
+.c-prob .m, .c-prob .s, .c-prob .r { position: relative; z-index: 1; white-space: nowrap; }
 .c-prob .r { display: none; }
 .c-prob .s { opacity: .82; margin-top: 1px; }
 .c-prob .s:empty { display: none; }
 .c-prob .fill {
-  position: absolute; left: 0; bottom: 0; height: 3px; width: 0;
-  background: var(--nus-blue-bright); transition: width .45s ease;
+  display: none; position: absolute; left: 6%; right: 6%; bottom: 0;
+  height: max(3px, calc(var(--rowh) * .06)); border-radius: 99px;
+  background: linear-gradient(var(--bar, var(--nus-blue-bright)) 0 0) 0 0 / var(--w, 0%) 100% no-repeat, rgba(133, 159, 255, 0.18);
+  transition: background-size .45s ease;
 }
+.c-prob.partial .fill, .c-prob.solved .fill, .c-prob.zero .fill { display: block; }
 
-.c-prob.solved { background: rgba(16, 185, 129, 0.18); color: var(--solved-text); }
-.c-prob.solved .fill { width: 100%; background: var(--solved); }
-
-.c-prob.zero {
-  background: rgba(255, 107, 107, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.38);
-  color: var(--failed);
-}
-.c-prob.partial {
-  background: color-mix(in srgb, rgba(16, 185, 129, 0.24) calc(var(--pct, 50) * 1%), rgba(59, 130, 246, 0.14));
-  color: #dbeafe;
-}
-.c-prob.partial .fill { width: calc(var(--pct, 50) * 1%); background: var(--nus-blue-bright); }
-.c-prob.raw { background: rgba(59, 130, 246, 0.14); color: #dbeafe; }
+.c-prob.solved { color: var(--solved-text); font-weight: 700; }
+.c-prob.solved .fill { --w: 100%; --bar: var(--solved); }
+.c-prob.zero { color: var(--failed); }
+.c-prob.partial { color: #dfe6ff; }
+.c-prob.partial .fill { --w: calc(var(--pct, 50) * 1%); }
+.c-prob.raw { color: #dfe6ff; }
 /* teams without a flagged result yet wait below the ranked ones */
 .team-row.unranked .c-team, .team-row.unranked .c-place { opacity: .5; }
 
 /* Striped and moving: a result still to be revealed (?), or one shown that a later submission
    replaces (provisional, with its score). The result that counts is solid. */
 .team-row .c-prob.pending, .team-row .c-prob.provisional {
-  color: #fff3e0;
-  background: repeating-linear-gradient(125deg, rgba(255, 122, 0, 0.34) 0 7px, rgba(255, 122, 0, 0.17) 7px 14px);
+  color: #ffe9d6; font-weight: 700; padding-bottom: 0;
+  background: repeating-linear-gradient(125deg, rgba(231, 126, 48, 0.44) 0 8px, rgba(231, 126, 48, 0.18) 8px 16px);
   background-size: 200% 100%;
-  box-shadow: inset 0 0 0 1px rgba(255, 122, 0, 0.65);
+  box-shadow: inset 0 0 0 1.5px rgba(231, 126, 48, 0.8);
   animation: slide 1.15s linear infinite;
 }
 .team-row .c-prob.pending .fill, .team-row .c-prob.provisional .fill { display: none; }
 
 .team-row .c-prob.selected {
-  z-index: 3; overflow: visible;
-  background: var(--nus-orange); color: #070b16;
-  box-shadow: 0 0 18px rgba(255, 122, 0, 0.85);
+  z-index: 3; padding-bottom: 0;
+  background: var(--nus-orange-soft); color: var(--bg);
+  box-shadow: 0 0 22px rgba(247, 147, 30, 0.85);
   transition: none;
   animation: pulse .35s ease-in-out infinite alternate;
 }
 .c-prob.flash, .c-total.flash { animation: pop .55s ease-out; }
-@keyframes slide { to { background-position: -32px 0; } }
+@keyframes slide { to { background-position: -39px 0; } }
 @keyframes pulse { from { transform: scale(1.06); } to { transform: scale(1.16); filter: brightness(1.18); } }
 @keyframes pop { 0% { transform: scale(1.32); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
 
@@ -358,7 +354,9 @@ html, body {
    Each cell is two rows (its own score, the validation score) of two columns (normalized, raw). ── */
 .debug .c-valtotal { display: block; }
 .debug .row.head .c-valtotal { color: #c4b5fd; font-size: 1em; }
+/* Debug cells take the whole column, as filled boxes. */
 .debug .team-row .c-prob {
+  width: auto; margin: 0 2.5px; padding-bottom: 0; background: rgba(133, 159, 255, 0.08); color: #dfe6ff;
   display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch); justify-content: center; align-content: center;
   align-items: baseline; column-gap: .5em;
   font-size: min(calc(var(--u) * .31 * var(--rowfont, 1)), calc(var(--cellw) / var(--cellem, 8)));
@@ -400,7 +398,7 @@ html, body {
 
 .debug .titles::after {
   content: "Debug"; display: inline-block; margin-top: .6vh; padding: .1em .6em; border-radius: 999px;
-  font-size: var(--fs-s); font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+  font-size: calc(var(--fs-s) * .8); font-weight: 700;
   color: #1e1b4b; background: #c4b5fd;
 }
 
@@ -410,10 +408,10 @@ html, body {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 0 6vw;
 }
-.empty h1 { font-size: var(--fs-l); font-weight: 800; line-height: 1.05; margin: 0; }
-.empty p { font-size: var(--fs-s); letter-spacing: .06em; color: var(--muted); margin-top: 1.4vh; }
+.empty h1 { font-size: var(--fs-l); font-weight: 700; line-height: 1.05; margin: 0; }
+.empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .fill, .no-anim .pill {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .fill {
   transition: none !important;
 }

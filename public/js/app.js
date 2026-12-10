@@ -26,6 +26,7 @@ const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
 const FONT_MAX = 1.6;
 let rowFont = 1; // text size of the rows, as a factor of the default
+const ROWS_ON_SCREEN = 11;
 
 function setupModel() {
   model = buildModel(rawData, settings);
@@ -54,6 +55,8 @@ async function init() {
   loadRowFont();
   applyDebug();
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
+  // A font that arrives later changes what fits, such as the phase on its one line.
+  document.fonts?.addEventListener?.('loadingdone', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   document.addEventListener('keydown', onKey);
@@ -188,10 +191,18 @@ function toast(message) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+/**
+ * Sets a number as an element's text with every digit in a box of the same width, so that
+ * numbers line up down a column and do not shift as they change (Geom has no tabular figures).
+ */
+function setNum(el, text) {
+  if (el.textContent === text) return;
+  el.innerHTML = esc(text).replace(/\d/g, '<span class="d">$&</span>');
+}
+
 function layout() {
   const vp = $('viewport');
-  const n = Math.max(4, Number(settings.rowsOnScreen) || 16);
-  rowH = Math.max(18, Math.floor(vp.clientHeight / n));
+  rowH = Math.max(18, Math.floor(vp.clientHeight / ROWS_ON_SCREEN));
   const root = document.documentElement.style;
   root.setProperty('--rowh', `${rowH}px`);
 
@@ -203,14 +214,14 @@ function layout() {
   // Wide enough for the longest range of places a tie can show, such as "10-45".
   const placeChars = String(model.teams.length).length * 2 + 1;
   const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
-  const total = Math.max(58, u * 2.6);
-  const teamMin = Math.max(u * 4, w * 0.24);
+  const total = Math.max(58, u * 3.3);
+  const teamMin = Math.max(u * 4, w * 0.3);
   const valTotal = settings.debug ? total : 0;
   // Debug cells are wider, for the validation score under the cell's own and the raw value beside
   // each of the two: `em` is the width they take, in units of the cell's font size.
   const rawCh = settings.debug ? rawChars() : 0;
   const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
-  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.4), (w - place - total - valTotal - teamMin) / probs));
+  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.8), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
@@ -294,7 +305,7 @@ function draw(opts = {}) {
     const placeText = placeOf.get(team.id) ?? '';
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
-    ui.total.textContent = r.totals ? formatScore(r.totals.score) : '';
+    setNum(ui.total, r.totals ? formatScore(r.totals.score) : '');
     const totalPop = Boolean(opts.popIds?.has(team.id) && !opts.flashAlias && r.totals);
     const totalCls = `c-total${totalPop ? ` flash${popTone(ui.total, opts.popDelta?.get(team.id))}` : ''}`;
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
@@ -330,7 +341,7 @@ function draw(opts = {}) {
         cls += ' flash' + popTone(cell, opts.popDelta?.get(team.id));
       }
       if (cell.className !== cls) cell.className = cls;
-      if (m.textContent !== main) m.textContent = main;
+      setNum(m, main);
       // Debug: the raw score beside the cell's normalized one, and under them the task's validation
       // score among its flagged submissions, those after the freeze included, whatever the stage
       // shows: normalized, then raw.
@@ -380,43 +391,50 @@ function moveDirs(prev, cur) {
 }
 
 /**
- * The phase shown in the middle of the header, with the data-set pills it lights:
- *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (validation, unnormalised) → … A + B …
- *  (validation, normalised) → the promotion (test, normalised) → After Scoreboard Freeze (test,
- *  normalised), with the reveals still to come, the best score being announced or the final standings.
+ * The phase shown in the middle of the header, with the data set under it:
+ *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (Unnormalised Validation Set) → … A + B …
+ *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
+ *  (Normalised Test Set), with the reveals still to come, the best score being announced or the
+ *  final standings.
  */
 function phaseInfo(cur) {
   const { pos } = cur;
   const steps = resolver.steps;
   const letters = (n) => model.problems.slice(0, n).map((p) => p.alias).join(' + ');
-  if (pos === 0) return { phase: 'Alphabetical Order', pills: [], note: '' };
+  if (pos === 0) return { phase: 'Alphabetical Order', set: '', note: '' };
   const step = steps[pos - 1];
   if (step.type === 'val') {
     return {
       phase: `Pre-Scoreboard Freeze: Problem ${letters(step.shown)}`,
-      pills: ['validation', step.raw ? 'unnormalised' : 'normalised'],
+      set: `${step.raw ? 'Unnormalised' : 'Normalised'} Validation Set`,
       note: '',
     };
   }
-  const pills = ['test', 'normalised'];
+  const set = 'Normalised Test Set';
   const revealsLeft = steps.slice(pos).filter((s) => s.type === 'reveal').length;
   const leftNote = revealsLeft ? `<b>${revealsLeft}</b> ${revealsLeft === 1 ? 'reveal' : 'reveals'} left` : '';
   if (step.type === 'promote') {
-    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, pills, note: leftNote };
+    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, set, note: leftNote };
   }
   const best = selectedBest() || (step.type === 'best' ? step : null);
   let note = leftNote;
   if (best) note = `Best score: Problem ${esc(best.alias)}`;
   else if (step.type === 'medals') note = 'Final standings';
   else if (step.type === 'reveal' && !revealsLeft) note = 'All submissions revealed';
-  return { phase: 'After Scoreboard Freeze', pills, note };
+  return { phase: 'After Scoreboard Freeze', set, note };
 }
 
 function drawStatus(cur) {
-  const { phase, pills, note } = phaseInfo(cur);
+  const { phase, set, note } = phaseInfo(cur);
   const el = $('phase');
   if (el.textContent !== phase) el.textContent = phase;
-  for (const pill of document.querySelectorAll('.pill')) pill.classList.toggle('on', pills.includes(pill.dataset.pill));
+  // The phase stays on one line, in a smaller size when it is too long for the header, so the
+  // header keeps its height and the board under it its rows.
+  el.style.fontSize = '';
+  const room = el.parentElement.clientWidth;
+  if (el.scrollWidth > room) el.style.fontSize = `${Math.max(0.5, room / el.scrollWidth * 0.97)}em`;
+  const setEl = $('dataset');
+  if (setEl.textContent !== set) setEl.textContent = set;
   const noteEl = $('phaseNote');
   if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
 }
@@ -664,7 +682,7 @@ function drawClock(cur) {
   const frac = Math.min(1, left / 3600000);
   $('clockFace').style.setProperty('--fill', `${(frac * 360).toFixed(2)}deg`);
   const sec = Math.floor(left / 1000);
-  $('clockText').textContent = `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} secs`;
+  setNum($('clockText'), `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} secs`);
   box.style.setProperty('--clock', clockColor(left / 60000));
   box.classList.toggle('urgent', left > 0 && left < 15 * 60000);
 }
