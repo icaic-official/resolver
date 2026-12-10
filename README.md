@@ -175,6 +175,8 @@ red when it went down, stronger the bigger the change (single-submission reveals
   a rank and are listed in validation order, so participants whose test total is `0` stay sorted by their
   validation scores. That order is the sum of each task's best normalized `valScore` over the whole contest,
   flagged or not and submissions after the freeze included, then the lower total time of those submissions.
+  Participants with the same validation score and total time (all those on `0`, for one) are ordered by the
+  earliest of those submissions: whoever submitted first is placed higher.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied at a medal boundary all receive the higher medal, so the counts can exceed 4.
   Participants without any flagged result are unranked and receive no medal.

@@ -336,6 +336,9 @@ const cmpId = (a, b) => (typeof a === 'number' && typeof b === 'number'
   ? a - b
   : String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true }));
 
+/** Earlier first; null (no submission) last. */
+const cmpFirstMs = (a, b) => (a == null || b == null ? (a == null) - (b == null) : a - b);
+
 const key = (teamId, alias) => `${teamId}|${alias}`;
 
 /** Flagged submissions revealed one by one after the freeze. */
@@ -363,10 +366,12 @@ function icaicNorm(stage, x) {
  *  valTotal       – sum of valAll[alias].norm over all tasks, and valTimeMs the summed time of the
  *                   submissions behind it: the validation order of the test stages, which breaks
  *                   ties on the test result (and what debug mode shows)
+ *  valFirstMs     – time of the earliest of those submissions, whatever they scored (null without
+ *                   any): the earlier one goes first between participants still tied
  */
 function icaicTeam(model, t) {
   const val = {}, valAll = {}, flagged = {}, pre = {};
-  let valTotal = 0, valTimeMs = 0;
+  let valTotal = 0, valTimeMs = 0, valFirstMs = null;
   for (const p of model.problems) {
     const cfg = model.icaic[p.alias];
     let best = null, bestAll = null;
@@ -394,11 +399,12 @@ function icaicTeam(model, t) {
     if (bestAll) {
       valTotal += valAll[p.alias].norm;
       if (valAll[p.alias].norm > 0) valTimeMs += bestAll.ms;
+      if (valFirstMs == null || bestAll.ms < valFirstMs) valFirstMs = bestAll.ms;
     }
     flagged[p.alias] = list;
     pre[p.alias] = before;
   }
-  return { val, valAll, flagged, pre, valTotal, valTimeMs };
+  return { val, valAll, flagged, pre, valTotal, valTimeMs, valFirstMs };
 }
 
 /**
@@ -482,18 +488,21 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     const v = r.team.icaic.val;
     if (valStep?.raw) {
       const a = v[shown[0].alias];
-      r.val = a ? { has: 1, score: a.x, timeMs: a.ms } : { has: 0, score: 0, timeMs: 0 };
+      r.val = a ? { has: 1, score: a.x, timeMs: a.ms, firstMs: a.ms } : { has: 0, score: 0, timeMs: 0, firstMs: null };
     } else {
-      r.val = { has: 1, score: 0, timeMs: 0 };
+      r.val = { has: 1, score: 0, timeMs: 0, firstMs: null };
       for (const p of shown) {
         const a = v[p.alias];
         if (!a) continue;
         r.val.score += a.norm;
         if (a.norm > 0) r.val.timeMs += a.ms;
+        if (r.val.firstMs == null || a.ms < r.val.firstMs) r.val.firstMs = a.ms;
       }
     }
   }
-  const cmpVal = (a, b) => b.val.has - a.val.has || b.val.score - a.val.score || a.val.timeMs - b.val.timeMs;
+  // Same validation score and total time (all those on 0, for one): the earliest to submit goes first.
+  const cmpVal = (a, b) => b.val.has - a.val.has || b.val.score - a.val.score || a.val.timeMs - b.val.timeMs
+    || cmpFirstMs(a.val.firstMs, b.val.firstMs);
   rows.sort((a, b) => cmpVal(a, b) || byName(a, b));
 
   if (!inTest) {
@@ -526,9 +535,11 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     } else if (s.type === 'medals' && i < pos) medals = true;
   }
   // Validation order of the test stages: by the validation scores of the whole contest, the
-  // submissions after the freeze included (higher total, then lower total submission time).
+  // submissions after the freeze included (higher total, then lower total submission time, then
+  // the earliest to submit).
   [...rows]
-    .sort((a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs || byName(a, b))
+    .sort((a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs
+      || cmpFirstMs(a.team.icaic.valFirstMs, b.team.icaic.valFirstMs) || byName(a, b))
     .forEach((r, i) => { r.valIndex = i; });
   rows.forEach((r) => {
     r.best = bests.get(r.team.id) || [];
