@@ -205,6 +205,8 @@ plays what happens on the board as part of that score rather than as sound effec
 * **A selected reveal holds its breath.** The first press of a reveal moves the groove onto a suspended
   dominant chord, where it stays until the second press. Nothing cuts out: the groove keeps its place in the
   bar and thins a little over four seconds, while a ticking clock and tremolo strings fade in.
+  What a hold adds also fades out slowly after its reveal has landed, and the next selection builds on
+  whatever is left, so quick reveals in a row keep their suspense instead of starting over each time.
 * **The reveal scales with the jump.** The new score pops as two rising notes (a dull knock when it changed
   nothing). When the participant climbs, a riser and a drum roll build while the row moves, and every row it
   overtakes plays a plucked note, each a step higher up the scale and slowing down with the row, so that the
