@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, icaicView, StagedResolver, medalForPlace, formatPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings } from '../public/js/model.js';
+import { buildModel, icaicView, StagedResolver, medalForPlace, formatPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings, debugHeader, debugRow } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -185,6 +185,27 @@ test('ICAIC cells carry the raw score their normalised one comes from (shown in 
   assert.deepEqual(raws(5), { X: [0.72, 0.85, null], Y: [0.80, null, 0.75], Z: [null, null, null], W: [null, null, null] });
   // After the reveals: X keeps its 0.72 (the later 0.65 is worse), and W's failed run has no raw score.
   assert.deepEqual(raws(8), { X: [0.72, 0.85, null], Y: [0.80, 0.90, 0.75], Z: [0.90, null, null], W: [null, null, null] });
+});
+
+test('debugHeader and debugRow: the values debug mode shows for a row, for copying', () => {
+  const m = stagedFixture();
+  assert.deepEqual(debugHeader(m), ['Place', 'Team',
+    'A score', 'A raw', 'A val', 'A val raw', 'B score', 'B raw', 'B val', 'B val raw', 'C score', 'C raw', 'C val', 'C val raw',
+    'Val total', 'Score']);
+  const row = (pos, name) => debugRow(m, icaicView(m, pos).rows.find((r) => r.team.name === name));
+  const y = m.teams.find((t) => t.name === 'Y').icaic;
+  const val = [String(y.valAll.A.norm), '0.9', String(y.valAll.B.norm), '0.99', String(y.valAll.C.norm), '0.915'];
+  // Nothing shown yet: only the validation scores of the flagged submissions that debug mode adds.
+  assert.deepEqual(row(0, 'Y'), ['', 'Y', '', '', val[0], val[1], '', '', val[2], val[3], '', '', val[4], val[5], String(y.valTotal), '']);
+  // First stage: the raw score alone; then normalised, task by task.
+  assert.deepEqual(row(1, 'Y').slice(0, 4), ['1', 'Y', '', '0.9']);
+  assert.deepEqual(row(2, 'Y').slice(0, 4), ['1', 'Y', String(n915(0.90)), '0.9']);
+  // Test stages: full precision, '?' for a result still to be revealed, and the total.
+  const y5 = icaicView(m, 5).rows.find((r) => r.team.name === 'Y');
+  assert.deepEqual(row(5, 'Y'), ['2', 'Y', String(y5.cells.A.score), '0.8', val[0], val[1], '?', '', val[2], val[3],
+    String(y5.cells.C.score), '0.75', val[4], val[5], String(y.valTotal), String(y5.totals.score)]);
+  // A participant without flagged submissions on a task has no validation score for it.
+  assert.deepEqual(row(5, 'X').slice(10, 14), ['', '', '', '']);
 });
 
 test('ICAIC raw score of a flagged result that earns 0 points', () => {

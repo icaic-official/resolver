@@ -322,6 +322,31 @@ html, body {
 .debug .c-prob .r { display: block; justify-self: start; white-space: nowrap; font-size: .84em; font-weight: 600; opacity: .72; }
 .debug .c-prob .sr { color: #c4b5fd; }
 .debug .c-prob .fill { display: none; }
+/* Copy buttons: one per row for its results, and one in the header for all of them. */
+.copy {
+  display: none; flex: none; align-items: center; gap: .35em; margin-left: auto;
+  padding: .28em; border: 1px solid transparent; border-radius: .4em;
+  background: none; color: #c4b5fd; font: inherit; font-size: .62em; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; line-height: 1; cursor: pointer; opacity: .6;
+  transition: opacity .15s, background-color .15s, color .15s, border-color .15s;
+}
+.debug .copy { display: inline-flex; }
+.copy svg { width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.copy:hover, .copy:focus-visible { opacity: 1; background: rgba(196, 181, 253, 0.14); border-color: rgba(196, 181, 253, 0.4); outline: none; }
+.copy.copied { opacity: 1; color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
+.row.head .c-team { display: flex; align-items: center; gap: .6em; }
+.row.head .copy { margin-left: 0; font-size: .8em; padding: .25em .5em; border-color: rgba(196, 181, 253, 0.3); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 4vh; z-index: 50; transform: translate(-50%, 1em);
+  padding: .55em 1.1em; border-radius: 999px; pointer-events: none;
+  background: rgba(15, 23, 42, 0.94); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-weight: 700; font-size: clamp(13px, 1.9vh, 18px); letter-spacing: .02em;
+  opacity: 0; transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
 .debug .titles::after {
   content: "Debug"; display: inline-block; margin-top: .6vh; padding: .1em .6em; border-radius: 999px;
   font-size: clamp(10px, 1.5vh, 14px); font-weight: 800; letter-spacing: .14em; text-transform: uppercase;

@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, formatScore, formatPlace, CONTEST_TYPES } from './model.js';
+import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,7 +55,11 @@ async function init() {
     const debug = Boolean(loadSettings().debug);
     if (debug !== Boolean(settings.debug)) { settings.debug = debug; applyDebug(); }
   });
-  document.addEventListener('click', (e) => { if (!e.target.closest('a, button') && !spaceOnly()) next(); });
+  document.addEventListener('click', (e) => {
+    const copy = e.target.closest('button.copy');
+    if (copy) onCopy(copy);
+    else if (!e.target.closest('a, button') && !spaceOnly()) next();
+  });
 }
 
 /** Shows or hides the debug columns (validation score per task, validation total). */
@@ -88,7 +92,7 @@ function buildBoard() {
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
   h('c-place', '#');
-  h('c-team', CONTEST_TYPES[model.contestType].participant);
+  h('c-team', `${CONTEST_TYPES[model.contestType].participant}${copyButton('Copy all rows, with the column titles', 'Copy all')}`);
   for (const p of model.problems) {
     const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
     h('c-prob', `${esc(p.alias)}${name}`);
@@ -102,11 +106,75 @@ function buildBoard() {
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span></div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span><i class="fill"></i></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
+    el.dataset.team = team.id;
     rows.appendChild(el);
     rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
   }
+}
+
+const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>';
+
+/** Debug mode's copy button (hidden otherwise): on a row for its results, in the header for all rows. */
+function copyButton(title, label = '') {
+  return `<button type="button" class="copy" tabindex="-1" title="${esc(title)}">${COPY_ICON}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+}
+
+/**
+ * Copies the results debug mode shows, tab-separated for pasting into a spreadsheet: the row of
+ * the button's participant as it stands on the board, or from the header every row in the order
+ * of the board, under a line of column titles.
+ */
+async function onCopy(btn) {
+  btn.blur(); // so that Space and Enter keep advancing the steps
+  const rows = resolver.view().rows;
+  const rowEl = btn.closest('.team-row');
+  const row = rowEl && rows.find((r) => String(r.team.id) === rowEl.dataset.team);
+  if (rowEl && !row) return;
+  const lines = row ? [debugRow(model, row)] : [debugHeader(model), ...rows.map((r) => debugRow(model, r))];
+  // Tabs and line breaks would split a cell in two.
+  const text = lines.map((cells) => cells.map((c) => String(c).replace(/\s+/g, ' ')).join('\t')).join('\n');
+  try {
+    await writeClipboard(text);
+    toast(row ? `Copied ${row.team.name}` : `Copied ${rows.length} rows`);
+    btn.classList.add('copied');
+    setTimeout(() => btn.classList.remove('copied'), 1200);
+  } catch {
+    toast('Could not copy to the clipboard');
+  }
+}
+
+async function writeClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return; } catch { /* fall back below */ }
+  }
+  // Pages not served over HTTPS (or from localhost) have no Clipboard API.
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) throw new Error('copy failed');
+}
+
+let toastTimer = 0;
+/** Short message at the bottom of the screen. */
+function toast(message) {
+  let el = $('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
 function layout() {

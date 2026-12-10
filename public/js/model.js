@@ -656,6 +656,36 @@ export class StagedResolver {
   }
 }
 
+/**
+ * Debug mode's copy of the board: the column titles of debugRow(). Per task, the cell's own score
+ * and the raw one behind it, then the validation score of the flagged submissions and its raw one.
+ */
+export function debugHeader(model) {
+  return ['Place', CONTEST_TYPES[model.contestType]?.participant || 'Participant',
+    ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} val`, `${p.alias} val raw`]),
+    'Val total', 'Score'];
+}
+
+/**
+ * One row of an icaicView() as the values debug mode shows for it, in the order of debugHeader():
+ * numbers at full precision, '' where the board shows nothing and '?' for a result still to be
+ * revealed. The first stage has the raw score only.
+ */
+export function debugRow(model, row) {
+  const n = (x) => (x == null ? '' : String(x));
+  const { icaic } = row.team;
+  const out = [formatPlace(row), row.team.name];
+  for (const p of model.problems) {
+    const c = row.cells[p.alias];
+    const v = icaic.valAll[p.alias];
+    const scored = c.kind === 'val' || c.kind === 'test';
+    out.push(c.kind === 'pending' ? '?' : scored ? n(c.score) : '', scored || c.kind === 'val-raw' ? n(c.raw) : '',
+      n(v?.norm), n(v?.raw));
+  }
+  out.push(n(icaic.valTotal), n(row.totals?.score));
+  return out;
+}
+
 /** Normalized scores show 4 decimals; raw metrics (`raw = true`) up to 4, without trailing zeros. */
 export function formatScore(x, raw = false) {
   if (x == null) return '';
