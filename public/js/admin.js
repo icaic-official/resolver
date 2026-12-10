@@ -1,5 +1,5 @@
 import { parseSubmissionsCsv, parseReferenceScoresCsv } from './import.js';
-import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings, MAX_SUBMISSION_MODES, normMaxSubmission } from './model.js';
+import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -97,8 +97,6 @@ async function load() {
   $('freezeMinutes').value = state.settings?.freezeMinutes ?? '';
   $('debug').checked = Boolean(state.settings?.debug);
   renderDebugStatus();
-  $('maxSubmission').value = normMaxSubmission(state.settings?.maxSubmission);
-  renderNormalization();
   const type = normContestType(state.settings?.contestType);
   for (const input of contestTypeInputs) input.checked = input.value === type;
   renderHeadingDefaults();
@@ -155,54 +153,6 @@ $('debug').addEventListener('change', () => {
     $('debug').checked = !debug;
     setStatus($('debugStatus'), err.message, 'error');
   }
-});
-
-for (const [key, m] of Object.entries(MAX_SUBMISSION_MODES)) $('maxSubmission').add(new Option(m.title, key));
-
-// The values every task is normalized with under the chosen Max_Submission mode, as raw metrics
-// at full precision: what to compare with the Min and Max of scores computed elsewhere.
-function renderNormalization() {
-  const mode = normMaxSubmission($('maxSubmission').value);
-  const table = $('normTable');
-  const body = table.tBodies[0];
-  body.replaceChildren();
-  table.hidden = true;
-  const note = `${MAX_SUBMISSION_MODES[mode].title}: ${MAX_SUBMISSION_MODES[mode].detail}`;
-  setStatus($('maxSubmissionStatus'), mode === 'rules' ? note : `${note}. Set it back to the default before presenting`, mode === 'rules' ? '' : 'error');
-  if (!state?.data) return;
-  let model;
-  try {
-    model = buildModel(state.data, { ...state.settings, maxSubmission: mode });
-  } catch {
-    return;
-  }
-  const stages = [['val', 'Validation, at the freeze'], ['valAll', 'Validation, flagged'], ['test', 'Test']];
-  for (const p of model.problems) {
-    const cfg = model.icaic[p.alias];
-    const raw = (x) => (x == null ? '–' : String(cfg.direction === 'lower' ? -x : x));
-    stages.forEach(([k, label], i) => {
-      const st = cfg[k];
-      const tr = body.insertRow();
-      if (i === 0) Object.assign(tr.insertCell(), { textContent: p.alias, rowSpan: stages.length });
-      tr.insertCell().textContent = label;
-      const cells = st.hasNorm ? [st.minScore, st.referenceScore, st.maxSubmission, st.maxScore] : [null, null, st.maxSubmission, null];
-      for (const x of cells) tr.insertCell().textContent = raw(x);
-    });
-  }
-  table.hidden = !model.problems.length;
-}
-
-// Saved as soon as it is chosen; an open resolver tab reloads with it, at the same step.
-$('maxSubmission').addEventListener('change', () => {
-  try {
-    const maxSubmission = normMaxSubmission($('maxSubmission').value);
-    saveSettings({ maxSubmission });
-    if (state?.settings) state.settings.maxSubmission = maxSubmission;
-  } catch (err) {
-    setStatus($('maxSubmissionStatus'), err.message, 'error');
-    return;
-  }
-  renderNormalization();
 });
 
 $('dataForm').addEventListener('submit', async (e) => {

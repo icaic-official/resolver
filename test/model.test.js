@@ -636,30 +636,3 @@ test('ICAIC final result: the raw test score held at the end is the best one amo
     }
   }
 });
-
-test('Max_Submission modes: the rules\' submissions, all on the board, all in the data, or none', () => {
-  const referenceScores = [{ alias: 'A', direction: 'higher', valMin: 0, valSc: 1, testMin: 0, testSc: 1 }];
-  // Reference_Score 0.9 on both data sets. Scores (validation, test):
-  const data = icaicContest([
-    sub(1, 'A', 10, 0.91, 0.92, true),    // flagged, before the freeze
-    sub(1, 'A', 20, 0.93, 0.94, false),   // not flagged, before the freeze
-    sub(2, 'A', 250, 0.95, 0.96, false),  // not flagged, after the freeze
-    sub(3, 'A', 30, 0.97, 0.98, true),    // of an excluded participant
-    sub(2, 'A', 310, 0.99, 1.5, true),    // after the contest end
-  ]);
-  const maxima = (maxSubmission) => {
-    const m = buildModel(data, { freezeMinutes: HOUR4, referenceScores, excluded: 'z', maxSubmission });
-    const { val, valAll, test: t } = m.icaic.A;
-    // Whatever the mode, participant 1 is scored on the flagged submission.
-    const x = m.teams.find((team) => team.id === 1).icaic;
-    near(x.flagged.A[0].score, Math.min(100, 100 * (0.92 / t.maxScore)));
-    assert.equal(m.teams.some((team) => team.id === 3), false);
-    return [val.maxScore, valAll.maxScore, t.maxScore];
-  };
-  assert.deepEqual(maxima('rules'), [0.93, 0.91, 0.92]);
-  assert.deepEqual(maxima(undefined), maxima('rules'));
-  assert.deepEqual(maxima('no such mode'), maxima('rules'));
-  assert.deepEqual(maxima('all'), [0.95, 0.95, 0.96]);
-  assert.deepEqual(maxima('everyone'), [0.99, 0.99, 1.5]);
-  assert.deepEqual(maxima('reference'), [0.9, 0.9, 0.9]);
-});

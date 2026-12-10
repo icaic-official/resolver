@@ -28,8 +28,7 @@ function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new StagedResolver(model);
   // Debug mode only adds to what is drawn, so switching it keeps the saved position.
-  // Nor does the Max_Submission mode change the steps, only the scores: it is not part of the key.
-  const { debug, maxSubmission, ...keyed } = settings;
+  const { debug, ...keyed } = settings;
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(keyed))}`;
   restore();
 }
@@ -58,10 +57,7 @@ async function init() {
   window.addEventListener('wheel', onWheel, { passive: false });
   // Debug mode follows the admin page's toggle without a reload.
   window.addEventListener('storage', () => {
-    const saved = loadSettings();
-    // Another Max_Submission mode rescales the scores: reload, which keeps the current step.
-    if (saved.maxSubmission !== settings.maxSubmission) { location.reload(); return; }
-    const debug = Boolean(saved.debug);
+    const debug = Boolean(loadSettings().debug);
     if (debug !== Boolean(settings.debug)) { settings.debug = debug; applyDebug(); }
   });
   document.addEventListener('click', (e) => {

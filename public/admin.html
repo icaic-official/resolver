@@ -83,17 +83,6 @@
         <span>Debug mode <small>(the resolver shows each participant's normalized validation score under every task and a validation total column, over the flagged submissions of the whole contest, those after the freeze included, and the raw score beside every normalized one, with buttons to copy a row or all rows)</small></span>
       </label>
       <p id="debugStatus" class="status" aria-live="polite"></p>
-      <label>
-        <span>Max_Submission taken over <small>(the best score of a task, which sets its Max_Score when above the reference score; for comparing the scores with ones computed elsewhere)</small></span>
-        <select id="maxSubmission"></select>
-      </label>
-      <p id="maxSubmissionStatus" class="status" aria-live="polite"></p>
-      <table id="normTable" class="ref-table" hidden>
-        <thead>
-          <tr><th>Task</th><th>Scores</th><th>Min</th><th>Reference</th><th>Max submission</th><th>Max</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
     </section>
 
     <section class="card controls">

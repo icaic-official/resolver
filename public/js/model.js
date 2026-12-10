@@ -17,33 +17,7 @@ export const DEFAULT_SETTINGS = {
   revealDelayMs: 900,
   autoplayMs: 1200,
   debug: false,              // resolver shows each participant's validation score per task and validation total
-  maxSubmission: 'rules',    // which submissions a task's Max_Submission is taken over: a key of MAX_SUBMISSION_MODES
 };
-
-/**
- * The submissions a task's Max_Submission (the best score, which with the Reference_Score sets the
- * Max_Score of the normalization) is taken over. 'rules' is what the resolver presents with; the
- * others are for comparing its scores with ones computed elsewhere.
- */
-export const MAX_SUBMISSION_MODES = {
-  rules: {
-    title: 'Contest rules (default)',
-    detail: 'validation: submissions before the freeze, and the flagged ones of the whole contest for the validation order of the test stages; test: the flagged submissions',
-  },
-  all: {
-    title: 'All submissions on the board',
-    detail: 'every scored submission of the participants on the board, flagged or not, before or after the freeze',
-  },
-  everyone: {
-    title: 'All submissions in the data',
-    detail: 'as above, with those of excluded and virtual participants and those after the contest end',
-  },
-  reference: {
-    title: 'None (reference score only)',
-    detail: 'no submission counts: Max_Score is the Reference_Score, and a better score is clamped to 100',
-  },
-};
-export const normMaxSubmission = (m) => (Object.hasOwn(MAX_SUBMISSION_MODES, m) ? m : 'rules');
 
 const PENDING = new Set(['', 'NO REPORT', 'NOREPORT', 'COMPILING', 'RUNNING', 'WAITING', 'QUEUED', 'TESTING', 'PENDING', 'JUDGING']);
 const COMPILE_ERRORS = new Set(['CE', 'PCF', 'COMPILATIONERROR', 'COMPILATION ERROR', 'PRECOMPILECHECKFAILED', 'PRECOMPILE CHECK FAILED']);
@@ -292,15 +266,17 @@ export function buildModel(data, settingsIn = {}) {
   };
   for (const p of data.participants || []) addTeam(p);
 
-  // Submissions that are not on the board (after the contest end, or of an excluded participant):
-  // they count nowhere, except towards Max_Submission in its 'everyone' mode.
-  const outside = Object.fromEntries(problems.map((pr) => [pr.alias, []]));
   const subs = [...(data.submissions || [])].sort((a, b) => a.timeMs - b.timeMs || cmpId(a.id, b.id));
   for (const s of subs) {
     if (!aliases.has(s.problem)) continue;
     const v = normVerdict(s.verdict);
     if (PENDING.has(v) || IGNORED.has(v)) continue;
-    const sub = {
+    if (s.timeMs > durationMs && !settings.includeAfterEnd) continue;
+    if (s.timeMs < 0) continue;
+    const team = addTeam({ id: s.participantId, login: '', name: '' });
+    if (team.excluded) continue;
+    team.active = true;
+    team.subs[s.problem].push({
       id: s.id,
       timeMs: s.timeMs,
       verdict: v,
@@ -308,18 +284,7 @@ export function buildModel(data, settingsIn = {}) {
       valScore: num(s.valScore),
       flagged: Boolean(s.flagged),
       frozen: s.timeMs >= freezeMs,
-    };
-    if ((s.timeMs > durationMs && !settings.includeAfterEnd) || s.timeMs < 0) {
-      outside[s.problem].push(sub);
-      continue;
-    }
-    const team = addTeam({ id: s.participantId, login: '', name: '' });
-    if (team.excluded) {
-      outside[s.problem].push(sub);
-      continue;
-    }
-    team.active = true;
-    team.subs[s.problem].push(sub);
+    });
   }
   const shown = [...teams.values()].filter((t) => !t.excluded && (t.active || settings.showInactive));
 
@@ -327,15 +292,6 @@ export function buildModel(data, settingsIn = {}) {
   // data. Validation scores are normalized over the submissions before the freeze (what the staged
   // board shows), and separately over the flagged ones of the whole contest (`valAll`: the
   // validation order of the test stages, and debug mode); test scores over all flagged submissions.
-  // settings.maxSubmission widens or drops the submissions these maxima are taken over (see
-  // MAX_SUBMISSION_MODES); which submissions a participant is scored on stays the same.
-  const maxMode = normMaxSubmission(settings.maxSubmission);
-  const counts = {
-    rules: { val: (sub) => !sub.frozen, valAll: (sub) => sub.flagged, test: (sub) => sub.flagged },
-    all: { val: () => true, valAll: () => true, test: () => true },
-    everyone: { val: () => true, valAll: () => true, test: () => true },
-    reference: { val: () => false, valAll: () => false, test: () => false },
-  }[maxMode];
   const icaic = {};
   for (const p of problems) {
     const ov = icaicOverrides.get(p.alias);
@@ -347,18 +303,18 @@ export function buildModel(data, settingsIn = {}) {
     let valMax = null;
     let valAllMax = null;
     let testMax = null;
-    const pool = shown.map((t) => t.subs[p.alias]);
-    if (maxMode === 'everyone') pool.push(outside[p.alias]);
-    for (const sub of pool.flat()) {
-      if (!isValidVerdict(sub.verdict)) continue;
-      if (sub.valScore != null) {
-        const x = toHigherIsBetter(sub.valScore, direction);
-        if (counts.val(sub) && (valMax == null || x > valMax)) valMax = x;
-        if (counts.valAll(sub) && (valAllMax == null || x > valAllMax)) valAllMax = x;
-      }
-      if (counts.test(sub) && sub.testScore != null) {
-        const x = toHigherIsBetter(sub.testScore, direction);
-        if (testMax == null || x > testMax) testMax = x;
+    for (const t of shown) {
+      for (const sub of t.subs[p.alias]) {
+        if (!isValidVerdict(sub.verdict)) continue;
+        if (sub.valScore != null) {
+          const x = toHigherIsBetter(sub.valScore, direction);
+          if (!sub.frozen && (valMax == null || x > valMax)) valMax = x;
+          if (sub.flagged && (valAllMax == null || x > valAllMax)) valAllMax = x;
+        }
+        if (sub.flagged && sub.testScore != null) {
+          const x = toHigherIsBetter(sub.testScore, direction);
+          if (testMax == null || x > testMax) testMax = x;
+        }
       }
     }
     // Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score); Max_Score = max(Reference_Score,
