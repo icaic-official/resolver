@@ -13,7 +13,6 @@ export const DEFAULT_SETTINGS = {
   referenceScores: [],       // Scicomm Reference Scores per task: { alias, name, direction, valMin, valSc, testMin, testSc } (raw metrics)
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
-  rowsOnScreen: 16,
   autoplayMs: 1200,
   debug: false,              // resolver shows each participant's validation score per task and validation total
 };
