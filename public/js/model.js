@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   includeAfterEnd: false,    // count submissions after the contest end (upsolving)
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
+  referenceScores: [],       // Scicomm Reference Scores per task: { alias, name, direction, valMin, valSc, testMin, testSc } (raw metrics)
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   rowsOnScreen: 16,
@@ -201,12 +202,19 @@ export function buildModel(data, settingsIn = {}) {
 
   const excluded = new Set(parseLines(settings.excluded).map((s) => s.toLowerCase()));
   const names = parseNameOverrides(settings.nameOverrides);
-  // Per-task normalization overrides are no longer set from the admin page; they are only
-  // honored when passed in directly (tests), otherwise the data's own baseline/sc is used.
+  // Per-task normalization references, most specific first: the "icaicTasks" lines (only honored
+  // when passed in directly, by tests), the Scicomm Reference Scores loaded in the admin page
+  // (separate Min/SC scores for the validation and the test data), then the data's own
+  // baseline/sc (demo data), which serve both stages.
   const icaicOverrides = parseIcaicTasks(settingsIn.icaicTasks);
+  const references = new Map();
+  for (const r of Array.isArray(settings.referenceScores) ? settings.referenceScores : []) {
+    if (r && r.alias != null) references.set(String(r.alias).trim().toLowerCase(), r);
+  }
+  const referenceFor = (alias) => references.get(String(alias).trim().toLowerCase());
   const problems = (data.problems || []).map((p) => ({
     alias: p.alias,
-    name: p.name || p.alias,
+    name: (p.name && p.name !== p.alias ? p.name : referenceFor(p.alias)?.name) || p.alias,
     direction: p.direction,
     baseline: p.baseline ?? null,
     sc: p.sc ?? null,
@@ -255,15 +263,17 @@ export function buildModel(data, settingsIn = {}) {
   }
   const shown = [...teams.values()].filter((t) => !t.excluded && (t.active || settings.showInactive));
 
-  // Per-task normalization targets. Validation scores are normalized over the submissions before
-  // the freeze (what the staged board shows); test scores over all flagged submissions.
+  // Per-task normalization targets (contest rules 2.8), separately for the validation and the test
+  // data. Validation scores are normalized over the submissions before the freeze (what the staged
+  // board shows); test scores over all flagged submissions.
   const icaic = {};
   for (const p of problems) {
     const ov = icaicOverrides.get(p.alias);
-    const direction = (ov?.direction || p.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
-    const baseline = ov ? ov.baseline : num(p.baseline);
-    const sc = ov ? ov.sc : num(p.sc);
-    const hasNorm = baseline != null && sc != null;
+    const ref = referenceFor(p.alias);
+    const src = ov
+      ? { direction: ov.direction, valMin: ov.baseline, valSc: ov.sc, testMin: ov.baseline, testSc: ov.sc }
+      : ref || { direction: p.direction, valMin: p.baseline, valSc: p.sc, testMin: p.baseline, testSc: p.sc };
+    const direction = String(src.direction || 'higher').toLowerCase() === 'lower' ? 'lower' : 'higher';
     let valMax = null;
     let testMax = null;
     for (const t of shown) {
@@ -279,14 +289,21 @@ export function buildModel(data, settingsIn = {}) {
         }
       }
     }
-    const minScore = hasNorm ? toHigherIsBetter(baseline, direction) : 0;
-    const scScore = hasNorm ? toHigherIsBetter(sc, direction) : 100;
-    const referenceScore = hasNorm ? minScore + 0.9 * (scScore - minScore) : 100;
-    const target = (m) => (hasNorm ? (m != null ? Math.max(referenceScore, m) : referenceScore) : 100);
+    // Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score); Max_Score = max(Reference_Score,
+    // Max_Submission), or Reference_Score alone when there is no valid submission.
+    const stage = (minRaw, scRaw, maxSubmission) => {
+      const hasNorm = num(minRaw) != null && num(scRaw) != null;
+      if (!hasNorm) return { hasNorm, minScore: 0, scScore: 100, referenceScore: 100, maxSubmission, maxScore: 100 };
+      const minScore = toHigherIsBetter(num(minRaw), direction);
+      const scScore = toHigherIsBetter(num(scRaw), direction);
+      const referenceScore = minScore + 0.9 * (scScore - minScore);
+      const maxScore = maxSubmission != null ? Math.max(referenceScore, maxSubmission) : referenceScore;
+      return { hasNorm, minScore, scScore, referenceScore, maxSubmission, maxScore };
+    };
     icaic[p.alias] = {
-      direction, hasNorm, minScore, scScore, referenceScore,
-      valMaxSubmission: valMax, valMaxScore: target(valMax),
-      testMaxSubmission: testMax, testMaxScore: target(testMax),
+      direction,
+      val: stage(src.valMin, src.valSc, valMax),
+      test: stage(src.testMin, src.testSc, testMax),
     };
   }
 
@@ -323,10 +340,11 @@ export function countReveals(model) {
 
 // ───────────────────────── ICAIC staged resolver ─────────────────────────
 
-function icaicNorm(cfg, x, maxScore) {
-  if (!cfg.hasNorm) return clamp100(x);
-  const denom = maxScore - cfg.minScore;
-  return denom > 0 ? clamp100((100 * (x - cfg.minScore)) / denom) : 0;
+/** Norm_Score = 100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), clamped to 0–100. */
+function icaicNorm(stage, x) {
+  if (!stage.hasNorm) return clamp100(x);
+  const denom = stage.maxScore - stage.minScore;
+  return denom > 0 ? clamp100((100 * (x - stage.minScore)) / denom) : 0;
 }
 
 /**
@@ -352,14 +370,14 @@ function icaicTeam(model, t) {
       }
       if (!s.flagged) continue;
       const score = valid && s.testScore != null
-        ? icaicNorm(cfg, toHigherIsBetter(s.testScore, cfg.direction), cfg.testMaxScore)
+        ? icaicNorm(cfg.test, toHigherIsBetter(s.testScore, cfg.direction))
         : 0;
       list.push({ id: s.id, timeMs: s.timeMs, frozen: s.frozen, score });
       if (s.frozen) continue;
       before.has = true;
       if (score > before.score) { before.score = score; before.ms = s.timeMs; }
     }
-    val[p.alias] = best ? { ...best, norm: icaicNorm(cfg, best.x, cfg.valMaxScore) } : null;
+    val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
     flagged[p.alias] = list;
     pre[p.alias] = before;
   }

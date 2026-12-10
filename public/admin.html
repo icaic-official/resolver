@@ -56,6 +56,26 @@
       <p id="dataStatus" class="status" aria-live="polite">Loading…</p>
     </form>
 
+    <form id="referenceForm" class="card">
+      <h2>Scicomm Reference Scores</h2>
+      <label>
+        <span>Reference scores CSV <small>(ps_letter, ps_name, direction (better), Min_Score (validation), SC_Score (validation), Min_Score (test), SC_Score (test))</small></span>
+        <input id="referenceFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
+      </label>
+      <div class="actions">
+        <button id="loadReference" type="submit" class="primary">Load reference scores</button>
+        <button id="clearReference" type="button" hidden>Remove</button>
+      </div>
+      <p id="referenceStatus" class="status" aria-live="polite">Loading…</p>
+      <table id="referenceTable" class="ref-table" hidden>
+        <thead>
+          <tr><th rowspan="2">Task</th><th rowspan="2">Better</th><th colspan="2">Validation</th><th colspan="2">Test</th></tr>
+          <tr><th>Min</th><th>SC</th><th>Min</th><th>SC</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </form>
+
     <section class="card controls">
       <h2>Presentation Controls</h2>
       <ul class="key-list">

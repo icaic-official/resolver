@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCsv,
   parseTimeMs,
-  parseSubmissionsCsv,
+  parseSubmissionsCsv, parseReferenceScoresCsv, REFERENCE_SCORES_HEADER,
   SUBMISSIONS_TEMPLATE,
 } from '../public/js/import.js';
 import { buildModel, icaicView, countReveals } from '../public/js/model.js';
@@ -116,3 +116,29 @@ test('demo generator produces flagged submissions before and after a 4h freeze',
   assert.ok(countReveals(buildModel(data, { freezeMinutes: 240 })) > 0);
 });
 
+
+test('parseReferenceScoresCsv reads per-stage Min and SC scores as raw metrics', () => {
+  const { references, warnings } = parseReferenceScoresCsv([
+    REFERENCE_SCORES_HEADER,
+    'A,Image Classification,higher,0.60,0.95,0.55,0.90',
+    'B,"Tabular, Regression",Lower,5,2,6,3',
+    'C,Converted,lower,-5,-2,-6,-3',
+  ].join('\n'));
+  assert.deepEqual(references, [
+    { alias: 'A', name: 'Image Classification', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.55, testSc: 0.90 },
+    { alias: 'B', name: 'Tabular, Regression', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+    { alias: 'C', name: 'Converted', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+  ]);
+  assert.equal(warnings.length, 2);
+});
+
+test('parseReferenceScoresCsv rejects missing columns, bad values and an SC score that does not beat Min', () => {
+  assert.throws(() => parseReferenceScoresCsv('ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation)\nA,x,higher,1,2'),
+    /missing required column\(s\): Min_Score \(test\), SC_Score \(test\)/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,sideways,1,2,1,2`), /unrecognized direction/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,,1,2`), /SC_Score \(validation\) for task A is missing/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,2,2,1`), /test SC score for task A \(1\) must be higher/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,lower,2,5,5,2`), /validation SC score for task A \(5\) must be lower/);
+  assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nA,x,higher,1,2,1,2\na,y,higher,1,2,1,2`), /more than once/);
+  assert.throws(() => parseReferenceScoresCsv(REFERENCE_SCORES_HEADER), /no task rows/);
+});

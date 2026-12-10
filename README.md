@@ -56,9 +56,37 @@ runId,login,name,problem,chosen,privateScore,publicScore,verdict,timeFromStart
 
 `data/icaic-demo-submissions.csv` is a complete example.
 
+### Scicomm Reference Scores (CSV / TSV)
+
+A second file, loaded under **Scicomm Reference Scores** in the admin page, gives the baseline (`Min_Score`)
+and Scientific Committee (`SC_Score`) results that the scores are normalized against, one row per task and
+separately for the validation and the test data.
+
+| Column | Required | Description |
+|---|---|---|
+| `ps_letter` | Yes | Task alias, matching `problem` in the submissions CSV (case-insensitive). |
+| `ps_name` | No | Task name, shown under the task letter. |
+| `direction (better)` | Yes | `higher` or `lower`: which raw metric values are better. |
+| `Min_Score (validation)`, `SC_Score (validation)` | Yes | Baseline and SC metric on the validation data; normalize `publicScore`. |
+| `Min_Score (test)`, `SC_Score (test)` | Yes | Baseline and SC metric on the test data; normalize `privateScore`. |
+
+Scores are raw metrics, like the submission scores: on a lower-is-better task the SC score is below the Min
+score. (A lower-is-better row written already negated, in the rules' higher-is-better form, is also accepted.)
+The SC score must beat the Min score on both data sets, otherwise the file is rejected.
+
+```csv
+ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)
+A,Image Classification,higher,0.60,0.95,0.58,0.93
+B,Tabular Regression,lower,5.0,2.0,5.2,2.1
+```
+
+The reference scores are stored with the settings in the browser, so they stay in place when another
+submissions file is loaded; **Remove** clears them.
+
 ## Presentation workflow
 
-1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file), choose the **Contest type**
+1. Open `admin.html`. Load your **Submissions CSV** (or a cached JSON file) and the **Scicomm Reference
+   Scores** CSV, choose the **Contest type**
    (Individual or Team) and set the **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes
    from contest start). The resolver's title is `ICAIC <year>` (the **Year** field, blank = the current year)
    and its subtitle is `Individual Contest` or `Team Contest`, following the contest type; the optional
@@ -115,13 +143,15 @@ red when it went down, stronger the bigger the change (single-submission reveals
 ### Scoring rules
 
 * Raw metrics are converted to higher-is-better (`raw` for `higher`, `-raw` for `lower`) and normalized linearly
-  to `0–100` using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,
+  to `0–100` ([contest rules](https://icaic-official.github.io/docs/contest-rules.html) 2.8) using `Reference_Score = Min_Score + 0.9 × (SC_Score - Min_Score)`,
   `Max_Score = max(Reference_Score, Max_Submission)`, and
   `Norm_Score = clamp(100 × (Submission_Score - Min_Score) / (Max_Score - Min_Score), 0, 100)`.
 * `Max_Submission` is the best validation score before the freeze for the validation stages, and the best test
   score among **all flagged** submissions of the contest for the test stages (so test scores do not shift
   while submissions are revealed).
-* Without a baseline and SC score for a task, its raw value is used as `0–100` points.
+* `Min_Score` and `SC_Score` come from the Scicomm Reference Scores: the validation pair for the validation
+  stages and the test pair for the test stages.
+* Without reference scores for a task, its raw value is used as `0–100` points (the admin page says so).
 * Only flagged submissions count towards the final ranking; there is no automatic selection. A task score is the
   higher normalized test score of the participant's flagged submissions. Failed or unscored flagged submissions
   receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.

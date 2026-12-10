@@ -172,7 +172,7 @@ button:disabled {
   color: #ffb3b3;
 }
 
-.controls h2 {
+.card h2 {
   font-family: "Sofia Sans Condensed", "Arial Narrow", sans-serif;
   font-size: 18px;
   font-weight: 800;
@@ -260,4 +260,44 @@ label.radio input {
   width: auto;
   margin: 0;
   accent-color: #d7ff3e;
+}
+
+button[hidden], table[hidden] {
+  display: none;
+}
+
+.ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-table th, .ref-table td {
+  padding: 5px 8px;
+  text-align: right;
+  border-bottom: 1px solid #23262f;
+}
+
+.ref-table th {
+  color: #7d8496;
+  font-weight: 600;
+}
+
+.ref-table th[colspan] {
+  text-align: center;
+}
+
+.ref-table th:first-child, .ref-table td:first-child,
+.ref-table th:nth-child(2), .ref-table td:nth-child(2) {
+  text-align: left;
+}
+
+.ref-table td:first-child small {
+  display: block;
+  color: #7d8496;
+}
+
+.ref-table tr.unused td {
+  color: #7d8496;
 }

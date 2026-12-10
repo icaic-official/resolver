@@ -1,4 +1,4 @@
-import { parseSubmissionsCsv } from './import.js';
+import { parseSubmissionsCsv, parseReferenceScoresCsv } from './import.js';
 import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
@@ -42,12 +42,50 @@ function renderDataStatus() {
     const flagged = d.submissions.filter((s) => s.flagged).length;
     if (!flagged) parts.push('No flagged submissions: the final ranking will be empty (add a "chosen" column)');
     if (!d.submissions.some((s) => s.valScore != null)) parts.push('No publicScore values: the validation stages will be empty');
+    const unnormalized = model.problems.filter((p) => !model.icaic[p.alias].val.hasNorm || !model.icaic[p.alias].test.hasNorm);
+    if (unnormalized.length) parts.push(`No Scicomm reference scores for ${taskList(unnormalized.map((p) => p.alias))}: raw scores are used as points`);
     if (!(model.freezeMs > 0)) parts.push('No freeze time: the validation stages show nothing, set one above');
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
     const reveals = countReveals(model);
     parts.push(`${from} · ${flagged} flagged ${flagged === 1 ? 'submission' : 'submissions'} · ${reveals} to reveal after the freeze`);
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
+}
+
+const taskList = (aliases) => `${aliases.length === 1 ? 'task' : 'tasks'} ${aliases.join(', ')}`;
+
+// The loaded Scicomm Reference Scores, checked against the tasks of the loaded submissions.
+function renderReferences(notes = []) {
+  const refs = Array.isArray(state?.settings?.referenceScores) ? state.settings.referenceScores : [];
+  const table = $('referenceTable');
+  const body = table.tBodies[0];
+  body.replaceChildren();
+  table.hidden = !refs.length;
+  $('clearReference').hidden = !refs.length;
+  if (!refs.length) {
+    setStatus($('referenceStatus'), 'No reference scores loaded: raw scores are used as points, without normalisation.');
+    return;
+  }
+  const problems = state.data?.problems || [];
+  const known = new Set(problems.map((p) => String(p.alias).toLowerCase()));
+  const covered = new Set(refs.map((r) => String(r.alias).toLowerCase()));
+  for (const r of refs) {
+    const tr = body.insertRow();
+    const unused = problems.length > 0 && !known.has(String(r.alias).toLowerCase());
+    if (unused) tr.className = 'unused';
+    const task = tr.insertCell();
+    task.textContent = r.alias;
+    if (r.name) task.appendChild(Object.assign(document.createElement('small'), { textContent: r.name }));
+    tr.insertCell().textContent = r.direction === 'lower' ? 'Lower' : 'Higher';
+    for (const k of ['valMin', 'valSc', 'testMin', 'testSc']) tr.insertCell().textContent = String(r[k]);
+  }
+  const parts = [`Reference scores loaded for ${taskList(refs.map((r) => r.alias))}`];
+  const missing = problems.filter((p) => !covered.has(String(p.alias).toLowerCase())).map((p) => p.alias);
+  const unused = refs.filter((r) => problems.length && !known.has(String(r.alias).toLowerCase())).map((r) => r.alias);
+  if (missing.length) parts.push(`Missing for ${taskList(missing)} of the loaded submissions (raw scores used as points)`);
+  if (unused.length) parts.push(`No submissions for ${taskList(unused)}`);
+  parts.push(...notes);
+  setStatus($('referenceStatus'), parts.join(' · '), missing.length || unused.length ? 'error' : 'ok');
 }
 
 async function load() {
@@ -61,6 +99,7 @@ async function load() {
   for (const input of contestTypeInputs) input.checked = input.value === type;
   renderHeadingDefaults();
   renderDataStatus();
+  renderReferences();
 }
 
 $('settingsForm').addEventListener('submit', async (e) => {
@@ -133,6 +172,33 @@ $('dataForm').addEventListener('submit', async (e) => {
   } finally {
     btn.disabled = false;
   }
+});
+
+$('referenceForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('loadReference');
+  const file = $('referenceFile').files[0];
+  if (!file) {
+    setStatus($('referenceStatus'), 'Select a reference scores CSV file first.', 'error');
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const { references, warnings } = parseReferenceScoresCsv(await file.text());
+    saveSettings({ referenceScores: references });
+    $('referenceFile').value = '';
+    await load();
+    renderReferences(warnings);
+  } catch (err) {
+    setStatus($('referenceStatus'), err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('clearReference').addEventListener('click', async () => {
+  saveSettings({ referenceScores: [] });
+  await load();
 });
 
 load().catch((err) => setStatus($('dataStatus'), err.message, 'error'));

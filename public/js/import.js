@@ -139,6 +139,91 @@ function slugify(str) {
   return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 }
 
+export const REFERENCE_SCORES_HEADER = 'ps_letter,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)';
+
+function parseDirection(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (/^(lower|low|less|smaller|min|down|desc|-|↓)/.test(s)) return 'lower';
+  if (/^(higher|high|greater|larger|max|up|asc|\+|↑)/.test(s)) return 'higher';
+  return null;
+}
+
+/**
+ * Parses the Scicomm Reference Scores CSV: one row per task with the baseline (Min_Score) and the
+ * Scientific Committee (SC_Score) results on the validation and on the test data.
+ * Columns: ps_letter, ps_name, direction (better), Min_Score (validation), SC_Score (validation),
+ * Min_Score (test), SC_Score (test). Headers are matched ignoring case, spaces and punctuation;
+ * ps_name is optional.
+ *
+ * Scores are the raw metrics, as in the submissions CSV: for a lower-is-better task the SC score
+ * is below the Min score. A lower-is-better row already written in the rules' higher-is-better
+ * form (negated, so SC above Min and neither positive) is accepted and converted back.
+ * Returns { references: [{ alias, name, direction, valMin, valSc, testMin, testSc }], warnings }.
+ */
+export function parseReferenceScoresCsv(text) {
+  const { headers: rawHeaders, rows } = parseCsv(text);
+  const headers = rawHeaders.map((h) => h.replace(/[^a-z0-9]+/g, ''));
+  const cols = {
+    alias: colIndex(headers, 'psletter'),
+    name: colIndex(headers, 'psname'),
+    direction: colIndex(headers, 'directionbetter', 'direction'),
+    valMin: colIndex(headers, 'minscorevalidation'),
+    valSc: colIndex(headers, 'scscorevalidation'),
+    testMin: colIndex(headers, 'minscoretest'),
+    testSc: colIndex(headers, 'scscoretest'),
+  };
+  const labels = {
+    alias: 'ps_letter', direction: 'direction (better)',
+    valMin: 'Min_Score (validation)', valSc: 'SC_Score (validation)',
+    testMin: 'Min_Score (test)', testSc: 'SC_Score (test)',
+  };
+  const missing = Object.keys(labels).filter((k) => cols[k] === -1).map((k) => labels[k]);
+  if (missing.length) {
+    throw new Error(`Reference scores CSV is missing required column(s): ${missing.join(', ')}. Expected headers: ${REFERENCE_SCORES_HEADER}.`);
+  }
+
+  const references = [];
+  const warnings = [];
+  const seen = new Set();
+  for (const { line, cells } of rows) {
+    const alias = (cells[cols.alias] || '').trim();
+    if (!alias) throw new Error(`Line ${line}: missing ps_letter.`);
+    if (seen.has(alias.toLowerCase())) throw new Error(`Line ${line}: task ${alias} is listed more than once.`);
+    seen.add(alias.toLowerCase());
+
+    const direction = parseDirection(cells[cols.direction]);
+    if (!direction) {
+      throw new Error(`Line ${line}: unrecognized direction "${cells[cols.direction] ?? ''}" for task ${alias}. Use "higher" or "lower".`);
+    }
+    const number = (k) => {
+      const parsed = parseOptionalNumber(cells[cols[k]]);
+      if (!parsed.ok || parsed.value == null) {
+        throw new Error(`Line ${line}: ${labels[k]} for task ${alias} is ${parsed.ok ? 'missing' : `not a number ("${cells[cols[k]]}")`}.`);
+      }
+      return parsed.value;
+    };
+    const ref = { alias, name: cols.name !== -1 ? (cells[cols.name] || '').trim() : '', direction };
+    for (const [stage, label] of [['val', 'validation'], ['test', 'test']]) {
+      let min = number(`${stage}Min`);
+      let sc = number(`${stage}Sc`);
+      if (direction === 'lower' && sc > min && sc <= 0) {
+        min = -min;
+        sc = -sc;
+        warnings.push(`Task ${alias} (${label}): scores look already converted to higher-is-better; read as Min ${min}, SC ${sc}.`);
+      }
+      // The Scientific Committee guarantees SC_Score > Min_Score on both data sets (rules 2.8).
+      if (direction === 'lower' ? !(sc < min) : !(sc > min)) {
+        throw new Error(`Line ${line}: the ${label} SC score for task ${alias} (${sc}) must be ${direction} than its Min score (${min}), as ${direction} is better.`);
+      }
+      ref[`${stage}Min`] = min;
+      ref[`${stage}Sc`] = sc;
+    }
+    references.push(ref);
+  }
+  if (!references.length) throw new Error('Reference scores CSV contained no task rows.');
+  return { references, warnings };
+}
+
 /**
  * Parses a submissions CSV into the normalized contest cache object.
  * Required columns: login, problem, timeFromStart, verdict

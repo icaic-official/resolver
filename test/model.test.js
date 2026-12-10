@@ -132,9 +132,9 @@ test('ICAIC stage 2: raw validation score of the first task up to the freeze, ev
 test('ICAIC stages 3-5: normalised validation scores, ordered by their running sum, totals still hidden', () => {
   const m = stagedFixture();
   // Normalised over submissions before the freeze only: the 0.95/0.99 made later do not raise Max_Score.
-  assert.equal(m.icaic.A.valMaxSubmission, 0.90);
-  assert.equal(m.icaic.A.valMaxScore, 0.915);
-  assert.equal(m.icaic.C.valMaxScore, 0.93); // X's 0.93 exceeds the reference score
+  assert.equal(m.icaic.A.val.maxSubmission, 0.90);
+  assert.equal(m.icaic.A.val.maxScore, 0.915);
+  assert.equal(m.icaic.C.val.maxScore, 0.93); // X's 0.93 exceeds the reference score
 
   const a = icaicView(m, 2);
   assert.deepEqual(names(a), ['Y', 'Z', 'X', 'W']);
@@ -157,8 +157,8 @@ test('ICAIC stages 3-5: normalised validation scores, ordered by their running s
 test('ICAIC stage 6: teams with flagged submissions before the freeze move to the top, ordered by their test total', () => {
   const m = stagedFixture();
   // Test scores are normalised across flagged submissions only (Z's unflagged 0.99 does not count).
-  assert.equal(m.icaic.A.testMaxSubmission, 0.90);
-  assert.equal(m.icaic.A.testMaxScore, 0.915);
+  assert.equal(m.icaic.A.test.maxSubmission, 0.90);
+  assert.equal(m.icaic.A.test.maxScore, 0.915);
 
   const v = icaicView(m, 5);
   assert.equal(v.phase, 'test');
@@ -275,8 +275,8 @@ test('ICAIC: excluded participants do not affect normalisation; ties on total an
     sub(4, 'A', 5, 0.99, 0.99, true),
   ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95', excluded: 'w' });
   assert.equal(m.teams.length, 3);
-  assert.equal(m.icaic.A.testMaxScore, 0.915);
-  assert.equal(m.icaic.A.valMaxScore, 0.915);
+  assert.equal(m.icaic.A.test.maxScore, 0.915);
+  assert.equal(m.icaic.A.val.maxScore, 0.915);
   const final = icaicView(m, m.steps.length);
   assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['X', 1], ['Y', 1], ['Z', 3]]);
 });
@@ -363,4 +363,38 @@ test('contestHeadings defaults to "ICAIC <year>" and "<Type> Contest", with opti
     ['ICAIC 2027', 'Team Contest']);
   const h = contestHeadings({ contestType: 'team', titleOverride: 'Grand Final', subtitleOverride: '  ' }, now);
   assert.deepEqual([h.title, h.subtitle, h.defaultTitle], ['Grand Final', 'Team Contest', 'ICAIC 2026']);
+});
+
+test('Scicomm reference scores normalize the validation and the test stages separately', () => {
+  const referenceScores = [
+    { alias: 'a', name: 'Accuracy', direction: 'higher', valMin: 0.60, valSc: 0.95, testMin: 0.50, testSc: 0.90 },
+    { alias: 'B', name: 'RMSE', direction: 'lower', valMin: 5, valSc: 2, testMin: 6, testSc: 3 },
+  ];
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.85, 0.80, true),
+    sub(2, 'A', 20, 0.90, 0.95, true),
+    sub(1, 'B', 30, 3, 4, true),
+    sub(2, 'B', 40, 2.5, 3.5, true),
+    sub(1, 'C', 50, 42, 43, true),
+  ]), { freezeMinutes: HOUR4, referenceScores });
+
+  assert.deepEqual(m.problems.map((p) => p.name), ['Accuracy', 'RMSE', 'C']);
+  // Validation: the rules' worked examples (Max_Score is the reference score in both).
+  near(m.icaic.A.val.maxScore, 0.915);
+  near(m.icaic.B.val.maxScore, -2.3);
+  const x = m.teams.find((t) => t.id === 1).icaic;
+  const y = m.teams.find((t) => t.id === 2).icaic;
+  near(x.val.A.norm, (100 * (0.85 - 0.60)) / (0.915 - 0.60));
+  near(x.val.B.norm, (100 * (-3 + 5)) / (-2.3 + 5));
+  // Test: its own Min and SC scores. On A the best submission (0.95) exceeds the reference 0.86.
+  near(m.icaic.A.test.referenceScore, 0.86);
+  assert.equal(m.icaic.A.test.maxScore, 0.95);
+  near(x.flagged.A[0].score, (100 * (0.80 - 0.50)) / (0.95 - 0.50));
+  near(y.flagged.A[0].score, 100);
+  near(m.icaic.B.test.maxScore, -3.3);
+  near(x.flagged.B[0].score, (100 * (-4 + 6)) / (-3.3 + 6));
+  near(y.flagged.B[0].score, (100 * (-3.5 + 6)) / (-3.3 + 6));
+  // No reference scores for C: the raw value is used as points.
+  assert.equal(m.icaic.C.test.hasNorm, false);
+  assert.equal(x.flagged.C[0].score, 43);
 });
