@@ -260,7 +260,7 @@ function esc(s) {
  * opts.popIds   – limits opts.flashAlias to these teams (and pops their total when there is no alias)
  * opts.scrollTop – first visible row, overriding the automatic scroll; opts.scrollMs /
  *                  opts.scrollEase – duration and easing of that scroll
- * opts.dirs     – Map of team id → 'up' | 'down' for the rows changing place (outlined green / red)
+ * opts.dirs     – Map of team id → 'up' | 'down' for the rows changing place (tinted and outlined green / red)
  * opts.colAlias – task column to highlight (best score about to be announced); opts.scanId – team
  *                 whose cell in that column is lit while scanning down to the best scorer
  */
