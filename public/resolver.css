@@ -249,11 +249,30 @@ html, body {
   box-shadow: 0 0 0 2px var(--nus-blue-bright), 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(133, 159, 255, 0.35);
 }
 
+/* Medal rows: a flat tint of the medal's colour, with the place in that colour. */
 .team-row.awarded {
-  background: color-mix(in srgb, var(--award, #fbbf24) 18%, var(--bg));
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--award, #fbbf24) 48%, transparent);
+  background: color-mix(in srgb, var(--award, #fbbf24) 30%, var(--bg));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--award, #fbbf24) 55%, transparent);
 }
-.team-row.awarded .c-place { background: var(--award, #fbbf24); color: #080c17; }
+.team-row.awarded .c-place { color: var(--award, #fbbf24); }
+
+/* A medal's block: one solid bar down the left of all the rows that earn it, with its name
+   running up it, so that the golds, the silvers and the bronzes each read as a group. */
+.medal-block {
+  position: absolute; z-index: 8; left: 10px; top: 0;
+  width: calc(var(--medalw, 40px) - 6px);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: max(5px, calc(var(--rowh) * .12));
+  background: var(--award); color: #14120a;
+  /* A thin band of the board's ground at each end keeps neighbouring blocks apart. */
+  border: solid var(--bg); border-width: 3px 0;
+  opacity: 0; scale: 1 0; transition: opacity .5s, scale .6s cubic-bezier(.22, 1, .36, 1);
+}
+.medal-block.on { opacity: 1; scale: 1; }
+.medal-block span {
+  writing-mode: vertical-rl; rotate: 180deg; white-space: nowrap;
+  font-size: calc(var(--medalw, 40px) * .48); font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+}
 
 /* Rows changing place while the board sorts: tinted and outlined green going up, red going down. */
 .team-row.go-down { z-index: 5; }
@@ -436,6 +455,6 @@ html, body {
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .progress i {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress i {
   transition: none !important;
 }

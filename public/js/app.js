@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES } from './model.js';
+import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
 
@@ -23,6 +23,7 @@ let selectedPos = null; // position of the reveal (or best score) selected but n
 const rowEls = new Map();
 let headProbEls = [];
 let measureCtx = null;
+const medalEls = new Map(); // medal key → its block at the left of the rows
 const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
 const FONT_MAX = 1.6;
@@ -108,6 +109,7 @@ function buildBoard() {
   const head = $('head');
   head.innerHTML = '';
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
+  h('c-medal', '');
   h('c-place', '#');
   h('c-team', `${CONTEST_TYPES[model.contestType].participant}${copyButton('Copy all rows, with the column titles', 'Copy all')}`);
   for (const p of model.problems) h('c-prob', esc(p.alias));
@@ -118,14 +120,24 @@ function buildBoard() {
   const rows = $('rows');
   rows.innerHTML = '';
   rowEls.clear();
+  // One block per medal, drawn over the first column down the rows that earn it.
+  medalEls.clear();
+  for (const m of MEDALS) {
+    const el = document.createElement('div');
+    el.className = 'medal-block';
+    el.style.setProperty('--award', m.color);
+    el.innerHTML = `<span>${esc(m.title)}</span>`;
+    rows.appendChild(el);
+    medalEls.set(m.key, el);
+  }
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
+    el.innerHTML = `<div class="c-medal"></div><div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     el.dataset.team = team.id;
     rows.appendChild(el);
-    rowEls.set(team.id, { el, place: el.children[0], badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
+    rowEls.set(team.id, { el, place: el.querySelector('.c-place'), badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
   }
 }
 
@@ -219,6 +231,7 @@ function layout() {
   const placeChars = String(model.teams.length).length * 2 + 1;
   const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
   const total = Math.max(58, u * 2.8);
+  const medalW = u * 0.8; // the medal blocks' column, empty until the medals are shown
   const teamMin = Math.max(u * 4, w * 0.2);
   const valTotal = settings.debug ? total : 0;
   // Debug cells are wider, for the validation score under the cell's own and the raw value beside
@@ -227,18 +240,19 @@ function layout() {
   const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
   // Outside debug mode, wide enough for a score such as 100.0000 in the total's type size
   // (4.65em of its .46u at the default text size, in the .88 of the column inside its box).
-  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - place - total - valTotal - teamMin) / probs));
+  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - medalW - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   // The name column is as wide as its longest name and the badges after it, so that no gap opens
   // before the tasks; the task cells widen into what that frees, and the board is centred in
   // whatever is still left over.
-  const team = Math.max(teamMin, Math.min(teamWidth(u), w - place - total - valTotal - cellMin * probs));
-  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - place - total - valTotal - team) / probs));
-  root.setProperty('--boardw', `${Math.min(w, place + team + cellW * probs + valTotal + total) + rowPad}px`);
+  const team = Math.max(teamMin, Math.min(teamWidth(u), w - medalW - place - total - valTotal - cellMin * probs));
+  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - medalW - place - total - valTotal - team) / probs));
+  root.setProperty('--boardw', `${Math.min(w, medalW + place + team + cellW * probs + valTotal + total) + rowPad}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
   root.setProperty('--rawch', rawCh);
-  root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
+  root.setProperty('--medalw', `${medalW}px`);
+  root.setProperty('--cols', `${medalW}px ${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
 }
 
 /**
@@ -310,6 +324,18 @@ function draw(opts = {}) {
   const cursorId = 'cursorId' in opts ? opts.cursorId
     : cur.step?.type === 'reveal' ? cur.step.teamId
     : bestStep ? bestStep.teamIds[0] : null;
+
+  // Each medal's block spans the rows that earn it, which stand together in the final order.
+  for (const m of MEDALS) {
+    const at = content.medals ? content.rows.filter((r) => r.medal?.key === m.key).map((r) => pos.get(r.team.id)) : [];
+    const el = medalEls.get(m.key);
+    el.classList.toggle('on', at.length > 0);
+    if (at.length) {
+      const first = Math.min(...at);
+      el.style.top = `${first * rowH}px`;
+      el.style.height = `${(Math.max(...at) - first + 1) * rowH}px`;
+    }
+  }
 
   for (const r of content.rows) {
     const team = r.team;
