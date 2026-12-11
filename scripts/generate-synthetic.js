@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const SEED = Number(process.argv[2] ?? 2026);
-const DURATION = 5 * 3600; // seconds
-const FREEZE = 4 * 3600; // scoreboard freeze at 04:00:00
+const DURATION = 6 * 3600; // seconds
+const FREEZE = 5 * 3600; // scoreboard freeze at 05:00:00
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -148,7 +148,15 @@ const write = (file, text) => {
   console.log(`wrote data/${file}`);
 };
 const json = (subs) => `[\n${subs.map((s) => `  ${JSON.stringify(s)}`).join(',\n')}\n]\n`;
-write('synthetic-individual-submissions.json', json(generate('individual', SEED)));
-write('synthetic-team-submissions.json', json(generate('team', SEED + 1)));
+// The rehearsal needs post-freeze reveals: every task must have chosen submissions after the freeze.
+const checked = (contest, subs) => {
+  for (const { alias } of TASKS[contest]) {
+    const late = subs.filter((s) => s.problem === alias && s.chosen && s.timeFromStart >= hms(FREEZE)).length;
+    if (!late) throw new Error(`${contest} task ${alias}: no chosen submission after the freeze; try another seed.`);
+  }
+  return subs;
+};
+write('synthetic-individual-submissions.json', json(checked('individual', generate('individual', SEED))));
+write('synthetic-team-submissions.json', json(checked('team', generate('team', SEED + 1))));
 write('synthetic-reference-scores.csv', referencesCsv());
 console.log(`freeze time for rehearsal: ${hms(FREEZE)}, contest duration: ${hms(DURATION)}`);
