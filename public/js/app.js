@@ -1,6 +1,7 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
+import * as fx from './fx.js';
 import { revealInfo, revealPace, batchPace, bestScanMs, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS, FOCUS_SCROLL_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
@@ -324,6 +325,7 @@ function esc(s) {
  * opts.dirs     – Map of team id → 'up' | 'down' for the rows changing place (tinted and outlined green / red)
  * opts.colAlias – task column to highlight (best score about to be announced); opts.scanId – team
  *                 whose cell in that column is lit while scanning down to the best scorer
+ * opts.medalKeys – the medals shown so far while they are awarded one by one (all of them otherwise)
  */
 function draw(opts = {}) {
   const sel = selectedReveal();
@@ -344,8 +346,11 @@ function draw(opts = {}) {
     : bestStep ? bestStep.teamIds[0] : null;
 
   // Each medal's block spans the rows that earn it, which stand together in the final order.
+  const medalShown = (key) => Boolean(content.medals) && (!opts.medalKeys || opts.medalKeys.has(key));
+  const medalBottom = new Map(); // medal → its lowest row, from which its rows light up in turn
   for (const m of MEDALS) {
-    const at = content.medals ? content.rows.filter((r) => r.medal?.key === m.key).map((r) => pos.get(r.team.id)) : [];
+    const at = medalShown(m.key) ? content.rows.filter((r) => r.medal?.key === m.key).map((r) => pos.get(r.team.id)) : [];
+    if (at.length) medalBottom.set(m.key, Math.max(...at));
     const el = medalEls.get(m.key);
     el.classList.toggle('on', at.length > 0);
     if (at.length) {
@@ -371,9 +376,13 @@ function draw(opts = {}) {
     ui.el.classList.toggle('go-up', dir === 'up');
     ui.el.classList.toggle('go-down', dir === 'down');
     ui.el.classList.toggle('unranked', content.phase === 'test' && !r.promoted);
-    const medal = content.medals ? r.medal : null;
+    const medal = r.medal && medalShown(r.medal.key) ? r.medal : null;
     ui.el.classList.toggle('awarded', Boolean(medal));
-    if (medal) ui.el.style.setProperty('--award', medal.color); else ui.el.style.removeProperty('--award');
+    for (const m of MEDALS) ui.el.classList.toggle(`medal-${m.key}`, medal?.key === m.key);
+    if (medal) {
+      ui.el.style.setProperty('--award', medal.color);
+      ui.el.style.setProperty('--award-i', medalBottom.get(medal.key) - i);
+    } else ui.el.style.removeProperty('--award');
 
     const placeText = climbPlace?.id === team.id && climbPlace.gen === animGen ? climbPlace.text : placeOf.get(team.id) ?? '';
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
@@ -764,6 +773,105 @@ async function animateBest(act, prev, cur, gen) {
   }
   manualTop = topFor(target);
   draw();
+  celebrateBest(act);
+}
+
+const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+
+/** Whether an element stands inside the board's viewport, where effects on it can be seen. */
+function onScreen(el) {
+  const v = $('viewport').getBoundingClientRect();
+  const { y } = centre(el);
+  return y >= v.top && y <= v.bottom;
+}
+
+/**
+ * The best score lands: gold sparks burst from the best scorers' cells, and the task's badge
+ * flies from its column's title down to their names, where it lands with sparks of its own.
+ */
+function celebrateBest(act) {
+  const j = model.problems.findIndex((p) => p.alias === act.alias);
+  const head = headProbEls[j];
+  for (const id of act.teamIds) {
+    const ui = rowEls.get(id);
+    const cell = ui.probs[j];
+    if (!cell || !onScreen(cell)) continue;
+    const c = centre(cell);
+    fx.sparks(c.x, c.y);
+    const badge = ui.badges.querySelector('.badge.pop');
+    if (badge && head) flyBadge(head, badge);
+  }
+}
+
+/** How long a best score's badge takes to fly from its column's title to the best scorer's name. */
+const BADGE_FLY_MS = 800;
+
+function flyBadge(from, badge) {
+  const a = centre(from);
+  const b = badge.getBoundingClientRect();
+  const dx = a.x - (b.left + b.width / 2);
+  const dy = a.y - (b.top + b.height / 2);
+  // The badge in the row waits, hidden, until its copy lands on it.
+  badge.classList.add('incoming');
+  const fly = document.createElement('div');
+  fly.className = 'badge badge-fly';
+  fly.innerHTML = badge.innerHTML;
+  Object.assign(fly.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+  document.body.appendChild(fly);
+  // Up out of the title, spinning, then an arc down onto the name.
+  const anim = fly.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(.4) rotate(-30deg)`, opacity: 0 },
+    { transform: `translate(${dx * 0.8}px, ${dy * 0.8 - 40}px) scale(2.6) rotate(120deg)`, opacity: 1, offset: 0.3 },
+    { transform: 'translate(0, 0) scale(1) rotate(360deg)', opacity: 1 },
+  ], { duration: BADGE_FLY_MS, easing: 'cubic-bezier(.4, 0, .25, 1)', fill: 'forwards' });
+  anim.onfinish = () => {
+    fly.remove();
+    badge.classList.remove('incoming');
+    badge.classList.add('landed');
+    if (badge.isConnected) { const c = centre(badge); fx.sparks(c.x, c.y, { count: 30, speed: 320 }); }
+  };
+}
+
+/** How long each medal takes to be awarded before the next, from bronze up to gold. */
+const MEDAL_STEP_MS = 1100;
+const CONFETTI = ['#f5c542', '#fde68a', '#fbbf24', '#c9d1dc', '#ffffff', '#d08a4a', '#f7931e', '#859fff'];
+
+/**
+ * The medals: the board goes up to the medal places, then bronze, silver and gold are awarded in
+ * turn, each group's rows lighting up one after another from its lowest, with sparks running up
+ * its block; the golds set off the confetti.
+ */
+async function animateMedals(cur, gen) {
+  const alive = () => gen === animGen;
+  music.fanfare();
+  const shown = new Set();
+  const base = { content: cur, cursorId: null, scrollTop: 0 };
+  draw({ ...base, medalKeys: new Set(shown), scrollMs: 900, scrollEase: 'ease-in-out' });
+  await sleep(900);
+  if (!alive()) return;
+  const rowsTop = () => $('rows').getBoundingClientRect().top;
+  for (const m of [...MEDALS].reverse()) {
+    shown.add(m.key);
+    draw({ ...base, medalKeys: new Set(shown) });
+    const block = medalEls.get(m.key);
+    if (block.classList.contains('on')) {
+      // Sparks along the block, in its colour and white.
+      const x = centre(block).x;
+      const n = Math.max(1, Math.round(block.offsetHeight / rowH));
+      for (let k = 0; k < n; k++) {
+        fx.sparks(x, rowsTop() + block.offsetTop + (k + 0.5) * rowH, { count: 18, speed: 380, colors: [m.color, '#ffffff'] });
+      }
+      if (m.key === MEDALS[0].key) {
+        // Gold: confetti from both bottom corners, then a rain of it over the board.
+        fx.cannon(0, innerHeight, -Math.PI / 3, { colors: CONFETTI });
+        fx.cannon(innerWidth, innerHeight, -Math.PI * 2 / 3, { colors: CONFETTI });
+        fx.rain(7000, CONFETTI);
+      }
+    }
+    await sleep(MEDAL_STEP_MS);
+    if (!alive()) return;
+  }
+  draw();
 }
 
 /**
@@ -963,8 +1071,9 @@ async function next() {
       await animateBest(act, prev, cur, gen);
     } else if (act.type === 'reveal') {
       await animateReveal(act, prev, cur, gen, info, pace);
+    } else if (act.type === 'medals') {
+      await animateMedals(cur, gen);
     } else {
-      if (act.type === 'medals') music.fanfare();
       draw();
     }
   } finally {
@@ -1089,6 +1198,7 @@ function dropPlaceGhost(fade) {
 function fastForward() {
   if (busy || resolver.state.done) return;
   if (!resolver.fastForward()) return;
+  fx.clear();
   manualTop = null;
   persist();
   draw();
@@ -1099,7 +1209,7 @@ function undo() {
   if (selectedReveal() || selectedBest() || clockPos === resolver.state.pos) {
     selectedPos = clockPos = null; manualTop = null; draw(); return;
   }
-  if (resolver.undo()) { clockPos = null; manualTop = null; persist(); draw(); }
+  if (resolver.undo()) { fx.clear(); clockPos = null; manualTop = null; persist(); draw(); }
 }
 
 let autoplayGen = 0;
@@ -1209,6 +1319,7 @@ function onKey(e) {
       autoplay = false;
       autoplayGen++;
       music.cancel();
+      fx.clear();
       resolver.reset();
       manualTop = null;
       selectedPos = clockPos = null;
