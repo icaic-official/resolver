@@ -597,9 +597,11 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   const replaced = new Set();
   const bests = new Map();
   let medals = false;
+  let revealsLeft = false;
   for (let i = promoteIdx + 1; i < steps.length; i++) {
     const s = steps[i];
     if (s.type === 'reveal') {
+      if (i >= pos) revealsLeft = true;
       const k = key(s.teamId, s.alias);
       if (i < pos) state.set(k, s.after);
       else if (!state.get(k).has) pending.add(k);
@@ -648,7 +650,10 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
   };
   rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
-  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0);
+  // The validation score never decides a final rank: once every result is shown, the teams left
+  // without one have neither a score nor a time and share the last rank, still listed in validation
+  // order. While reveals remain they wait in that order, numbered one by one.
+  assignPlaces(rows, (a, b) => (b.promoted ? cmpTest(a, b) === 0 : !a.promoted && !revealsLeft));
   rows.forEach((r, i) => {
     r.index = i;
     r.medal = r.promoted ? medalForPlace(r.place) : null;

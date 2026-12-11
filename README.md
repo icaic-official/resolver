@@ -318,7 +318,9 @@ and silence.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first
   place of their range), so the counts can exceed 4.
-  Participants without any flagged result are unranked and receive no medal.
+  Participants without any flagged result are unranked and receive no medal: once every result is shown they
+  all share the place after the last ranked participant, listed in the order of their validation score.
+  The validation score never decides a final place.
 * Submissions still being judged, or after the contest end, are ignored.
 
 ## Layout
