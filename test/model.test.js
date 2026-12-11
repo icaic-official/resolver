@@ -749,3 +749,23 @@ test('a total of 0 is tiebroken by the summed submission time of the results on 
     ['T1', '1', 9000], ['T4', '2', 2500], ['T2', '3', 3000], ['T3', '3', 3000], ['T5', '5', 3001], ['T6', '6', null],
   ]);
 });
+
+test('the final ranking never goes by the validation score: the submission time decides before it, and those left without a result share the last rank', () => {
+  const participants = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, login: `t${i + 1}`, name: `T${i + 1}` }));
+  const m = buildModel(icaicContest([
+    // The same test score: the best validation score has the highest time, the worst the lowest.
+    sub(1, 'A', 10, 0.90, 0.80, true, { usedMs: 3000 }),
+    sub(2, 'A', 10, 0.70, 0.80, true, { usedMs: 2000 }),
+    sub(3, 'A', HOUR4 + 5, 0.65, 0.80, true, { usedMs: 1000 }),
+    // The same score and time: one rank, whatever the validation scores.
+    sub(4, 'A', 10, 0.95, 0.80, true, { usedMs: 2000 }),
+    // No chosen submission: no result, whatever the validation scores.
+    sub(5, 'A', 10, 0.99, 0.99),
+    sub(6, 'A', 10, 0.61, 0.99),
+  ], { participants }), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  const places = (pos) => icaicView(m, pos).rows.map((r) => [r.team.name, formatPlace(r)]);
+  const promoteIdx = m.steps.findIndex((s) => s.type === 'promote');
+  // While T3's result is still to be revealed, those without one wait in the validation order of their chosen submissions.
+  assert.deepEqual(places(promoteIdx + 1), [['T4', '1'], ['T2', '1'], ['T1', '3'], ['T3', '4'], ['T5', '5'], ['T6', '6']]);
+  assert.deepEqual(places(m.steps.length), [['T3', '1'], ['T4', '2'], ['T2', '2'], ['T1', '4'], ['T5', '5'], ['T6', '5']]);
+});
