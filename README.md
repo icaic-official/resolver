@@ -116,8 +116,8 @@ submissions file is loaded; **No reference scores** in the popup clears them.
    The **Contest duration** drives the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission. On the press that
    goes to a submission the board first scrolls to its participant, and then the clock counts down to
-   the submission's time (0.3 seconds); once the last submission is revealed it runs down to zero, where it stays for the best
-   scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
+   the submission's time (0.3 seconds); once the last submission is revealed the clock disappears and the words
+   **Final Standings** take its place, for the best scores and the medals too. It is full with an hour or more left. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
@@ -140,8 +140,8 @@ pauses on each task's highlighted column, finds its best scorer, and after the l
 The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
 reveal (see [Pacing](#pacing)).
 
-The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
-A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
+The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Task A,
+Tasks A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
 Normalised Validation Set or Normalised Test Set). Once the test scores are shown, the bottom of the screen
 has a bar that fills as the reveals go and, at its right, how many reveals are left (then the task whose best
 score is announced, and the final standings).

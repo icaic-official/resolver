@@ -96,7 +96,12 @@ html, body {
   color: var(--clock); font-size: .82em; font-weight: 700;
   transition: text-shadow .25s;
 }
-/* While the clock counts to the time of the next submission (or down to zero), its face swells and
+/* Once the last submission is shown, the words Final Standings take the clock's place. */
+.clock-final { display: none; color: var(--text); letter-spacing: -.015em; animation: clock-final-in .5s ease-out; }
+.clock.final .clock-face, .clock.final .clock-text { display: none; }
+.clock.final .clock-final { display: block; }
+@keyframes clock-final-in { from { opacity: 0; } }
+/* While the clock counts to the time of the next submission, its face swells and
    its time glows. */
 .clock.ticking .clock-face { scale: 1.12; }
 .clock.ticking b { text-shadow: 0 0 .5em color-mix(in srgb, var(--clock) 70%, transparent); }
