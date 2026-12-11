@@ -126,6 +126,10 @@ submissions file is loaded; **Remove** clears them.
 
 The best scores and the medals advance on Space only; autoplay stops before them.
 
+The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
+reveal, and how many reveals go on by themselves and how many wait for a second press (see
+[Pacing](#pacing)).
+
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
 A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
 Normalised Validation Set or Normalised Test Set). Once the test scores are shown, the bottom of the screen
@@ -176,9 +180,11 @@ Each press of Space is one step:
    among those submissions per task). The **Score** column appears for them. The others wait below in
    validation order (by the validation scores of their flagged submissions, those after the freeze included),
    with `?` on tasks where a flagged result is still to come.
-6. **Reveals**: flagged submissions made after the freeze, in chronological order across all tasks, two
-   steps each: the first moves to the participant and highlights the task's cell, the second reveals the
-   score (undo on a highlighted cell only moves the highlight back). A participant's result on a task is always the highest `testScore` among their flagged submissions:
+6. **Reveals**: flagged submissions made after the freeze, in chronological order across all tasks. An
+   exciting one (a long jump, or a landing near the top; see [Pacing](#pacing)) takes two presses: the first
+   moves to the participant and highlights the task's cell, the second reveals the score (undo on a
+   highlighted cell only moves the highlight back). The others take one press: the board highlights the cell
+   for a moment and reveals the score by itself. A participant's result on a task is always the highest `testScore` among their flagged submissions:
    a revealed submission with a higher test score than the result they hold replaces it, and one without is
    skipped, whatever its `valScore` (a result never goes down). A participant's first flagged result on a task
    is always shown, even when it scores `0`.
@@ -193,11 +199,33 @@ Each press of Space is one step:
    and joined by one block down their left edge that names the medal.
 
 The whole-board steps (2–5) each play in four moves, with a short pause between them: the board flies quickly
-from top to bottom over the standings as they are; flies back up at a reading pace, each row's new scores
+from top to bottom over the standings as they are; flies back up, each row's new scores
 popping out at irregular intervals as it passes; sorts into the new order while scrolling down, the rows that
 change place lifting out, gliding to their new spots over the length of the scroll, and settling back in; and
-scrolls back up over the new rankings. Pops are tinted by the change in the row's score: green when it went up,
+scrolls back up over the new rankings. A step that leaves every row in its place ends once the scores are
+shown. Pops are tinted by the change in the row's score: green when it went up,
 red when it went down, stronger the bigger the change (single-submission reveals are tinted the same way).
+
+### Pacing
+
+The ceremony is short, so a step takes as long as it is worth (`public/js/pacing.js`). A whole-board step takes
+about 9 seconds for 36 participants (about 13 for 80).
+
+Every reveal has an excitement from 0 to 1, the greatest of three things: how far the participant climbs
+(logarithmic, as the music counts it: the first places count the most and a jump over 60% of the board is
+full); where it lands, if it overtakes anyone and ends on a medal place (0.35 on place 12, rising to 1 on
+place 1); and half the size of the score change (a full task, 100 points, is 0.5). A reveal that overtakes
+nobody is never above 0.3.
+
+* From 0.55 (about five rows on a board of 36, or a landing on a gold or silver place) the reveal **waits for
+  a second press**, and its climb is the slot-machine one, the slower the more exciting: 1.4 to 2.5 seconds
+  for a short climb into the medals, up to 6.5 seconds for a jump from the bottom of the board to the top.
+* Below that it **goes on by itself** after a moment on its participant (0.3 to 0.5 seconds): under a second
+  when nothing moves, 1.2 to 2 seconds for a small climb. While the participant and the place it goes to are
+  on screen the board stays where it is instead of scrolling to each one.
+
+The times grow with the square of the excitement, so only the reveals that matter take long. Autoplay's pause
+follows too: a fraction of a second after a dull reveal, 1.2 seconds on and after the biggest ones.
 
 ### Music
 
@@ -280,6 +308,7 @@ and silence.
   * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
   * `public/js/model.js`: scoring and the staged resolver (shared by the browser and tests)
   * `public/js/music.js`: the procedural music (Web Audio)
+  * `public/js/pacing.js`: how long each step takes, by how exciting it is, and the admin page's estimate
   * `public/js/demo.js`: demo contest generator
   * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `server.js`: optional zero-dependency static file server for local development

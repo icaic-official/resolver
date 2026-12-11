@@ -1,5 +1,6 @@
 import { parseSubmissionsJson, parseReferenceScoresCsv } from './import.js';
 import { buildModel, countReveals, formatTimeMs, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings, referencesForContest } from './model.js';
+import { estimateRun } from './pacing.js';
 import { loadState, saveSettings, saveCache, validateCache } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,6 +54,10 @@ function renderDataStatus() {
     const from = model.freezeMs > 0 ? `Frozen at ${formatTimeMs(model.freezeMs)}` : 'Starts from contest start';
     const reveals = countReveals(model);
     parts.push(`${from} · ${flagged} flagged ${flagged === 1 ? 'submission' : 'submissions'} · ${reveals} to reveal after the freeze`);
+    // How long the show runs, so that the ceremony can be planned around it.
+    const run = estimateRun(model, { autoplayMs: Number(state.settings?.autoplayMs) || 1200 });
+    const sec = Math.round(run.totalMs / 1000);
+    parts.push(`About ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} on autoplay from the first stage to the last reveal (${run.quick} quick ${run.quick === 1 ? 'reveal' : 'reveals'} in one press, ${run.held} held for a second press)`);
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }

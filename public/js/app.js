@@ -1,6 +1,7 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
+import { revealInfo, revealPace, batchPace, ROWS_ON_SCREEN, LIFT_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,6 +21,7 @@ let resetArmed = 0;
 let manualTop = null; // first visible row held (scroll wheel, or after a row moved); null follows the cursor
 let wheelAcc = 0;
 let selectedPos = null; // position of the reveal (or best score) selected but not yet revealed
+let lastPace = null; // pacing of the reveal last selected or shown (see revealPace), for autoplay's pauses
 const rowEls = new Map();
 let headProbEls = [];
 let measureCtx = null;
@@ -28,7 +30,6 @@ const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
 const FONT_MAX = 1.6;
 let rowFont = 1; // text size of the rows, as a factor of the default
-const ROWS_ON_SCREEN = 12; // the twelve medals fit on one screen
 
 function setupModel() {
   model = buildModel(rawData, settings);
@@ -570,14 +571,17 @@ function scrollRange() {
  *  1. scroll from the top to the bottom over the standings as they are;
  *  2. fly back up, each row's new score popping out as the scroll passes it;
  *  3. sort the rows into their new order while scrolling down;
- *  4. scroll back up over the new rankings, slowly enough to read them.
+ *  4. scroll back up over the new rankings.
+ * A stage that leaves every row in its place ends after the second move. The timings are
+ * batchPace()'s.
  */
 async function animateBatch(prev, cur, alias, gen) {
-  const PAUSE = 600;
   const alive = () => gen === animGen;
   const { visible, maxScroll } = scrollRange();
-  // Slow enough to read the new places on the way up.
-  const glanceMs = (rows) => Math.min(14000, Math.max(2500, rows * 320));
+  const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
+  const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
+  const pace = batchPace(prev.rows.length, maxScroll, lifted.size > 0);
+  const PAUSE = pace.pauseMs;
   const base = { cursorId: null };
 
   // 1. Fly down over the current standings, fast.
@@ -585,7 +589,7 @@ async function animateBatch(prev, cur, alias, gen) {
   await sleep(PAUSE);
   if (!alive()) return;
   if (maxScroll > 0) {
-    const ms = Math.min(900, Math.max(350, maxScroll * 30));
+    const ms = pace.flyMs;
     music.sweep(ms);
     draw({ ...base, content: prev, scrollTop: maxScroll, scrollMs: ms, scrollEase: 'ease-in-out' });
     await sleep(ms + PAUSE);
@@ -597,7 +601,7 @@ async function animateBatch(prev, cur, alias, gen) {
   const prevById = new Map(prev.rows.map((r) => [r.team.id, r]));
   const popIds = new Set();
   const n = prev.rows.length;
-  const gaps = popGaps(n, Math.min(260, Math.max(110, 5000 / Math.max(1, n))));
+  const gaps = popGaps(n, pace.popMs);
   const popDelta = scoreDeltas(prev, cur);
   const popAt = [];
   for (let k = 0, t = 0; k < n; t += gaps[k], k++) popAt.push(t);
@@ -628,22 +632,18 @@ async function animateBatch(prev, cur, alias, gen) {
   //    out, glide to their new positions, and settle back in. Rows going down show their new
   //    place numbers as they lift; the others once they have settled.
   const newPlaceIds = droppedIds(prev, cur);
-  const prevPos = new Map(prev.rows.map((r, i) => [r.team.id, i]));
-  const lifted = new Set(cur.rows.filter((r, i) => prevPos.get(r.team.id) !== i).map((r) => r.team.id));
   const dirs = moveDirs(prev, cur);
-  if (lifted.size || maxScroll > 0) {
+  if (lifted.size) {
     // Faster than the glance up in step 4: the eye follows the moving rows, not reads them.
-    const ms = Math.min(3000, Math.max(1000, maxScroll * 70));
+    const ms = pace.sortMs;
     const root = document.documentElement.style;
-    if (lifted.size) {
-      // The music sorts with the board: a voice per moving row, gliding from the pitch of its old
-      // position to that of its new one.
-      const moves = cur.rows.map((r, i) => [prevPos.get(r.team.id), i]).filter(([a, b]) => a != null && a !== b);
-      music.sort({ moves, n: cur.rows.length, leadMs: LIFT_MS, ms, ease: SORT_EASE });
-      draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, dirs, scrollTop: 0 });
-      await sleep(LIFT_MS);
-      if (!alive()) return;
-    }
+    // The music sorts with the board: a voice per moving row, gliding from the pitch of its old
+    // position to that of its new one.
+    const moves = cur.rows.map((r, i) => [prevPos.get(r.team.id), i]).filter(([a, b]) => a != null && a !== b);
+    music.sort({ moves, n: cur.rows.length, leadMs: LIFT_MS, ms, ease: SORT_EASE });
+    draw({ ...base, content: cur, order: prev, places: prev, newPlaceIds, lifted, dirs, scrollTop: 0 });
+    await sleep(LIFT_MS);
+    if (!alive()) return;
     const ease = `cubic-bezier(${SORT_EASE.join(', ')})`;
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', ease);
@@ -658,8 +658,8 @@ async function animateBatch(prev, cur, alias, gen) {
   }
 
   // 4. Back up to the top over the new rankings.
-  if (maxScroll > 0) {
-    const ms = glanceMs(maxScroll);
+  if (pace.glanceMs) {
+    const ms = pace.glanceMs;
     draw({ ...base, content: cur, scrollTop: 0, scrollMs: ms, scrollEase: 'ease-in-out' });
     await sleep(ms);
     if (!alive()) return;
@@ -669,9 +669,8 @@ async function animateBatch(prev, cur, alias, gen) {
 
 /** Easing of a row overtaking others: quick off the mark, then a long slow-down like a slot reel. */
 const SLOT_EASE = [0.2, 0.75, 0.25, 1];
-/** Easing of the rows of a whole-board stage sorting, and how long they hang lifted before they move. */
+/** Easing of the rows of a whole-board stage sorting. */
 const SORT_EASE = [0.45, 0, 0.25, 1];
-const LIFT_MS = 250;
 
 /**
  * Fraction of the time a CSS cubic-bezier([x1, y1, x2, y2]) takes to reach `progress` (0–1), so
@@ -698,7 +697,7 @@ async function animateBest(act, prev, cur, gen) {
   const pos = new Map(cur.rows.map((r, i) => [r.team.id, i]));
   const target = Math.min(...act.teamIds.map((id) => pos.get(id)));
   const topFor = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
-  const totalMs = Math.min(8000, Math.max(1500, target * 160));
+  const totalMs = Math.min(5000, Math.max(1500, target * 130));
   // Ease-out: the steps lengthen as the light nears the best scorer.
   const at = (i) => (target ? totalMs * (1 - (1 - i / target) ** 2.2) : 0);
   const base = { content: prev, cursorId: null, colAlias: act.alias };
@@ -859,23 +858,41 @@ function selectedBest() {
 
 /**
  * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
- * A submission takes two presses: the first moves to its participant, the second reveals it.
- * So does a best score: the first highlights the task's column, the second finds the best scorer.
+ * An exciting submission (one that jumps far or lands near the top, see revealPace) takes two
+ * presses: the first moves to its participant, the second reveals it. The others take one: the
+ * board stays on the participant for a moment and reveals the score by itself.
+ * A best score takes two as well: the first highlights the task's column, the second finds the
+ * best scorer.
  */
 async function next() {
   if (busy || resolver.state.done) return;
   manualTop = null;
-  const upcoming = resolver.steps[resolver.state.pos];
+  const { pos } = resolver.state;
+  const upcoming = resolver.steps[pos];
+  const prev = resolver.view();
+  let info = null, pace = null, gen = null;
+  if (upcoming?.type === 'reveal') {
+    const after = resolver.view(pos + 1);
+    info = revealInfo(upcoming, prev, after);
+    pace = lastPace = revealPace(info, droppedIds(prev, after).size > 0, msSetting(settings.autoplayMs, 1200));
+  }
   if ((upcoming?.type === 'reveal' && !selectedReveal()) || (upcoming?.type === 'best' && !selectedBest())) {
-    selectedPos = resolver.state.pos;
-    draw();
-    return;
+    selectedPos = pos;
+    if (!pace || pace.hold) { draw(); return; }
+    // Quick reveals in a row leave the board where it is while the row and the place it goes
+    // to are on screen, rather than scrolling to each participant.
+    const top = currentTop();
+    if (info.to >= top && info.from < top + scrollRange().visible) manualTop = top;
+    busy = true;
+    gen = ++animGen;
+    draw({ cursorId: upcoming.teamId, selected: keyOf(upcoming.teamId, upcoming.alias), scrollMs: QUICK_SCROLL_MS, scrollEase: 'cubic-bezier(.22, 1, .36, 1)' });
+    await sleep(pace.selectMs);
+    if (gen !== animGen) return;
   }
   selectedPos = null;
   busy = true;
-  const gen = ++animGen;
+  gen ??= ++animGen;
   try {
-    const prev = resolver.view();
     const act = resolver.next();
     persist();
     const cur = resolver.view();
@@ -884,50 +901,7 @@ async function next() {
     } else if (act.type === 'best') {
       await animateBest(act, prev, cur, gen);
     } else if (act.type === 'reveal') {
-      const k = keyOf(act.teamId, act.alias);
-      const delta = (act.after?.score ?? 0) - (act.before?.score ?? 0);
-      const popDelta = new Map([[act.teamId, delta]]);
-      const from = prev.rows.findIndex((r) => r.team.id === act.teamId);
-      const to = cur.rows.findIndex((r) => r.team.id === act.teamId);
-      // Rows going down (those overtaken) take their new place numbers first, then slide down.
-      const newPlaceIds = droppedIds(prev, cur);
-      // Like a slot machine: the row slows down as it nears its place. The further it climbs, the
-      // longer it takes.
-      const rows = Math.abs(to - from);
-      const ms = Math.round(Math.min(5000, Math.max(1200, 800 + rows * 170)));
-      const scoreMs = 550; // the new score on its own, before anything moves
-      const placesMs = newPlaceIds.size ? 650 : 0;
-      // The music is told the whole step at once, so that its run-up ends as the row lands: a
-      // note for every row overtaken, and everything bigger the further the jump.
-      music.reveal({
-        delta, rows, up: to < from, n: cur.rows.length, top: to === 0,
-        leadMs: scoreMs + placesMs, moveMs: ms,
-        timesMs: Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)),
-      });
-      draw({ content: cur, order: prev, places: prev, cursorId: act.teamId, flash: k, popDelta });
-      if (rows) {
-        await sleep(scoreMs);
-        if (gen !== animGen) return;
-        if (placesMs) {
-          draw({ content: cur, order: prev, places: prev, newPlaceIds, cursorId: act.teamId, flash: k, popDelta });
-          await sleep(placesMs);
-          if (gen !== animGen) return;
-        }
-        const root = document.documentElement.style;
-        root.setProperty('--move-ms', `${ms}ms`);
-        root.setProperty('--move-ease', `cubic-bezier(${SLOT_EASE.join(', ')})`);
-        draw({ content: cur, places: prev, newPlaceIds, cursorId: act.teamId, moving: act.teamId, scrollMs: ms, scrollEase: `cubic-bezier(${SLOT_EASE.join(', ')})` });
-        await sleep(ms + 150);
-        root.removeProperty('--move-ms');
-        root.removeProperty('--move-ease');
-        if (gen !== animGen) return;
-        // Stay on the moved row until the next step, rather than scrolling on to the next one.
-        manualTop = currentTop();
-      } else {
-        await sleep(350);
-      }
-      if (gen !== animGen) return;
-      draw();
+      await animateReveal(act, prev, cur, gen, info, pace);
     } else {
       if (act.type === 'medals') music.fanfare();
       draw();
@@ -935,6 +909,59 @@ async function next() {
   } finally {
     if (gen === animGen) busy = false;
   }
+}
+
+/** The scroll to the participant of a reveal that goes on by itself. */
+const QUICK_SCROLL_MS = 380;
+
+/**
+ * A flagged submission's score, and its participant's climb when it overtakes anyone. `info` is
+ * what the step does to the board (revealInfo) and `pace` how long each part takes (revealPace):
+ * quick when little changes, slow for a long jump or a place near the top.
+ */
+async function animateReveal(act, prev, cur, gen, info, pace) {
+  const k = keyOf(act.teamId, act.alias);
+  const { rows, delta } = info;
+  const popDelta = new Map([[act.teamId, delta]]);
+  // Rows going down (those overtaken) take their new place numbers first, then slide down.
+  const newPlaceIds = droppedIds(prev, cur);
+  // Like a slot machine: the row slows down as it nears its place. The further it climbs, the
+  // longer it takes.
+  const ms = pace.moveMs;
+  // The music is told the whole step at once, so that its run-up ends as the row lands: a
+  // note for every row overtaken, and everything bigger the further the jump.
+  music.reveal({
+    delta, rows, up: info.up, n: info.n, top: info.to === 0,
+    leadMs: pace.scoreMs + pace.placesMs, moveMs: ms,
+    timesMs: Array.from({ length: rows }, (_, i) => ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows)),
+  });
+  const shown = { cursorId: act.teamId, flash: k, popDelta };
+  draw({ ...shown, content: cur, order: prev, places: prev });
+  if (rows) {
+    await sleep(pace.scoreMs); // the new score on its own, before anything moves
+    if (gen !== animGen) return;
+    if (pace.placesMs) {
+      draw({ ...shown, content: cur, order: prev, places: prev, newPlaceIds });
+      await sleep(pace.placesMs);
+      if (gen !== animGen) return;
+    }
+    const root = document.documentElement.style;
+    const ease = `cubic-bezier(${SLOT_EASE.join(', ')})`;
+    root.setProperty('--move-ms', `${ms}ms`);
+    root.setProperty('--move-ease', ease);
+    draw({ ...shown, content: cur, places: prev, newPlaceIds, moving: act.teamId, scrollMs: ms, scrollEase: ease });
+    await sleep(ms + pace.settleMs);
+    root.removeProperty('--move-ms');
+    root.removeProperty('--move-ease');
+    if (gen !== animGen) return;
+    // Stay on the moved row until the next step, rather than scrolling on to the next one.
+    manualTop = currentTop();
+  } else {
+    await sleep(pace.settleMs);
+    if (gen !== animGen) return;
+  }
+  // The score's pop plays to its end, however quick the step was.
+  draw(shown);
 }
 
 function fastForward() {
@@ -965,9 +992,19 @@ async function setAutoplay(on) {
     }
     if (!busy) await next();
     if (!autoplay || gen !== autoplayGen) break;
-    await sleep(msSetting(settings.autoplayMs, 1200));
+    await sleep(autoplayPause());
   }
   if (resolver.state.done && autoplay) { autoplay = false; draw(); }
+}
+
+/**
+ * Autoplay's pause before the next step: the full one on a reveal waiting for its second press
+ * and after a whole-board stage, a shorter one after a reveal that changed little.
+ */
+function autoplayPause() {
+  const full = msSetting(settings.autoplayMs, 1200);
+  if (selectedReveal() || resolver.steps[resolver.state.pos - 1]?.type !== 'reveal' || !lastPace) return full;
+  return lastPace.gapMs;
 }
 
 /** The best scores and the medals that follow them only advance on Space. */
@@ -1052,6 +1089,7 @@ function onKey(e) {
       music.cancel();
       resolver.reset();
       manualTop = null;
+      selectedPos = null;
       persist();
       draw();
     } else resetArmed = Date.now();
