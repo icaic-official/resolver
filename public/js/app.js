@@ -34,9 +34,9 @@ let rowFont = 1; // text size of the rows, as a factor of the default
 function setupModel() {
   model = buildModel(rawData, settings);
   resolver = new StagedResolver(model);
-  // Debug mode only adds to what is drawn and sound to what is heard, so switching them keeps the
-  // saved position.
-  const { debug, sound, ...keyed } = settings;
+  // Debug mode only adds to what is drawn and sound to what is heard, and the reference file's name
+  // is only shown in the admin page, so they keep the saved position.
+  const { debug, sound, referenceFileName, ...keyed } = settings;
   storageKey = `resolver:${rawData.contestId}:${rawData.fetchedAt}:${rawData.importedAt || ''}:${hash(JSON.stringify(keyed))}`;
   restore();
 }

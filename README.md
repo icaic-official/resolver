@@ -66,10 +66,10 @@ time of `05:00:00` and a duration of `06:00:00`. Regenerate them with `node scri
 
 ### Scicomm Reference Scores (CSV / TSV)
 
-A second file, loaded under **Scicomm Reference Scores** in the admin page, gives the baseline (`Min_Score`)
+A second file, loaded in the last step of the admin page's set-up popup, gives the baseline (`Min_Score`)
 and Scientific Committee (`SC_Score`) results that the scores are normalized against, one row per task and contest,
 separately for the validation and the test data. One file holds the tasks of both the team and the individual
-contest; the resolver uses the rows of the **Contest** type selected in the admin page.
+contest; the resolver uses the rows of the contest type chosen in the popup's first step.
 
 | Column | Required | Description |
 |---|---|---|
@@ -93,18 +93,27 @@ P,practice,Warm-up,higher,0,1,0,1
 ```
 
 The reference scores are stored with the settings in the browser, so they stay in place when another
-submissions file is loaded; **Remove** clears them.
+submissions file is loaded; **No reference scores** in the popup clears them.
 
 ## Presentation workflow
 
-1. Open `admin.html`. Load your **Submissions JSON** (or a cached contest JSON file) and the **Scicomm Reference
-   Scores** CSV, choose the **Contest type**
-   (Individual or Team) and set the **Freeze time** (the scoreboard freeze: `HH:MM:SS`, `HH:MM`, or minutes
-   from contest start). The resolver's title is `ICAIC <year>` (the **Year** field, blank = the current year)
-   and its subtitle is `Individual Contest` or `Team Contest`, following the contest type; the optional
-   **Title** and **Subtitle** fields override them. The name column reads "Participant" or "Team" to match.
+1. Open `admin.html`. Its board shows what the resolver has loaded (`-` where nothing is loaded yet). Press
+   **Set up contest** (**Change contest** once one is loaded) and go through the popup's three steps; nothing
+   is saved until **Finish**, and **Cancel** leaves everything as it was:
+   1. **Contest**: the type (Team or Individual), the header and the subheader, prefilled with `ICAIC <year>`
+      and `Team Contest` / `Individual Contest`. The name column reads "Team" or "Participant" to match.
+   2. **Submissions**: the **Submissions JSON** of that contest (or a cached contest JSON file), with the
+      **Freeze time** (the scoreboard freeze) and the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes
+      from contest start). The file is checked as soon as it is picked.
+   3. **Reference scores**: the **Scicomm Reference Scores** CSV, which may hold both contests, or no
+      reference scores. The rows of the chosen contest are shown and checked against the tasks of the
+      submissions before finishing.
+
+   Every step starts from what was entered before and offers **Use the previous upload**: the last
+   submissions file of each contest type is kept, so switching between the individual and the team contest
+   needs no new upload, and the reference scores stay until another file replaces them.
    Data is parsed and cached locally in your browser—nothing is sent to a server.
-   Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
+   The **Contest duration** drives the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission. On the press that
    goes to a submission the board first scrolls to its participant, and then the clock counts down to
    the submission's time (0.8 seconds); once the last submission is revealed it runs down to zero, where it stays for the best

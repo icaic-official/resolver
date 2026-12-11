@@ -7,6 +7,8 @@ import {
   loadCache,
   saveCache,
   clearCache,
+  loadUpload,
+  saveUpload,
   loadState,
 } from '../public/js/storage.js';
 import { DEFAULT_SETTINGS } from '../public/js/model.js';
@@ -64,6 +66,24 @@ test('saveCache / loadCache / clearCache / loadState work via localStorage fallb
     assert.deepEqual(state.data, sample);
 
     await clearCache();
+    assert.equal(await loadCache(), null);
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prev;
+  }
+});
+
+test('saveUpload / loadUpload keep one upload per contest type, apart from the contest being played', async () => {
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = memoryStorage();
+  try {
+    assert.equal(await loadUpload('team'), null);
+    const team = { contest: { name: 'T' }, problems: [], participants: [], submissions: [], fileName: 'team.json' };
+    const indiv = { contest: { name: 'I' }, problems: [], participants: [], submissions: [], fileName: 'indiv.json' };
+    await saveUpload('team', team);
+    await saveUpload('individual', indiv);
+    assert.deepEqual(await loadUpload('team'), team);
+    assert.deepEqual(await loadUpload('individual'), indiv);
     assert.equal(await loadCache(), null);
   } finally {
     if (prev === undefined) delete globalThis.localStorage;

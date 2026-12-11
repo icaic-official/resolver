@@ -107,38 +107,48 @@ async function idbDelete(key) {
   }
 }
 
-export async function loadCache() {
+async function readRecord(key, fallbackKey) {
   try {
-    const val = await idbGet(CACHE_RECORD_KEY);
+    const val = await idbGet(key);
     if (val) return val;
   } catch { /* fall back to localStorage */ }
 
   try {
-    const raw = globalThis.localStorage?.getItem(CACHE_FALLBACK_KEY);
+    const raw = globalThis.localStorage?.getItem(fallbackKey);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export async function saveCache(data) {
+async function writeRecord(key, fallbackKey, data) {
   try {
-    await idbSet(CACHE_RECORD_KEY, data);
-    try { globalThis.localStorage?.removeItem(CACHE_FALLBACK_KEY); } catch { /* ignore */ }
+    await idbSet(key, data);
+    try { globalThis.localStorage?.removeItem(fallbackKey); } catch { /* ignore */ }
     return;
   } catch { /* fall back to localStorage */ }
 
   try {
-    globalThis.localStorage?.setItem(CACHE_FALLBACK_KEY, JSON.stringify(data));
+    globalThis.localStorage?.setItem(fallbackKey, JSON.stringify(data));
   } catch {
     throw new Error('Could not save contest data in browser storage (quota exceeded or storage blocked).');
   }
 }
 
+/** The contest the resolver plays. */
+export const loadCache = () => readRecord(CACHE_RECORD_KEY, CACHE_FALLBACK_KEY);
+export const saveCache = (data) => writeRecord(CACHE_RECORD_KEY, CACHE_FALLBACK_KEY, data);
+
 export async function clearCache() {
   try { await idbDelete(CACHE_RECORD_KEY); } catch { /* ignore */ }
   try { globalThis.localStorage?.removeItem(CACHE_FALLBACK_KEY); } catch { /* ignore */ }
 }
+
+// The last submissions upload of each contest type ('individual', 'team'), kept beside the contest
+// the resolver plays so that the admin page can offer it again when the type is switched back.
+const uploadKey = (type) => `upload:${type === 'individual' ? 'individual' : 'team'}`;
+export const loadUpload = (type) => readRecord(uploadKey(type), `${CACHE_FALLBACK_KEY}:${uploadKey(type)}`);
+export const saveUpload = (type, data) => writeRecord(uploadKey(type), `${CACHE_FALLBACK_KEY}:${uploadKey(type)}`, data);
 
 export async function loadState() {
   const [settings, data] = await Promise.all([

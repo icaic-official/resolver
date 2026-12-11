@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   includeVirtual: false,     // include virtual participations in standings
   showInactive: false,       // show registered participants without submissions
   referenceScores: [],       // Scicomm Reference Scores per task and contest: { alias, contest, name, direction, valMin, valSc, testMin, testSc } (raw metrics)
+  referenceFileName: '',     // name of the file the reference scores came from, for the admin page
   excluded: '',              // logins or participant ids, one per line
   nameOverrides: '',         // "login = Display Name" per line
   autoplayMs: 1200,

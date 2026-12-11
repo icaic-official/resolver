@@ -13,60 +13,22 @@
       <a class="btn primary" href="./" target="_blank" rel="noopener">Open resolver ↗</a>
     </header>
 
-    <form id="settingsForm" class="card">
-      <fieldset class="contest-type">
-        <legend>Contest type</legend>
-        <label class="radio"><input type="radio" name="contestType" value="individual"> Individual</label>
-        <label class="radio"><input type="radio" name="contestType" value="team"> Team</label>
-      </fieldset>
-      <label>
-        <span>Year <small>(blank = the current year)</small></span>
-        <input id="year" autocomplete="off" inputmode="numeric" maxlength="4">
-      </label>
-      <label>
-        <span>Title <small>(optional override; default "ICAIC &lt;year&gt;")</small></span>
-        <input id="titleOverride" autocomplete="off">
-      </label>
-      <label>
-        <span>Subtitle <small>(optional override; default "Individual Contest" or "Team Contest")</small></span>
-        <input id="subtitleOverride" autocomplete="off">
-      </label>
-      <label>
-        <span>Contest duration <small>(HH:MM:SS, HH:MM, or minutes; drives the Time Left clock and drops later submissions)</small></span>
-        <input id="durationMinutes" autocomplete="off" placeholder="e.g. 05:00:00 or 300">
-      </label>
-      <label>
-        <span>Freeze time <small>(scoreboard freeze: HH:MM:SS, HH:MM, or minutes from start; blank = start from contest start)</small></span>
-        <input id="freezeMinutes" autocomplete="off" placeholder="blank, or e.g. 04:00:00 or 240">
-      </label>
-      <div class="actions">
-        <button id="saveSettings" type="submit" class="primary">Save</button>
-        <span id="saved" class="status" aria-live="polite"></span>
+    <section class="card board">
+      <div class="board-head">
+        <h2>Loaded contest</h2>
+        <button id="openWizard" type="button" class="primary">Set up contest</button>
       </div>
-    </form>
-
-    <form id="dataForm" class="card">
-      <label>
-        <span>Submissions JSON <small>(an array of objects with runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart)</small></span>
-        <input id="submissionsFile" type="file" accept=".json,application/json">
-      </label>
-      <div class="actions">
-        <button id="loadData" type="submit" class="primary">Load data</button>
-      </div>
-      <p id="dataStatus" class="status" aria-live="polite">Loading…</p>
-    </form>
-
-    <form id="referenceForm" class="card">
-      <h2>Scicomm Reference Scores</h2>
-      <label>
-        <span>Reference scores CSV <small>(ps_letter, contest, ps_name, direction (better), Min_Score (validation), SC_Score (validation), Min_Score (test), SC_Score (test))</small></span>
-        <input id="referenceFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain">
-      </label>
-      <div class="actions">
-        <button id="loadReference" type="submit" class="primary">Load reference scores</button>
-        <button id="clearReference" type="button" hidden>Remove</button>
-      </div>
-      <p id="referenceStatus" class="status" aria-live="polite">Loading…</p>
+      <dl class="meta">
+        <div><dt>Contest type</dt><dd id="mType">-</dd></div>
+        <div><dt>Header</dt><dd id="mTitle">-</dd></div>
+        <div><dt>Subheader</dt><dd id="mSubtitle">-</dd></div>
+        <div><dt>Submissions</dt><dd id="mSubmissions">-</dd></div>
+        <div><dt>Freeze time</dt><dd id="mFreeze">-</dd></div>
+        <div><dt>Contest duration</dt><dd id="mDuration">-</dd></div>
+        <div><dt>Scicomm reference scores</dt><dd id="mReference">-</dd></div>
+        <div><dt>Reveals</dt><dd id="mReveals">-</dd></div>
+      </dl>
+      <ul id="notes" class="notes" hidden></ul>
       <table id="referenceTable" class="ref-table" hidden>
         <thead>
           <tr><th rowspan="2">Task</th><th rowspan="2">Better</th><th colspan="2">Validation</th><th colspan="2">Test</th></tr>
@@ -74,7 +36,8 @@
         </thead>
         <tbody></tbody>
       </table>
-    </form>
+      <p id="boardStatus" class="status" aria-live="polite">Loading…</p>
+    </section>
 
     <section class="card">
       <h2>Debug</h2>
@@ -104,6 +67,96 @@
       </ul>
     </section>
   </main>
+  <dialog id="wizard" class="wizard" aria-labelledby="wizardTitle">
+    <form id="wizardForm" novalidate>
+      <header class="wizard-head">
+        <h2 id="wizardTitle">Set up contest</h2>
+        <ol class="steps">
+          <li data-step="0">Contest</li>
+          <li data-step="1">Submissions</li>
+          <li data-step="2">Reference scores</li>
+        </ol>
+      </header>
+
+      <section class="step" data-step="0">
+        <fieldset class="contest-type">
+          <legend>Contest type</legend>
+          <label class="radio"><input type="radio" name="contestType" value="team"> Team</label>
+          <label class="radio"><input type="radio" name="contestType" value="individual"> Individual</label>
+        </fieldset>
+        <label>
+          <span>Header</span>
+          <input id="wTitle" autocomplete="off">
+        </label>
+        <label>
+          <span>Subheader</span>
+          <input id="wSubtitle" autocomplete="off">
+        </label>
+        <p id="headingHint" class="status"></p>
+      </section>
+
+      <section class="step" data-step="1" hidden>
+        <h3 id="subHeading">Submissions</h3>
+        <label class="choice" id="subPrevRow">
+          <input type="radio" name="subChoice" value="previous">
+          <span><b>Use the previous upload</b><small id="subPrevInfo"></small></span>
+        </label>
+        <label class="choice" id="subNewRow">
+          <input type="radio" name="subChoice" value="new">
+          <span><b>Upload a new file</b><small>A JSON array of objects with runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart</small></span>
+        </label>
+        <div id="subUpload" class="upload">
+          <input id="submissionsFile" type="file" accept=".json,application/json" aria-label="Submissions JSON">
+          <p id="subStatus" class="status" aria-live="polite"></p>
+        </div>
+        <div class="pair">
+          <label>
+            <span>Freeze time <small>(HH:MM:SS, HH:MM, or minutes from start)</small></span>
+            <input id="freezeMinutes" autocomplete="off" placeholder="e.g. 04:00:00 or 240">
+          </label>
+          <label>
+            <span>Contest duration <small>(HH:MM:SS, HH:MM, or minutes)</small></span>
+            <input id="durationMinutes" autocomplete="off" placeholder="e.g. 05:00:00 or 300">
+          </label>
+        </div>
+      </section>
+
+      <section class="step" data-step="2" hidden>
+        <h3>Scicomm reference scores</h3>
+        <label class="choice" id="refPrevRow">
+          <input type="radio" name="refChoice" value="previous">
+          <span><b>Use the previous upload</b><small id="refPrevInfo"></small></span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="refChoice" value="new">
+          <span><b>Upload a new file</b><small>A CSV with ps_letter, contest, ps_name, direction (better), Min_Score (validation), SC_Score (validation), Min_Score (test), SC_Score (test); one file can hold both the individual and the team contest</small></span>
+        </label>
+        <div id="refUpload" class="upload">
+          <input id="referenceFile" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain" aria-label="Reference scores CSV">
+        </div>
+        <label class="choice">
+          <input type="radio" name="refChoice" value="none">
+          <span><b>No reference scores</b><small>Raw scores are used as points, without normalisation</small></span>
+        </label>
+        <p id="refStatus" class="status" aria-live="polite"></p>
+        <table id="wizardRefTable" class="ref-table" hidden>
+          <thead>
+            <tr><th rowspan="2">Task</th><th rowspan="2">Better</th><th colspan="2">Validation</th><th colspan="2">Test</th></tr>
+            <tr><th>Min</th><th>SC</th><th>Min</th><th>SC</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <p id="wizardError" class="status error" aria-live="assertive"></p>
+      <footer class="wizard-foot">
+        <button id="wizardCancel" type="button">Cancel</button>
+        <span class="spacer"></span>
+        <button id="wizardBack" type="button">Back</button>
+        <button id="wizardNext" type="submit" class="primary">Next</button>
+      </footer>
+    </form>
+  </dialog>
   <script type="module" src="./js/admin.js"></script>
 </body>
 </html>
