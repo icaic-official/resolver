@@ -57,7 +57,7 @@ function renderDataStatus() {
     // How long the show runs, so that the ceremony can be planned around it.
     const run = estimateRun(model, { autoplayMs: Number(state.settings?.autoplayMs) || 1200 });
     const sec = Math.round(run.totalMs / 1000);
-    parts.push(`About ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} on autoplay from the first stage to the last reveal (${run.quick} quick ${run.quick === 1 ? 'reveal' : 'reveals'} in one press, ${run.held} held for a second press)`);
+    parts.push(`About ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} on autoplay from the first stage to the last reveal`);
   } catch { /* ignore */ }
   setStatus(el, `Loaded (cached in browser): ${parts.join(' · ')}`);
 }

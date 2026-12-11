@@ -127,8 +127,7 @@ submissions file is loaded; **Remove** clears them.
 The best scores and the medals advance on Space only; autoplay stops before them.
 
 The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
-reveal, and how many reveals go on by themselves and how many wait for a second press (see
-[Pacing](#pacing)).
+reveal (see [Pacing](#pacing)).
 
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
 A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
@@ -180,11 +179,10 @@ Each press of Space is one step:
    among those submissions per task). The **Score** column appears for them. The others wait below in
    validation order (by the validation scores of their flagged submissions, those after the freeze included),
    with `?` on tasks where a flagged result is still to come.
-6. **Reveals**: flagged submissions made after the freeze, in chronological order across all tasks. An
-   exciting one (a long jump, or a landing near the top; see [Pacing](#pacing)) takes two presses: the first
-   moves to the participant and highlights the task's cell, the second reveals the score (undo on a
-   highlighted cell only moves the highlight back). The others take one press: the board highlights the cell
-   for a moment and reveals the score by itself. A participant's result on a task is always the highest `testScore` among their flagged submissions:
+6. **Reveals**: flagged submissions made after the freeze, in chronological order across all tasks, two
+   steps each: the first moves to the participant and highlights the task's cell, the second reveals the
+   score (undo on a highlighted cell only moves the highlight back), quickly when little changes and slowly
+   for a long jump or a landing near the top (see [Pacing](#pacing)). A participant's result on a task is always the highest `testScore` among their flagged submissions:
    a revealed submission with a higher test score than the result they hold replaces it, and one without is
    skipped, whatever its `valScore` (a result never goes down). A participant's first flagged result on a task
    is always shown, even when it scores `0`.
@@ -217,15 +215,14 @@ full); where it lands, if it overtakes anyone and ends on a medal place (0.35 on
 place 1); and half the size of the score change (a full task, 100 points, is 0.5). A reveal that overtakes
 nobody is never above 0.3.
 
-* From 0.55 (about five rows on a board of 36, or a landing on a gold or silver place) the reveal **waits for
-  a second press**, and its climb is the slot-machine one, the slower the more exciting: 1.4 to 2.5 seconds
-  for a short climb into the medals, up to 6.5 seconds for a jump from the bottom of the board to the top.
-* Below that it **goes on by itself** after a moment on its participant (0.3 to 0.5 seconds): under a second
-  when nothing moves, 1.2 to 2 seconds for a small climb. While the participant and the place it goes to are
-  on screen the board stays where it is instead of scrolling to each one.
+Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
+shows the score. What follows the second press is paced by the excitement: about a third of a second when
+nothing moves, around a second for a small climb low on the board, 1.4 to 2.5 seconds for a short climb into
+the medals, and up to 6.5 seconds for a jump from the bottom of the board to the top (the slot-machine climb).
 
-The times grow with the square of the excitement, so only the reveals that matter take long. Autoplay's pause
-follows too: a fraction of a second after a dull reveal, 1.2 seconds on and after the biggest ones.
+The times grow with the square of the excitement, so only the reveals that matter take long. Autoplay waits
+1.2 seconds on each participant before revealing, then a fraction of a second after a dull reveal and up to
+1.2 seconds after the biggest ones.
 
 ### Music
 

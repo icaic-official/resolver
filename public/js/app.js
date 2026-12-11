@@ -858,11 +858,9 @@ function selectedBest() {
 
 /**
  * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
- * An exciting submission (one that jumps far or lands near the top, see revealPace) takes two
- * presses: the first moves to its participant, the second reveals it. The others take one: the
- * board stays on the participant for a moment and reveals the score by itself.
- * A best score takes two as well: the first highlights the task's column, the second finds the
- * best scorer.
+ * A submission takes two presses: the first moves to its participant, the second reveals it, as
+ * quickly or slowly as it is exciting (see revealPace).
+ * So does a best score: the first highlights the task's column, the second finds the best scorer.
  */
 async function next() {
   if (busy || resolver.state.done) return;
@@ -870,7 +868,7 @@ async function next() {
   const { pos } = resolver.state;
   const upcoming = resolver.steps[pos];
   const prev = resolver.view();
-  let info = null, pace = null, gen = null;
+  let info = null, pace = null;
   if (upcoming?.type === 'reveal') {
     const after = resolver.view(pos + 1);
     info = revealInfo(upcoming, prev, after);
@@ -878,20 +876,12 @@ async function next() {
   }
   if ((upcoming?.type === 'reveal' && !selectedReveal()) || (upcoming?.type === 'best' && !selectedBest())) {
     selectedPos = pos;
-    if (!pace || pace.hold) { draw(); return; }
-    // Quick reveals in a row leave the board where it is while the row and the place it goes
-    // to are on screen, rather than scrolling to each participant.
-    const top = currentTop();
-    if (info.to >= top && info.from < top + scrollRange().visible) manualTop = top;
-    busy = true;
-    gen = ++animGen;
-    draw({ cursorId: upcoming.teamId, selected: keyOf(upcoming.teamId, upcoming.alias), scrollMs: QUICK_SCROLL_MS, scrollEase: 'cubic-bezier(.22, 1, .36, 1)' });
-    await sleep(pace.selectMs);
-    if (gen !== animGen) return;
+    draw();
+    return;
   }
   selectedPos = null;
   busy = true;
-  gen ??= ++animGen;
+  const gen = ++animGen;
   try {
     const act = resolver.next();
     persist();
@@ -910,9 +900,6 @@ async function next() {
     if (gen === animGen) busy = false;
   }
 }
-
-/** The scroll to the participant of a reveal that goes on by itself. */
-const QUICK_SCROLL_MS = 380;
 
 /**
  * A flagged submission's score, and its participant's climb when it overtakes anyone. `info` is
@@ -998,12 +985,13 @@ async function setAutoplay(on) {
 }
 
 /**
- * Autoplay's pause before the next step: the full one on a reveal waiting for its second press
- * and after a whole-board stage, a shorter one after a reveal that changed little.
+ * Autoplay's pause before the next step: the full one on a participant whose score is about to be
+ * revealed and after a whole-board stage, a shorter one after a reveal that changed little.
  */
 function autoplayPause() {
   const full = msSetting(settings.autoplayMs, 1200);
-  if (selectedReveal() || resolver.steps[resolver.state.pos - 1]?.type !== 'reveal' || !lastPace) return full;
+  if (selectedReveal()) return full;
+  if (resolver.steps[resolver.state.pos - 1]?.type !== 'reveal' || !lastPace) return full;
   return lastPace.gapMs;
 }
 
