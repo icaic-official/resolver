@@ -384,11 +384,13 @@ function draw(opts = {}) {
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
     const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
     if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
-    // Debug: the total submission time behind the place, the sum of the times shown in the task
-    // cells whose score is above 0.
-    const timeText = settings.debug && r.totals ? String(r.totals.totalTimeMs) : '';
+    // Debug: the submission time behind the place. The total, the sum of the times shown in the
+    // task cells that count, or their average while results of the participant are still to be shown.
+    const timeText = !settings.debug || !r.totals ? '' : r.totals.done ? String(r.totals.totalTimeMs) : `avg ${Math.round(r.totals.timeMs)}`;
     if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
-    const timeTip = !timeText ? '' : r.totals.score > 0
+    const timeTip = !timeText ? '' : !r.totals.done
+      ? 'Average submission time of the results counted so far: results are still to be shown, so the total is not used yet'
+      : r.totals.score > 0
       ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed'
       : 'Total submission time: no task beats the baseline, so the usedTimeMillis of every task with a result, summed';
     if (ui.time.title !== timeTip) ui.time.title = timeTip;

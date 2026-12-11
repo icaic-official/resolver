@@ -171,7 +171,8 @@ Every score in a task cell also has the raw one it was normalized from to its ri
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
 In the test stages each result also has, in blue after its raw score, the `usedTimeMillis` of the submission it
 comes from (struck through when the score is `0` and that time is not counted, which is unless the participant's total is `0`), and a **Time (ms)** column after
-the Score has their sum: the total submission time that breaks ties on the score.
+the Score has their sum: the total submission time that breaks ties on the score (`avg` and their average while
+results of the participant are still to be shown, as that is what ranks them until then).
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
 the current step: place, name, per task the score, its raw score, its `usedTimeMillis`, the validation score and
 its raw score, then the Val total, the Score and the total `usedTimeMillis`. **Copy all** in the header copies every row in the order of the board, under a line
@@ -318,9 +319,14 @@ and silence.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first
   place of their range), so the counts can exceed 4.
-  Participants without any flagged result are unranked and receive no medal: once every result is shown they
-  all share the place after the last ranked participant, listed in the order of their validation score.
-  The validation score never decides a final place.
+  Participants without any flagged result are unranked and receive no medal.
+* While the results are being revealed, a participant's time depends on how much of them is shown:
+  * no result on the board yet (`–` or `?` on every task): below the ranked participants, by their validation
+    score (that of their flagged submissions, see above); the same validation score shares a place;
+  * some results still to be shown (a `?`, or a striped result that a later submission replaces): by the
+    total test score so far, then the **average** `usedTimeMillis` of the results counted so far, as their total
+    is still short of submissions;
+  * all results shown (solid cells): by the total test score, then the **total** `usedTimeMillis`.
 * Submissions still being judged, or after the contest end, are ignored.
 
 ## Layout
