@@ -776,8 +776,9 @@ function boardTime(cur) {
 }
 
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
-// Before a submission is revealed it counts down to that submission's time (CLOCK_STEP_MS, from
-// pacing.js), and only then does the board go to it.
+// Before a submission is revealed the board goes to its participant (FOCUS_SCROLL_MS), and then
+// the clock counts down to that submission's time (CLOCK_STEP_MS, from pacing.js).
+const FOCUS_SCROLL_MS = 600;
 const CLOCK_END_HOLD_MS = 600; // on the last submission's time, before the run down to zero
 const CLOCK_END_MS = 1800;
 let clockLeft = null; // time left that the clock shows, in ms
@@ -866,8 +867,8 @@ function selectedBest() {
 
 /**
  * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
- * A submission takes two presses: the first moves to its participant, the second reveals it, as
- * quickly or slowly as it is exciting (see revealPace).
+ * A submission takes two presses: the first moves to its participant and then counts the clock
+ * down to its time, the second reveals it, as quickly or slowly as it is exciting (see revealPace).
  * So does a best score: the first highlights the task's column, the second finds the best scorer.
  */
 async function next() {
@@ -882,16 +883,26 @@ async function next() {
     info = revealInfo(upcoming, prev, after);
     pace = lastPace = revealPace(info, droppedIds(prev, after).size > 0, msSetting(settings.autoplayMs, 1200));
   }
-  if (upcoming?.type === 'reveal' && !selectedReveal() && clockPos !== pos) {
-    // The clock counts down to the submission's time before the board goes to it.
-    clockPos = pos;
+  if (upcoming?.type === 'reveal' && !selectedReveal()) {
+    // The board first goes to the participant and its pulsing cell, then the clock counts down
+    // to the submission's time, all on the one press.
     busy = true;
     gen = ++animGen;
+    selectedPos = pos;
+    const rowsEl = $('rows');
+    const before = rowsEl.style.transform;
+    draw({ cursorId: upcoming.teamId, selected: keyOf(upcoming.teamId, upcoming.alias), scrollMs: FOCUS_SCROLL_MS, scrollEase: 'ease-in-out' });
+    if (rowsEl.style.transform !== before && !document.body.classList.contains('no-anim')) {
+      await sleep(FOCUS_SCROLL_MS);
+      if (gen !== animGen) return;
+    }
+    clockPos = pos;
     await drawClock(prev);
     if (gen !== animGen) return;
     busy = false;
+    return;
   }
-  if ((upcoming?.type === 'reveal' && !selectedReveal()) || (upcoming?.type === 'best' && !selectedBest())) {
+  if (upcoming?.type === 'best' && !selectedBest()) {
     selectedPos = pos;
     draw();
     return;
