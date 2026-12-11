@@ -106,7 +106,8 @@ test('the synthetic contests run in a few minutes', () => {
     const reveals = model.steps.filter((s) => s.type === 'reveal').length;
     assert.equal(run.reveals, reveals);
     assert.ok(run.animMs < run.totalMs);
-    assert.equal(run.totalMs, run.stagesMs + run.revealsMs);
+    assert.equal(run.totalMs, run.stagesMs + run.revealsMs + run.bestMs);
+    assert.ok(run.bestMs > 0, `${type}: the best scores are counted`);
     assert.ok(run.revealsMs / reveals < 4500, `${type}: under 4.5 s a reveal on average, the clock's count included`);
     assert.ok(run.stagesMs < 60000, `${type}: the whole-board stages take under a minute`);
   }

@@ -138,8 +138,8 @@ submissions file is loaded; **No reference scores** in the popup clears them.
 By hand, the best scores and the medals advance on Space only. Autoplay runs through them by itself: it
 pauses on each task's highlighted column, finds its best scorer, and after the last one shows the medals.
 
-The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
-reveal (see [Pacing](#pacing)).
+The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the
+medals (see [Pacing](#pacing)). Most of it is the reveals, whose number follows the freeze time.
 
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Task A,
 Tasks A + B, ...; After Scoreboard Freeze; Final Standings once the last submission is shown), under it the data set the board shows (Unnormalised Validation Set,
