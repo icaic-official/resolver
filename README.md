@@ -60,6 +60,11 @@ Example:
 `data/icaic-demo-submissions.json` is a complete example. A previously cached contest file (a JSON
 object rather than an array) is also accepted.
 
+For rehearsals, `data/synthetic-individual-submissions.json` (36 participants) and
+`data/synthetic-team-submissions.json` (22 teams) hold synthetic contests on three tasks A–C each, with
+`data/synthetic-reference-scores.csv` as their reference scores (both contests in one file). Use a freeze
+time of `04:00:00` and a duration of `05:00:00`. Regenerate them with `node scripts/generate-synthetic.js [seed]`.
+
 ### Scicomm Reference Scores (CSV / TSV)
 
 A second file, loaded under **Scicomm Reference Scores** in the admin page, gives the baseline (`Min_Score`)

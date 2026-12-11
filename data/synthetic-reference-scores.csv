@@ -1,0 +1,7 @@
+ps_letter,contest,ps_name,direction (better),Min_Score (validation),SC_Score (validation),Min_Score (test),SC_Score (test)
+A,team,Satellite Crop Mapping,higher,0.473,0.781,0.4655,0.772
+B,team,Energy Demand Forecasting,lower,142.6,61.35,148.9,64.1
+C,team,Medical Question Answering,higher,0.382,0.714,0.371,0.7025
+A,individual,Wildlife Camera Traps,higher,0.612,0.905,0.6015,0.893
+B,individual,Traffic Speed Forecasting,lower,8.42,3.15,8.61,3.28
+C,individual,Toxic Comment Detection,higher,0.548,0.826,0.539,0.8175
