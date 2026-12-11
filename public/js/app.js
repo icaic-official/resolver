@@ -490,8 +490,8 @@ function moveDirs(prev, cur) {
  *  Alphabetical Order → Pre-Scoreboard Freeze: Task A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
  *  (Normalised Test Set) → Final Standings once the last submission is shown → Best Score: Task X while a task's best score is announced; the note
- *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings
- *  (`final`), when the bar widens to hold the note.
+ *  in the bar at the bottom gives the reveals still to come, then that all are revealed, then the
+ *  final standings (`final`).
  */
 function phaseInfo(cur, hold = false) {
   const { pos } = cur;
@@ -535,18 +535,21 @@ function drawStatus(cur, hold = false) {
   if (el.scrollWidth > room) el.style.fontSize = `${Math.max(0.5, room / el.scrollWidth * 0.97)}em`;
   const setEl = $('dataset');
   if (setEl.textContent !== set) setEl.textContent = set;
-  const noteEl = $('phaseNote');
-  if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
-  // The bar at the bottom fills as the flagged submissions are revealed; it only shows once they are.
+  // The note is drawn twice in the bar: over its track and, in another colour, over its fill.
+  for (const id of ['phaseNote', 'phaseNoteOn']) {
+    const noteEl = $(id);
+    if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
+  }
+  // The bar at the bottom fills as the flagged submissions are revealed; it only shows once they
+  // are (or, with none flagged, full once there is a note to show in it).
   const bar = $('progress');
-  // With the medals the bar grows to the full width, under the words Final Standings.
   bar.parentElement.classList.toggle('final', Boolean(final));
-  bar.classList.toggle('off', !progress);
+  bar.classList.toggle('off', !progress && !note);
   if (progress) {
     bar.setAttribute('aria-valuemax', progress.total);
     bar.setAttribute('aria-valuenow', progress.done);
-    $('progressFill').style.width = `${(progress.done / progress.total) * 100}%`;
   }
+  bar.style.setProperty('--p', progress ? progress.done / progress.total : Number(Boolean(note)));
 }
 
 /**

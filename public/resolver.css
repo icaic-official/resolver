@@ -447,37 +447,41 @@ html, body {
   color: #1e1b4b; background: #c4b5fd;
 }
 
-/* ── foot: a bar that fills as the reveals go, and beside it how many are left (then that all
-   are revealed). It keeps its height when empty. With the medals (.final) the bar grows to the
-   full width and to the height of the note, which then reads Final Standings inside it. ── */
+/* ── foot: a bar across the screen that fills as the reveals go, with how many are left (then
+   that all are revealed, then Final Standings) inside it at its right end. The note is drawn
+   twice: orange over the empty track, and navy over the fill, clipped to the fill (--p, 0–1),
+   so the words change colour as the fill eats into them. It keeps its height when empty. ── */
 .foot {
-  --notew: calc(var(--fs-s) * 15.6);
-  --barh: calc(var(--fs-s) * 1.5);
+  --barh: calc(var(--fs-s) * 1.9);
   position: relative; flex: none; display: flex; align-items: center;
   padding: .3vh 3.6vw 1.1vh; min-height: calc(var(--barh) + 1.4vh);
 }
 .progress {
-  flex: 1; height: max(8px, 1.3vh); border-radius: 99px; overflow: hidden;
-  margin-right: calc(var(--notew) + 2vw);
+  --p: 0;
+  --ease: .5s ease;
+  position: relative; flex: 1; height: var(--barh); border-radius: 99px; overflow: hidden;
   background: rgba(133, 159, 255, 0.18);
-  transition: opacity .3s, margin-right .9s cubic-bezier(.22, 1, .36, 1), height .6s cubic-bezier(.22, 1, .36, 1) .25s;
+  transition: opacity .3s;
 }
-.foot.final .progress { margin-right: 0; height: var(--barh); }
 .progress.off { opacity: 0; }
 .progress i {
-  display: block; height: 100%; width: 0; border-radius: 99px;
+  position: absolute; inset: 0 auto 0 0;
+  width: calc(var(--p) * 100%); border-radius: 99px;
   background: linear-gradient(to right, var(--nus-orange), var(--nus-orange-soft));
-  transition: width .5s ease;
+  transition: width var(--ease);
 }
 .phase-note {
-  position: absolute; right: 3.6vw; top: .3vh;
-  text-align: right; white-space: nowrap;
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; line-height: var(--barh); color: var(--nus-orange-soft);
-  transition: color .5s .3s, transform .9s cubic-bezier(.22, 1, .36, 1);
+  position: absolute; inset: 0; padding: 0 1em;
+  display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; color: var(--nus-orange-soft);
 }
-/* Inside the bar: navy on its orange, a little in from its rounded end. */
-.foot.final .phase-note { color: var(--bg); font-weight: 700; transform: translateX(-1em); }
-.phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; }
+.phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; margin-right: .3em; }
+.phase-note.on {
+  color: var(--bg); font-weight: 700;
+  clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0 round 99px);
+  transition: clip-path var(--ease);
+}
+.phase-note.on b { color: var(--bg); }
 
 /* ── empty state ── */
 .empty {
@@ -489,6 +493,6 @@ html, body {
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i, .no-anim .phase-note {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i, .no-anim .phase-note.on {
   transition: none !important;
 }
