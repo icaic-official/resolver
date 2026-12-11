@@ -37,10 +37,12 @@ export function revealInfo(step, prev, cur) {
 }
 
 /**
- * Scale of every reveal's timings, set so that the longest run planned, 103 reveals, spends about
- * two and a half minutes on them (the presses not counted). 1 is the unhurried pace.
+ * Scale of every reveal's timings, set so that the longest run planned, 103 reveals, finishes
+ * comfortably in seven minutes: about a minute of reveals and a little over another of going to
+ * the participants, which leaves the two presses of a reveal well over two seconds between them.
+ * 1 is the unhurried pace.
  */
-export const PACE = 0.6;
+export const PACE = 0.4;
 
 /**
  * Timings of a reveal, in ms, from its excitement `e`, the rows it climbs and whether anyone's
@@ -60,7 +62,7 @@ export function revealPace({ e, rows }, dropped = rows > 0, autoplayMs = 1200) {
   const t = e * e;
   const ms = (x) => Math.round(x * PACE);
   const moveMs = rows
-    ? Math.min(5000, Math.max(lerp(400, 1200, t), lerp(400, 800, t) + rows * lerp(50, 170, t)))
+    ? Math.min(4000, Math.max(lerp(350, 1000, t), lerp(350, 650, t) + rows * lerp(40, 135, t)))
     : 0;
   return {
     e,
@@ -79,7 +81,7 @@ export function revealMs(pace) {
 }
 
 /** How long the clock takes to count down to the next submission's time, before the board goes to it. */
-export const CLOCK_STEP_MS = 500;
+export const CLOCK_STEP_MS = 300;
 
 /** How long the rows of a whole-board stage hang lifted before they move. */
 export const LIFT_MS = 250;
