@@ -358,7 +358,7 @@ function draw(opts = {}) {
     ui.el.classList.toggle('awarded', Boolean(medal));
     if (medal) ui.el.style.setProperty('--award', medal.color); else ui.el.style.removeProperty('--award');
 
-    const placeText = placeOf.get(team.id) ?? '';
+    const placeText = climbPlace?.id === team.id && climbPlace.gen === animGen ? climbPlace.text : placeOf.get(team.id) ?? '';
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     setNum(ui.total, r.totals ? formatScore(r.totals.score) : '');
@@ -981,9 +981,11 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', ease);
     draw({ ...shown, content: cur, places: prev, newPlaceIds, moving: act.teamId, scrollMs: ms, scrollEase: ease });
+    countPlace(act.teamId, prev, cur, rows, ms, gen);
     await sleep(ms + pace.settleMs);
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
+    climbPlace = null;
     if (gen !== animGen) return;
     // Stay on the moved row until the next step, rather than scrolling on to the next one.
     manualTop = currentTop();
@@ -993,6 +995,29 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
   }
   // The score's pop plays to its end, however quick the step was.
   draw(shown);
+}
+
+/**
+ * The place number of a row on the move counts down (or up) with it: it changes each time the row
+ * passes another, as the music's notes do, and reads its new place as it lands. `climbPlace` is
+ * the number shown meanwhile, which draw() keeps to while that animation is the current one.
+ */
+let climbPlace = null;
+function countPlace(teamId, prev, cur, rows, ms, gen) {
+  const before = prev.rows.find((r) => r.team.id === teamId);
+  const after = cur.rows.find((r) => r.team.id === teamId);
+  if (before?.place == null || after?.place == null) return;
+  const el = rowEls.get(teamId).place;
+  climbPlace = { id: teamId, gen, text: formatPlace(before) };
+  for (let i = 0; i < rows; i++) {
+    const text = i === rows - 1 ? formatPlace(after)
+      : String(Math.round(before.place + (after.place - before.place) * (i + 1) / rows));
+    setTimeout(() => {
+      if (gen !== animGen || climbPlace?.id !== teamId) return;
+      climbPlace.text = text;
+      if (el.textContent !== text) el.textContent = text;
+    }, ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows));
+  }
 }
 
 function fastForward() {
