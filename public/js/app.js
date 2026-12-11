@@ -1,7 +1,7 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
-import { revealInfo, revealPace, batchPace, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS } from './pacing.js';
+import { revealInfo, revealPace, batchPace, bestScanMs, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS, FOCUS_SCROLL_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -712,7 +712,7 @@ async function animateBest(act, prev, cur, gen) {
   const pos = new Map(cur.rows.map((r, i) => [r.team.id, i]));
   const target = Math.min(...act.teamIds.map((id) => pos.get(id)));
   const topFor = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
-  const totalMs = Math.min(5000, Math.max(1500, target * 130));
+  const totalMs = bestScanMs(target);
   // Ease-out: the steps lengthen as the light nears the best scorer.
   const at = (i) => (target ? totalMs * (1 - (1 - i / target) ** 2.2) : 0);
   const base = { content: prev, cursorId: null, colAlias: act.alias };
@@ -792,8 +792,7 @@ function boardTime(cur) {
 
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
 // Before a submission is revealed the board goes to its participant (FOCUS_SCROLL_MS), and then
-// the clock counts down to that submission's time (CLOCK_STEP_MS, from pacing.js).
-const FOCUS_SCROLL_MS = 400;
+// the clock counts down to that submission's time (both from pacing.js).
 let clockLeft = null; // time left that the clock shows, in ms
 let clockTarget = null; // time left it is counting to
 let clockDone = Promise.resolve(); // settles when the count to clockTarget is over

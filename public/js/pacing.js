@@ -79,8 +79,14 @@ export function revealMs(pace) {
   return pace.suspenseMs + pace.scoreMs + pace.placesMs + pace.moveMs + pace.settleMs;
 }
 
+/** How long the board takes to scroll to the next submission's participant, on the first press of a reveal. */
+export const FOCUS_SCROLL_MS = 400;
+
 /** How long the clock takes to count down to the next submission's time, before the board goes to it. */
 export const CLOCK_STEP_MS = 300;
+
+/** How long a best score's light takes to run down its column to the best scorer, `row` rows from the top. */
+export const bestScanMs = (row) => Math.min(5000, Math.max(1500, row * 130));
 
 /** How long the rows of a whole-board stage hang lifted before they move. */
 export const LIFT_MS = 250;
@@ -108,15 +114,14 @@ export function batchPace(n, maxScroll, moved = true) {
 }
 
 /**
- * How long the resolver takes on autoplay from the alphabetical order to the last reveal, before
- * the best scores and the medals (which wait for Space): { stagesMs, revealsMs, totalMs, reveals,
- * animMs }, animMs being the animations alone, without autoplay's pauses (what a run by hand takes
+ * How long the resolver takes on autoplay from the alphabetical order to the medals:
+ * { stagesMs, revealsMs, bestMs, totalMs, reveals, animMs }, animMs being the animations alone, without autoplay's pauses (what a run by hand takes
  * on top of the presses).
  */
 export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200 } = {}) {
   const n = model.teams.length;
   const maxScroll = Math.max(0, n - visible);
-  let stagesMs = 0, revealsMs = 0, reveals = 0, animMs = 0;
+  let stagesMs = 0, revealsMs = 0, bestMs = 0, reveals = 0, animMs = 0;
   let prev = icaicView(model, 0);
   let clockMs = model.freezeMs;
   model.steps.forEach((step, i) => {
@@ -137,9 +142,19 @@ export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200
         animMs += CLOCK_STEP_MS;
       }
       clockMs = ms;
+      // The board scrolls to the participant first, when it is taller than the screen.
+      if (maxScroll > 0) {
+        revealsMs += FOCUS_SCROLL_MS;
+        animMs += FOCUS_SCROLL_MS;
+      }
       reveals++;
+    } else if (step.type === 'best') {
+      // A pause on the highlighted column, the scan down it to the best scorer, and a pause after.
+      const scan = bestScanMs(Math.min(...step.teamIds.map((id) => cur.rows.findIndex((r) => r.team.id === id))));
+      bestMs += 2 * autoplayMs + scan;
+      animMs += scan;
     }
     prev = cur;
   });
-  return { stagesMs, revealsMs, totalMs: stagesMs + revealsMs, reveals, animMs };
+  return { stagesMs, revealsMs, bestMs, totalMs: stagesMs + revealsMs + bestMs, reveals, animMs };
 }
