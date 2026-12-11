@@ -21,7 +21,8 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-const server = http.createServer(async (req, res) => {
+/** The static server of `public/`, not yet listening (scripts/record-video.js starts its own). */
+export const createServer = () => http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Method not allowed');
@@ -53,6 +54,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Static preview at http://localhost:${PORT}  (admin: http://localhost:${PORT}/admin.html)`);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  createServer().listen(PORT, HOST, () => {
+    console.log(`Static preview at http://localhost:${PORT}  (admin: http://localhost:${PORT}/admin.html)`);
+  });
+}
