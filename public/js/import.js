@@ -1,11 +1,11 @@
 // Dependency-free importers for ICAIC contest data: submissions (JSON) and reference scores (CSV/TSV).
 
 export const SUBMISSIONS_TEMPLATE = JSON.stringify([
-  { runId: 1, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8125, publicScore: 0.8400, verdict: 'OK', timeFromStart: '00:24:10' },
-  { runId: 2, login: 'team02', name: 'Neural Owls', problem: 'A', chosen: true, privateScore: 0.9010, publicScore: 0.8850, verdict: 'OK', timeFromStart: '00:31:00' },
-  { runId: 3, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: false, privateScore: 0.7900, publicScore: 0.8600, verdict: 'OK', timeFromStart: '03:02:00' },
-  { runId: 4, login: 'team02', name: 'Neural Owls', problem: 'B', chosen: true, privateScore: 2.6100, publicScore: 2.5000, verdict: 'OK', timeFromStart: '04:12:05' },
-  { runId: 5, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8800, publicScore: 0.8700, verdict: 'OK', timeFromStart: '04:35:00' },
+  { runId: 1, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8125, publicScore: 0.8400, verdict: 'OK', timeFromStart: '00:24:10', usedTimeMillis: 1450000 },
+  { runId: 2, login: 'team02', name: 'Neural Owls', problem: 'A', chosen: true, privateScore: 0.9010, publicScore: 0.8850, verdict: 'OK', timeFromStart: '00:31:00', usedTimeMillis: 1860000 },
+  { runId: 3, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: false, privateScore: 0.7900, publicScore: 0.8600, verdict: 'OK', timeFromStart: '03:02:00', usedTimeMillis: 10920000 },
+  { runId: 4, login: 'team02', name: 'Neural Owls', problem: 'B', chosen: true, privateScore: 2.6100, publicScore: 2.5000, verdict: 'OK', timeFromStart: '04:12:05', usedTimeMillis: 15125000 },
+  { runId: 5, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8800, publicScore: 0.8700, verdict: 'OK', timeFromStart: '04:35:00', usedTimeMillis: 16500000 },
 ], null, 2) + '\n';
 
 /**
@@ -246,9 +246,12 @@ export function parseReferenceScoresCsv(text) {
  * The file is a JSON array with one object per submission, using the same field names as the
  * former CSV headers (case-insensitive, any order):
  * Required fields: login, problem, timeFromStart, verdict
- * Optional fields: runId, name, chosen, privateScore, publicScore, virtual
+ * Optional fields: runId, name, chosen, privateScore, publicScore, usedTimeMillis, virtual
  * Mapped to submission fields: runId -> id, chosen -> flagged, privateScore -> testScore,
- * publicScore -> valScore, timeFromStart -> timeMs
+ * publicScore -> valScore, timeFromStart -> timeMs, usedTimeMillis -> usedMs
+ * usedTimeMillis is the submission time of the ranking's tiebreak, a whole number of milliseconds;
+ * a submission without one (or with an invalid one, which is reported) has no usedMs and the
+ * model counts its timeFromStart instead.
  * Values may be strings, numbers or booleans; null or a missing field counts as blank.
  */
 export function parseSubmissionsJson(text, { contestName = '', durationMinutes = null } = {}) {
@@ -283,7 +286,7 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     ? ['login', 'problem', 'timeFromStart', 'verdict'].filter((f) => !fieldSet.has(f.toLowerCase()))
     : [];
   if (missing.length) {
-    throw new Error(`Submissions JSON is missing required field(s): ${missing.join(', ')}. Expected fields: runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
+    throw new Error(`Submissions JSON is missing required field(s): ${missing.join(', ')}. Expected fields: runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart, usedTimeMillis (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
   }
 
   const warnings = [];
@@ -292,6 +295,8 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
   const submissions = [];
   let skippedRows = 0;
   let invalidScoreCount = 0;
+  let invalidUsedCount = 0;
+  let missingUsedCount = 0;
   let seq = 1;
 
   for (const { line, cells } of rows) {
@@ -339,6 +344,10 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     }
 
     const sub = { id, participantId: cur.id, problem, timeMs, verdict, testScore, valScore, flagged };
+    const rawUsed = cell(cells, 'usedtimemillis');
+    if (!rawUsed) missingUsedCount += flagged ? 1 : 0;
+    else if (/^\d+$/.test(rawUsed) && Number.isSafeInteger(Number(rawUsed))) sub.usedMs = Number(rawUsed);
+    else invalidUsedCount++;
     submissions.push(sub);
   }
 
@@ -347,6 +356,15 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
   }
   if (invalidScoreCount > 0) {
     warnings.push(`${invalidScoreCount} submission${invalidScoreCount === 1 ? '' : 's'} had a non-numeric privateScore or publicScore (ignored).`);
+  }
+  const fallback = 'timeFromStart is used as the submission time for the ranking';
+  if (invalidUsedCount > 0) {
+    warnings.push(`${invalidUsedCount} submission${invalidUsedCount === 1 ? '' : 's'} had a usedTimeMillis that is not a whole number of milliseconds (ignored: ${fallback}).`);
+  }
+  if (!fieldSet.has('usedtimemillis')) {
+    if (submissions.length) warnings.push(`No usedTimeMillis field: ${fallback}.`);
+  } else if (missingUsedCount > 0) {
+    warnings.push(`${missingUsedCount} chosen submission${missingUsedCount === 1 ? '' : 's'} had no usedTimeMillis (${fallback}).`);
   }
   if (!submissions.length) {
     throw new Error('Submissions JSON contained no valid submissions.');

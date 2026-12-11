@@ -133,9 +133,9 @@ export function medalForPlace(place) {
 }
 
 /**
- * Numbers the sorted rows. Rows for which tied(previous, row) holds share the range of places
- * they take up between them: two rows tied after three others are both on places 4 to 5
- * (place 4, placeEnd 5), and the row below them is on place 6.
+ * Numbers the sorted rows. Rows for which tied(previous, row) holds share a rank, the first place
+ * of the range they take up between them, and the ranks after them are skipped: two rows tied
+ * after three others are both on place 4 (placeEnd 5), and the row below them is on place 6.
  */
 function assignPlaces(rows, tied) {
   for (let i = 0; i < rows.length;) {
@@ -285,6 +285,9 @@ export function buildModel(data, settingsIn = {}) {
     team.subs[s.problem].push({
       id: s.id,
       timeMs: s.timeMs,
+      // The submission time of the ranking (rules 2.8), `usedTimeMillis` in the submissions file.
+      // Data without it falls back on the time from the contest start.
+      usedMs: num(s.usedMs) ?? s.timeMs,
       verdict: v,
       testScore: num(s.testScore),
       valScore: num(s.valScore),
@@ -410,13 +413,15 @@ function takeBetterRaw(f, held) {
 /**
  * Per-team ICAIC data:
  *  val[alias]     – best validation result before the freeze: { raw, x, norm, ms } or null
- *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw, x },
- *                   score being the normalized test score (0 for a failed or unscored run), raw
+ *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, usedMs, frozen, score, raw, x },
+ *                   usedMs being the submission time the ranking counts (timeMs places the
+ *                   submission in the contest: before or after the freeze, the order of the reveals),
+ *                   score the normalized test score (0 for a failed or unscored run), raw
  *                   the test metric it comes from and x that metric as higher is better (both
  *                   null for such a run)
  *  pre[alias]     – standing from the flagged submissions before the freeze, the one with the
- *                   highest test score among them (see takesOver): { has, score, ms, raw, x }, raw
- *                   being the best metric among the flagged submissions with that score, those
+ *                   highest test score among them (see takesOver): { has, score, ms, raw, x }, ms
+ *                   being the submission time (usedMs) of that submission and raw the best metric among the flagged submissions with that score, those
  *                   after the freeze included (see takeBetterRaw)
  *  valAll[alias]  – best validation result among the flagged submissions of the whole contest,
  *                   those after the freeze included, normalized over all of them:
@@ -447,10 +452,10 @@ function icaicTeam(model, t) {
       const raw = valid && s.testScore != null ? s.testScore : null;
       const x = raw != null ? toHigherIsBetter(raw, cfg.direction) : null;
       const score = raw != null ? icaicNorm(cfg.test, x) : 0;
-      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw, x };
+      const f = { id: s.id, timeMs: s.timeMs, usedMs: s.usedMs, frozen: s.frozen, score, raw, x };
       list.push(f);
       if (s.frozen) continue;
-      if (takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw, x };
+      if (takesOver(f, before)) before = { has: true, score, ms: s.usedMs, raw, x };
       else takeBetterRaw(f, before);
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
@@ -505,7 +510,7 @@ function buildIcaicSteps(model) {
     // is always shown, even when it scores 0. A skipped one with the same score and a better raw
     // metric only gives the result held that metric.
     if (!takesOver(f, before)) { takeBetterRaw(f, before); continue; }
-    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw, x: f.x };
+    const after = { has: true, score: f.score, ms: f.usedMs, raw: f.raw, x: f.x };
     cur.set(k, after);
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
@@ -530,8 +535,9 @@ function buildIcaicSteps(model) {
  * best lists the task aliases whose overall best score the team has been announced for;
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place and placeEnd are the first and last place of the range the team shares with those it
- * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs }) is null until the team has a
- * flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
+ * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs },
+ * totalTimeMs being the summed submission time of the tasks that beat the baseline) is null until
+ * the team has a flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
  * raw being the metric the score was normalized from (null when there is none). A 'test' cell
  * also has `final`: false while a submission still to be revealed replaces the result shown,
@@ -602,7 +608,8 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   }
   // Validation order of the test stages: by the validation scores of the flagged submissions, the
   // submissions after the freeze included (higher total, then lower total submission time, then
-  // the earliest to submit).
+  // the earliest to submit). It only says who is listed first among teams sharing a rank, and
+  // orders the teams still without a flagged result.
   [...rows]
     .sort((a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs
       || cmpFirstMs(a.team.icaic.valFirstMs, b.team.icaic.valFirstMs) || byName(a, b))
@@ -625,17 +632,18 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     // IEEE 754 double precision with no intermediate rounding.
     if (r.promoted) r.totals = { score, totalTimeMs };
   });
-  // Teams with a flagged result first: higher total, then lower total submission time. The
-  // others are below them in validation order. Teams tied on the test result (all those on 0,
-  // for one) are placed by their validation total. Only those tied on that as well share a range
-  // of places, listed by their submission times (earliest first).
+  // Contest rules 2.8: teams are ranked by higher full-precision total test score, then lower
+  // total submission time; remaining ties share a rank, and the ranks they take up are skipped
+  // after them (two teams on rank 6 are followed by rank 8). All those on 0 have no submission
+  // time and share the last rank. Teams sharing a rank are listed in validation order; those
+  // without a flagged result are below the ranked ones, in validation order.
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
     return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
   };
   rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
-  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0 && a.team.icaic.valTotal === b.team.icaic.valTotal);
+  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0);
   rows.forEach((r, i) => {
     r.index = i;
     r.medal = r.promoted ? medalForPlace(r.place) : null;

@@ -178,13 +178,34 @@ test('parseSubmissionsJson ignores a university column', () => {
 
 test('parseSubmissionsJson accepts native JSON numbers, booleans and nulls', () => {
   const data = parseSubmissionsJson(JSON.stringify([
-    { runId: 9, login: 'u1', name: 'One', problem: 'A', chosen: true, privateScore: 0.75, publicScore: 0, verdict: 'OK', timeFromStart: 300 },
+    { runId: 9, login: 'u1', name: 'One', problem: 'A', chosen: true, privateScore: 0.75, publicScore: 0, verdict: 'OK', timeFromStart: 300, usedTimeMillis: 299500 },
     { runId: 10, login: 'u1', problem: 'A', chosen: false, privateScore: null, publicScore: null, verdict: 'RE', timeFromStart: '00:06:00', virtual: false },
   ]));
   assert.equal(data.warnings.length, 0);
   assert.deepEqual(data.submissions, [
-    { id: 9, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: 0.75, valScore: 0, flagged: true },
+    { id: 9, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: 0.75, valScore: 0, flagged: true, usedMs: 299500 },
     { id: 10, participantId: 'u1', problem: 'A', timeMs: 360000, verdict: 'RE', testScore: null, valScore: null, flagged: false },
   ]);
   assert.deepEqual(data.participants, [{ id: 'u1', login: 'u1', name: 'One' }]);
+});
+
+test('parseSubmissionsJson reads usedTimeMillis as the submission time, a whole number of milliseconds', () => {
+  const row = (extra) => ({ login: 'u1', problem: 'A', chosen: true, privateScore: 0.7, verdict: 'OK', timeFromStart: '00:10:00', ...extra });
+  const data = parseSubmissionsJson(JSON.stringify([
+    row({ usedTimeMillis: 123456 }),
+    row({ UsedTimeMillis: '0' }),
+    row({ usedTimeMillis: 12.5 }),
+    row({ usedTimeMillis: -3 }),
+    row({ usedTimeMillis: null }),
+    row({ chosen: false }),
+  ]));
+  assert.deepEqual(data.submissions.map((s) => s.usedMs), [123456, 0, undefined, undefined, undefined, undefined]);
+  assert.deepEqual(data.warnings, [
+    '2 submissions had a usedTimeMillis that is not a whole number of milliseconds (ignored: timeFromStart is used as the submission time for the ranking).',
+    '1 chosen submission had no usedTimeMillis (timeFromStart is used as the submission time for the ranking).',
+  ]);
+  // A file without the field at all still loads: the time from the contest start is counted.
+  const old = parseSubmissionsJson(JSON.stringify([row({})]));
+  assert.deepEqual(old.warnings, ['No usedTimeMillis field: timeFromStart is used as the submission time for the ranking.']);
+  assert.equal(buildModel(old, {}).teams[0].icaic.flagged.A[0].usedMs, 600000);
 });

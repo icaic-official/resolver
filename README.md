@@ -40,19 +40,20 @@ field or `null` counts as blank.
 | `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
 | `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
 | `timeFromStart` | Yes | Time from contest start: `"HH:MM:SS"` (e.g. `"01:23:45"`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
+| `usedTimeMillis` | No | The submission time the ranking counts (rules 2.8), a whole number of milliseconds (e.g. `5025000`). Breaks ties on the total test score. Without it the submission's `timeFromStart` is counted instead (the admin page says so). |
 | `virtual` | No | `true` (or `1`/`"yes"`) for virtual participations (excluded). |
 
 Internally `runId` is the submission `id`, `chosen` is `flagged`, `privateScore` is `testScore`,
-`publicScore` is `valScore` and `timeFromStart` is `time`; the rest of this document uses the internal names.
+`publicScore` is `valScore`, `timeFromStart` is `time` and `usedTimeMillis` is `usedMs`; the rest of this document uses the internal names.
 
 Example:
 
 ```json
 [
-  { "runId": 1, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8125, "publicScore": 0.8400, "verdict": "OK", "timeFromStart": "00:24:10" },
-  { "runId": 2, "login": "team02", "name": "Neural Owls", "problem": "A", "chosen": true, "privateScore": 0.9010, "publicScore": 0.8850, "verdict": "OK", "timeFromStart": "00:31:00" },
-  { "runId": 3, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": false, "privateScore": 0.7900, "publicScore": 0.8600, "verdict": "OK", "timeFromStart": "03:02:00" },
-  { "runId": 4, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8800, "publicScore": 0.8700, "verdict": "OK", "timeFromStart": "04:35:00" }
+  { "runId": 1, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8125, "publicScore": 0.8400, "verdict": "OK", "timeFromStart": "00:24:10", "usedTimeMillis": 1450000 },
+  { "runId": 2, "login": "team02", "name": "Neural Owls", "problem": "A", "chosen": true, "privateScore": 0.9010, "publicScore": 0.8850, "verdict": "OK", "timeFromStart": "00:31:00", "usedTimeMillis": 1860000 },
+  { "runId": 3, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": false, "privateScore": 0.7900, "publicScore": 0.8600, "verdict": "OK", "timeFromStart": "03:02:00", "usedTimeMillis": 10920000 },
+  { "runId": 4, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8800, "publicScore": 0.8700, "verdict": "OK", "timeFromStart": "04:35:00", "usedTimeMillis": 16500000 }
 ]
 ```
 
@@ -162,7 +163,8 @@ The **Debug mode** checkbox on the admin page makes the resolver show, at every 
 normalized `valScore` under every task cell and a **Val total** column with their sum over all tasks. These
 are the validation scores of the flagged submissions of the whole contest, those after the freeze included
 (the highest `valScore` among a participant's flagged submissions on the task): the values behind the
-validation order of the test stages, which breaks ties on the test result. (The validation stages themselves
+validation order of the test stages: the order in which participants sharing a rank are listed, and that of
+those still without a flagged result. (The validation stages themselves
 show the best scores at the freeze, flagged or not, so the two can differ.)
 Every score in a task cell also has the raw one it was normalized from to its right, in smaller type: the
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
@@ -296,15 +298,18 @@ and silence.
   receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.
 * Full IEEE 754 double precision is used for normalization, summation, ranking and medal boundaries; scores
   display to 4 decimal places.
-* Participants are ranked by higher total test score, then lower total submission time, summed across tasks
-  that beat the baseline (the time of the submission the task score comes from). Participants still tied
-  are placed by their validation score, so those whose test total is `0` are ranked by their validation scores.
-  That score is the sum of each task's best normalized `valScore` among the participant's flagged
-  submissions of the whole contest, those after the freeze included (unflagged submissions do not count).
-  Only participants tied on both the test result and the validation score share a place, the first of the
-  range they take up between them: two participants tied after three others are both shown as `4` (the next
-  participant is then 6th). They are listed by the lower total time of those validation submissions, then by the earliest of
-  them: whoever submitted first is listed higher.
+* Participants are ranked by higher full-precision total test score, then lower total submission time
+  (rules 2.8): the sum, across the tasks that beat the baseline, of the `usedTimeMillis` of the submission
+  the task score comes from. Other tasks contribute no time, and failed submissions add none.
+  `timeFromStart` only places a submission in the contest (before or after the freeze, the order of the
+  reveals); it is counted as the submission time only for a submission without `usedTimeMillis`.
+* Remaining ties share a rank, and the ranks they take up are skipped after them: two participants tied
+  after five others are both shown as `6`, and the next participant is 8th. Participants whose test total
+  is `0` have no submission time, so they all share the last rank.
+  Nothing else breaks a tie. Participants sharing a rank are only listed in the order of their validation
+  score: the sum of each task's best normalized `valScore` among the participant's flagged submissions of
+  the whole contest, those after the freeze included (unflagged submissions do not count), then the lower
+  total time of those submissions, then the earliest of them.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first
   place of their range), so the counts can exceed 4.

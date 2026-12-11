@@ -126,6 +126,7 @@ function generate(contest, seed) {
       publicScore: s.publicScore ?? null,
       verdict: s.verdict,
       timeFromStart: hms(s.t),
+      usedTimeMillis: Math.round(s.t * 1000),
     });
     return out;
   });
