@@ -172,7 +172,8 @@ export class Engine {
       curve[i] = Math.sign(x) * (a <= 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38));
     }
     clip.curve = curve;
-    this.comp.connect(trim).connect(clip).connect(c.destination);
+    this.out = this.comp.connect(trim).connect(clip);
+    this.out.connect(c.destination);
 
     this.reverb = c.createConvolver();
     this.reverb.buffer = this.impulse(2.6);
@@ -971,6 +972,17 @@ function ensure() {
 const live = () => (engine && enabled && soundMode !== 'off' ? engine : null);
 
 export function unlock() { ensure(); }
+
+let recordDest = null;
+/** The music as a MediaStream, to record it with the screen; null while the sound is off. */
+export function audioStream() {
+  if (!ensure()) return null;
+  if (!recordDest) {
+    recordDest = ctx.createMediaStreamDestination();
+    engine.out.connect(recordDest);
+  }
+  return recordDest.stream;
+}
 
 export function getSoundMode() { return soundMode; }
 
