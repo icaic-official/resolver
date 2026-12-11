@@ -260,7 +260,6 @@ export function buildModel(data, settingsIn = {}) {
       id: p.id,
       login,
       name: names.get(login.toLowerCase()) || names.get(String(p.id).toLowerCase()) || p.name || login || `#${p.id}`,
-      university: String(p.university || '').trim(),
       subs: Object.fromEntries(problems.map((pr) => [pr.alias, []])),
       excluded: isExcluded(p),
       active: false,
@@ -354,7 +353,7 @@ export function buildModel(data, settingsIn = {}) {
     steps: [],
   };
   for (const t of shown) {
-    model.teams.push({ id: t.id, login: t.login, name: t.name, university: t.university, icaic: icaicTeam(model, t) });
+    model.teams.push({ id: t.id, login: t.login, name: t.name, icaic: icaicTeam(model, t) });
   }
   model.steps = buildIcaicSteps(model);
   return model;

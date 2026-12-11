@@ -22,11 +22,12 @@ let wheelAcc = 0;
 let selectedPos = null; // position of the reveal (or best score) selected but not yet revealed
 const rowEls = new Map();
 let headProbEls = [];
+let measureCtx = null;
 const FONT_KEY = 'icaic-resolver:rowFontScale';
 const FONT_MIN = 0.6;
 const FONT_MAX = 1.6;
 let rowFont = 1; // text size of the rows, as a factor of the default
-const ROWS_ON_SCREEN = 11;
+const ROWS_ON_SCREEN = 12; // the twelve medals fit on one screen
 
 function setupModel() {
   model = buildModel(rawData, settings);
@@ -109,10 +110,7 @@ function buildBoard() {
   const h = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; head.appendChild(d); };
   h('c-place', '#');
   h('c-team', `${CONTEST_TYPES[model.contestType].participant}${copyButton('Copy all rows, with the column titles', 'Copy all')}`);
-  for (const p of model.problems) {
-    const name = p.name && p.name !== p.alias ? `<small>${esc(p.name)}</small>` : '';
-    h('c-prob', `${esc(p.alias)}${name}`);
-  }
+  for (const p of model.problems) h('c-prob', esc(p.alias));
   headProbEls = [...head.querySelectorAll('.c-prob')];
   h('c-valtotal', 'Val total');
   h('c-total', 'Score');
@@ -120,12 +118,10 @@ function buildBoard() {
   const rows = $('rows');
   rows.innerHTML = '';
   rowEls.clear();
-  // In a team contest the team name already is the university's, so only individuals show one.
-  const showUni = model.contestType === 'individual';
   for (const team of model.teams) {
     const el = document.createElement('div');
     el.className = 'row team-row';
-    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span>${showUni && team.university ? `<span class="team-uni">${esc(team.university)}</span>` : ''}<span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
+    el.innerHTML = `<div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
       model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
     el.dataset.team = team.id;
     rows.appendChild(el);
@@ -214,7 +210,10 @@ function layout() {
   // Columns: place | team | tasks | total. Sized from the row height, or from the width
   // on narrow screens, and task cells shrink so the team name keeps room.
   const probs = Math.max(1, model.problems.length);
-  const w = vp.clientWidth;
+  const main = $('main');
+  const mainStyle = getComputedStyle(main);
+  const rowPad = 20; // the rows' own padding, left and right
+  const w = main.clientWidth - parseFloat(mainStyle.paddingLeft) - parseFloat(mainStyle.paddingRight) - rowPad;
   const u = Math.min(rowH, w / 18);
   // Wide enough for the longest range of places a tie can show, such as "10-45".
   const placeChars = String(model.teams.length).length * 2 + 1;
@@ -228,12 +227,35 @@ function layout() {
   const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
   // Outside debug mode, wide enough for a score such as 100.0000 in the total's type size
   // (4.65em of its .46u at the default text size, in the .88 of the column inside its box).
-  const cellW = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - place - total - valTotal - teamMin) / probs));
+  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - place - total - valTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
+  // The name column is as wide as its longest name and the badges after it, so that no gap opens
+  // before the tasks; the task cells widen into what that frees, and the board is centred in
+  // whatever is still left over.
+  const team = Math.max(teamMin, Math.min(teamWidth(u), w - place - total - valTotal - cellMin * probs));
+  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - place - total - valTotal - team) / probs));
+  root.setProperty('--boardw', `${Math.min(w, place + team + cellW * probs + valTotal + total) + rowPad}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
   root.setProperty('--rawch', rawCh);
   root.setProperty('--cols', `${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
+}
+
+/**
+ * Width the name column needs: the longest name (or the column's title) in the rows' type, the
+ * cell's padding, and room for two best-score badges (in debug mode also the copy button).
+ */
+function teamWidth(u) {
+  const first = $('rows').querySelector('.team-name');
+  if (!first) return 0;
+  const cs = getComputedStyle(first);
+  const fs = parseFloat(cs.fontSize);
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  measureCtx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+  let name = 0;
+  for (const t of model.teams) name = Math.max(name, measureCtx.measureText(t.name).width);
+  const badge = rowH * 0.8 * (110 / 116) + fs * 0.4;
+  return Math.max(name, u * 3) + fs * 1.6 + badge * Math.min(2, model.problems.length) + (settings.debug ? fs * 1.6 : 0);
 }
 
 /** Length of the longest raw score that debug mode can show. */
@@ -710,23 +732,69 @@ function drawBadges(ui, aliases, popAlias) {
 
 /**
  * Contest time the board has reached: the freeze until submissions are revealed, then the time of
- * the latest revealed submission, and the end of the contest once the final standings are shown.
+ * the latest revealed submission, and the end of the contest once the last one is revealed.
+ * `lastMs` is the time of the last submission when the board has just gone past it to the end.
  */
-function boardTimeMs(cur) {
-  if (cur.medals) return model.durationMs;
+function boardTime(cur) {
+  const steps = resolver.steps;
+  // Nothing left to reveal: the contest is over, so the best scores and the medals show zero.
+  const over = cur.medals || (!steps.slice(cur.pos).some((s) => s.type === 'reveal')
+    && steps.slice(0, cur.pos).some((s) => s.type === 'promote'));
   for (let i = cur.pos - 1; i >= 0; i--) {
-    const s = resolver.steps[i];
-    if (s.type === 'reveal') return Math.max(model.freezeMs, s.timeMs);
+    if (steps[i].type !== 'reveal') continue;
+    const ms = Math.max(model.freezeMs, steps[i].timeMs);
+    return over ? { ms: model.durationMs, lastMs: ms } : { ms };
   }
-  return model.freezeMs;
+  return { ms: over ? model.durationMs : model.freezeMs };
 }
+
+// The clock counts from the time it shows to the time the board has reached rather than jumping.
+const CLOCK_STEP_MS = 800; // to the next submission
+const CLOCK_END_HOLD_MS = 600; // on the last submission's time, before the run down to zero
+const CLOCK_END_MS = 1800;
+let clockLeft = null; // time left that the clock shows, in ms
+let clockTarget = null; // time left it is counting to
+let clockAnim = 0;
 
 /** Countdown clock: full with an hour or more left, empty at the end of the contest. */
 function drawClock(cur) {
   const box = $('clock');
   if (!Number.isFinite(model.durationMs)) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  const left = Math.max(0, model.durationMs - boardTimeMs(cur));
+  const { ms, lastMs } = boardTime(cur);
+  const target = Math.max(0, model.durationMs - ms);
+  const instant = clockLeft == null || document.body.classList.contains('no-anim');
+  if (!instant && target === clockTarget) return;
+  clockTarget = target;
+  const gen = ++clockAnim;
+  if (instant || target === clockLeft) { box.classList.remove('ticking'); renderClock(target); return; }
+  // Past the last submission the clock first counts to that submission's time, then runs down to zero.
+  const lastLeft = lastMs != null ? Math.max(0, model.durationMs - lastMs) : null;
+  const legs = lastLeft != null && clockLeft > lastLeft && lastLeft > target
+    ? [{ to: lastLeft, ms: CLOCK_STEP_MS, hold: CLOCK_END_HOLD_MS }, { to: target, ms: CLOCK_END_MS }]
+    : [{ to: target, ms: lastMs != null && clockLeft > target ? CLOCK_END_MS : CLOCK_STEP_MS }];
+  (async () => {
+    for (const leg of legs) {
+      const from = clockLeft;
+      const t0 = performance.now();
+      box.classList.add('ticking');
+      for (;;) {
+        const now = await new Promise(requestAnimationFrame);
+        if (gen !== clockAnim) return;
+        const t = Math.min(1, (now - t0) / leg.ms);
+        renderClock(from + (leg.to - from) * (1 - (1 - t) ** 3));
+        if (t >= 1) break;
+      }
+      box.classList.remove('ticking');
+      if (leg.hold) await sleep(leg.hold);
+      if (gen !== clockAnim) return;
+    }
+  })();
+}
+
+function renderClock(left) {
+  const box = $('clock');
+  clockLeft = left;
   const frac = Math.min(1, left / 3600000);
   $('clockFace').style.setProperty('--fill', `${(frac * 360).toFixed(2)}deg`);
   const sec = Math.floor(left / 1000);
@@ -926,6 +994,7 @@ function stepRowFont(dir) {
   if (next !== rowFont) {
     rowFont = next;
     document.documentElement.style.setProperty('--rowfont', rowFont);
+    layout(); // the name column follows the size of its text
     try { localStorage.setItem(FONT_KEY, String(rowFont)); } catch { /* ignore */ }
   }
   toast(`Text size ${Math.round(rowFont * 100)}%`);

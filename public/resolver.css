@@ -20,7 +20,7 @@
   --cellw: 64px;
   --u: var(--rowh);
   /* The three type sizes of the board: large for the title, phase and clock; medium for the rows;
-     small for labels (subtitle, data set, column titles, universities, badges). */
+     small for labels (subtitle, data set, column titles, badges). */
   --fs-l: clamp(26px, 4.6vh, 72px);
   --fs-m: calc(var(--u) * .46 * var(--rowfont, 1));
   --fs-s: clamp(14px, 2.2vh, 34px);
@@ -50,14 +50,14 @@ html, body {
 .top {
   position: relative;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.8vw;
-  padding: 2.2vh 3.6vw 1.6vh;
+  padding: 1.3vh 3.6vw .8vh;
   background:
     radial-gradient(46% 130% at 0% 0%, rgba(231, 126, 48, 0.24), transparent 72%),
     radial-gradient(46% 130% at 100% 0%, rgba(0, 100, 255, 0.26), transparent 72%);
 }
 .brand { display: flex; align-items: center; gap: 1.1vw; min-width: 0; max-width: 30vw; }
 .brand-logo {
-  height: clamp(54px, 9.4vh, 120px); width: auto;
+  height: clamp(48px, 7.6vh, 100px); width: auto;
   flex: none;
 }
 .titles { min-width: 0; }
@@ -67,7 +67,7 @@ html, body {
 }
 .subtitle {
   font-size: var(--fs-s); font-weight: 500; line-height: 1.1;
-  color: var(--nus-orange-soft); margin-top: .6vh;
+  color: var(--nus-orange-soft); margin-top: .3vh;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .subtitle:empty { display: none; }
@@ -85,20 +85,27 @@ html, body {
   width: 1.5em; height: 1.5em; border-radius: 50%; flex: none;
   background: conic-gradient(var(--clock) var(--fill), rgba(255, 255, 255, 0.08) 0);
   border: 3px solid var(--clock);
-  transition: --fill .6s, border-color .6s;
+  transition: scale .25s cubic-bezier(.2, 1.4, .4, 1);
 }
 .clock-text { display: flex; flex-direction: column; line-height: 1; }
 .clock-label {
   font-size: var(--fs-s); font-weight: 500;
   color: var(--muted); margin-bottom: .2em;
 }
-.clock b { color: var(--clock); font-size: .82em; font-weight: 700; transition: color .6s; }
+.clock b {
+  color: var(--clock); font-size: .82em; font-weight: 700;
+  transition: text-shadow .25s;
+}
+/* While the clock counts to the time of the next submission (or down to zero), its face swells and
+   its time glows. */
+.clock.ticking .clock-face { scale: 1.12; }
+.clock.ticking b { text-shadow: 0 0 .5em color-mix(in srgb, var(--clock) 70%, transparent); }
 .clock.urgent .clock-face, .clock.urgent b { animation: clock-flash 1s steps(1, end) infinite; }
 @keyframes clock-flash { 50% { opacity: .25; } }
 
 /* ── status: phase, the data set shown, reveals left (centre of the header) ── */
 .status {
-  display: flex; flex-direction: column; align-items: center; gap: .5vh; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: .2vh; min-width: 0;
   text-align: center; font-size: var(--fs-l);
 }
 .phase {
@@ -114,11 +121,12 @@ html, body {
   display: grid; grid-template-columns: minmax(0, 1fr);
   padding: 0 3.6vw 1vh;
 }
-.board { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* As wide as its columns need (--boardw, set with them), in the middle of the screen. */
+.board { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: var(--boardw, 100%); max-width: 100%; justify-self: center; }
 
 .row { display: grid; grid-template-columns: var(--cols); align-items: center; }
 .row.head {
-  padding: 1.6vh 10px 1.6vh;
+  padding: .7vh 10px .7vh;
   font-size: var(--fs-s);
   color: var(--muted); font-weight: 500;
   border-bottom: 2px solid var(--line-strong);
@@ -126,18 +134,12 @@ html, body {
 .row.head > div { text-align: center; overflow: hidden; }
 .row.head .c-team { text-align: left; padding-left: .75em; }
 .row.head .c-total { color: var(--nus-orange-soft); font-weight: 600; }
-/* A task: its letter, with its name in full under it, on up to two lines. */
+/* A task: its letter. */
 .row.head .c-prob {
   font-size: 1.25em; font-weight: 700; line-height: 1.05; color: var(--text);
-  border-radius: 6px; padding: .3em 0; transition: background-color .3s, color .3s;
+  border-radius: 6px; padding: .2em 0; transition: background-color .3s, color .3s;
 }
 .row.head .c-prob.col-hl { background: #fbbf24; color: #1a1003; }
-.row.head .c-prob.col-hl small { color: #1a1003; }
-.row.head .c-prob small {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-  font-size: .62em; font-weight: 500; line-height: 1.2; color: var(--muted);
-  padding: 0 .25em; margin-top: .35em; text-wrap: balance; hyphens: auto;
-}
 
 .viewport { position: relative; flex: 1; clip-path: inset(0 -3.6vw); } /* clips rows vertically only, so lifted rows can spill sideways */
 .rows { position: absolute; inset: 0 0 auto 0; transition: transform 1.05s cubic-bezier(.22, 1, .36, 1); }
@@ -171,12 +173,6 @@ html, body {
 }
 .c-team .team-name {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 3em;
-}
-/* University after the name: smaller and muted, and the first to give way when space runs out. */
-.c-team .team-uni {
-  flex: 0 1000 auto; min-width: 0;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: var(--fs-s); font-weight: 500; color: var(--dim);
 }
 
 /* ── best-score badges ── */
@@ -412,7 +408,7 @@ html, body {
    are revealed, and the final standings). It keeps its height when empty. ── */
 .foot {
   flex: none; display: flex; align-items: center; gap: 2vw;
-  padding: .4vh 3.6vw 1.8vh; min-height: calc(var(--fs-s) * 1.5 + 2.2vh);
+  padding: .3vh 3.6vw 1.1vh; min-height: calc(var(--fs-s) * 1.5 + 1.4vh);
 }
 .progress {
   flex: 1; height: max(8px, 1.3vh); border-radius: 99px; overflow: hidden;

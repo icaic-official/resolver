@@ -34,7 +34,6 @@ field or `null` counts as blank.
 | `runId` | No | Submission ID for ordering same-timestamp runs (defaults to the order in the file). |
 | `login` | Yes | Unique participant/team identifier. |
 | `name` | No | Display name (defaults to `login`). |
-| `university` | No | University, shown after the name in a smaller type in individual contests (a team contest's team name is the university's own). |
 | `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
 | `chosen` | No | `true` (or `1`/`"yes"`) when the participant selected this submission for final scoring (two per participant and task). |
 | `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
@@ -76,7 +75,7 @@ contest; the resolver uses the rows of the **Contest** type selected in the admi
 |---|---|---|
 | `ps_letter` | Yes | Task alias, matching `problem` in the submissions JSON (case-insensitive). |
 | `contest` | Yes | `team` or `individual`: the contest the task belongs to. `practice` rows are ignored. |
-| `ps_name` | No | Task name, shown under the task letter. |
+| `ps_name` | No | Task name, shown in the admin page's table and in the tooltip of a best-score badge. |
 | `direction (better)` | Yes | `higher` or `lower`: which raw metric values are better. |
 | `Min_Score (validation)`, `SC_Score (validation)` | Yes | Baseline and SC metric on the validation data; normalize `publicScore`. |
 | `Min_Score (test)`, `SC_Score (test)` | Yes | Baseline and SC metric on the test data; normalize `privateScore`. |
@@ -106,8 +105,9 @@ submissions file is loaded; **Remove** clears them.
    **Title** and **Subtitle** fields override them. The name column reads "Participant" or "Team" to match.
    Data is parsed and cached locally in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
-   resolver's header: it follows the contest time of the latest revealed submission, is full with an hour
-   or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
+   resolver's header: it follows the contest time of the latest revealed submission, counting quickly from one
+   to the next, and once the last submission is revealed it runs down to zero, where it stays for the best
+   scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.

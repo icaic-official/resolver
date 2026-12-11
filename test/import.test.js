@@ -165,19 +165,15 @@ test('parseReferenceScoresCsv rejects missing columns, bad values and an SC scor
   assert.throws(() => parseReferenceScoresCsv(`${REFERENCE_SCORES_HEADER}\nP,practice,x,higher,1,2,1,2`), /only practice tasks/);
 });
 
-test('parseSubmissionsJson: the optional university column reaches the model', () => {
+test('parseSubmissionsJson ignores a university column', () => {
   const csv = [
     'login,name,University,problem,verdict,timeFromStart',
     'team01,Alpha,National University of Singapore,A,OK,00:10:00',
-    'team01,Alpha,,A,OK,00:20:00',
     'team02,Beta,,A,OK,00:15:00',
   ].join('\n');
   const data = parseSubmissionsJson(subsJson(csv));
-  assert.deepEqual(data.participants.map((p) => p.university), ['National University of Singapore', undefined]);
-  const m = buildModel(data, {});
-  assert.deepEqual(m.teams.map((t) => [t.login, t.university]).sort(),
-    [['team01', 'National University of Singapore'], ['team02', '']]);
-  assert.equal(parseSubmissionsJson(SUBMISSIONS_TEMPLATE).participants.every((p) => !('university' in p)), true);
+  assert.deepEqual(data.participants, [{ id: 'team01', login: 'team01', name: 'Alpha' }, { id: 'team02', login: 'team02', name: 'Beta' }]);
+  assert.equal(buildModel(data, {}).teams.every((t) => !('university' in t)), true);
 });
 
 test('parseSubmissionsJson accepts native JSON numbers, booleans and nulls', () => {

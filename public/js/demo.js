@@ -16,8 +16,6 @@ const ADJ = ['Deep', 'Neural', 'Gradient', 'Sparse', 'Latent', 'Quantum', 'Recur
   'Convolutional', 'Adversarial', 'Residual', 'Attentive', 'Dropout', 'Tensor', 'Random', 'Hidden', 'Boosted', 'Federated'];
 const NOUN = ['Owls', 'Transformers', 'Descent', 'Forests', 'Agents', 'Kernels', 'Bandits', 'Embeddings', 'Pandas', 'Vectors',
   'Layers', 'Heads', 'Tokens', 'Minds', 'Optimizers', 'Walkers', 'Gradients', 'Robots', 'Experts', 'Samplers'];
-const UNIVERSITIES = ['National University of Singapore', 'University of Tokyo', 'Seoul National University', 'Tsinghua University',
-  'University of Melbourne', 'IIT Bombay', 'Nanyang Technological University', 'KAIST', 'Peking University', 'University of Hong Kong'];
 const PROBLEMS = ['Image Classification', 'Sentiment Analysis', 'Time Series', 'Recommender', 'Object Detection',
   'Text Generation', 'Graph Learning', 'Reinforcement Maze', 'Speech Commands', 'Tabular Regression'];
 
@@ -34,17 +32,13 @@ export function generateDemo({ teams = 48, problems = 4, seed = 42 } = {}) {
     return base;
   });
   const difficulty = probs.map(() => 0.15 + rand() * 0.8);
-  const uniRand = rng(seed + 3000); // own stream, so the rest of the demo stays as it was
   const used = new Set();
   const participants = [];
   for (let i = 0; i < teams; i++) {
     let name;
     do name = `${ADJ[Math.floor(rand() * ADJ.length)]} ${NOUN[Math.floor(rand() * NOUN.length)]}`; while (used.has(name));
     used.add(name);
-    const p = { id: 1000 + i, login: `team${String(i + 1).padStart(2, '0')}`, name };
-    // Most demo teams name a university; the column is optional.
-    if (uniRand() < 0.8) p.university = UNIVERSITIES[Math.floor(uniRand() * UNIVERSITIES.length)];
-    participants.push(p);
+    participants.push({ id: 1000 + i, login: `team${String(i + 1).padStart(2, '0')}`, name });
   }
 
   const submissions = [];

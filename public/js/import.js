@@ -246,7 +246,7 @@ export function parseReferenceScoresCsv(text) {
  * The file is a JSON array with one object per submission, using the same field names as the
  * former CSV headers (case-insensitive, any order):
  * Required fields: login, problem, timeFromStart, verdict
- * Optional fields: runId, name, university, chosen, privateScore, publicScore, virtual
+ * Optional fields: runId, name, chosen, privateScore, publicScore, virtual
  * Mapped to submission fields: runId -> id, chosen -> flagged, privateScore -> testScore,
  * publicScore -> valScore, timeFromStart -> timeMs
  * Values may be strings, numbers or booleans; null or a missing field counts as blank.
@@ -283,7 +283,7 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     ? ['login', 'problem', 'timeFromStart', 'verdict'].filter((f) => !fieldSet.has(f.toLowerCase()))
     : [];
   if (missing.length) {
-    throw new Error(`Submissions JSON is missing required field(s): ${missing.join(', ')}. Expected fields: runId, login, name, university, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
+    throw new Error(`Submissions JSON is missing required field(s): ${missing.join(', ')}. Expected fields: runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart (required: login, problem, verdict, timeFromStart; also optional: virtual).`);
   }
 
   const warnings = [];
@@ -300,7 +300,6 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     const rawTime = cell(cells, 'timefromstart');
     const verdict = cell(cells, 'verdict');
     const name = cell(cells, 'name');
-    const university = cell(cells, 'university');
     const virtual = parseBool(cell(cells, 'virtual'));
 
     if (!login || !problem) {
@@ -326,9 +325,8 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     const flagged = parseBool(cell(cells, 'chosen'));
 
     const pKey = login.toLowerCase();
-    const cur = participantsByKey.get(pKey) || { id: login, login, name: '', university: '', virtual: false };
+    const cur = participantsByKey.get(pKey) || { id: login, login, name: '', virtual: false };
     if (name && !cur.name) cur.name = name;
-    if (university && !cur.university) cur.university = university;
     if (virtual) cur.virtual = true;
     participantsByKey.set(pKey, cur);
     problemSet.add(problem);
@@ -363,9 +361,8 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
     .map((alias) => ({ alias, name: alias }));
 
-  const participants = [...participantsByKey.values()].map(({ id, login, name, university, virtual }) => {
+  const participants = [...participantsByKey.values()].map(({ id, login, name, virtual }) => {
     const p = { id, login, name: name || login };
-    if (university) p.university = university;
     if (virtual) p.virtual = true;
     return p;
   });
