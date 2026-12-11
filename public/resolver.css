@@ -87,9 +87,11 @@ html, body {
   border: 3px solid var(--clock);
   transition: scale .25s cubic-bezier(.2, 1.4, .4, 1);
 }
-.clock-text { display: flex; flex-direction: column; line-height: 1; }
+.clock-text { display: flex; flex-direction: column; align-items: flex-end; text-align: right; line-height: 1; }
+/* The face sits at the right end, with the time and its label flush right beside it. */
+.clock-face { order: 1; }
 .clock-label {
-  font-size: var(--fs-s); font-weight: 500;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 500;
   color: var(--muted); margin-top: .2em;
 }
 .clock b {
@@ -469,15 +471,17 @@ html, body {
   width: calc(var(--p) * 100%); border-radius: 99px;
   background: linear-gradient(to right, var(--nus-orange), var(--nus-orange-soft));
   transition: width var(--ease);
+  z-index: 1; /* over the track's note, so its white number cannot fringe the navy one */
 }
 .phase-note {
   position: absolute; inset: 0; padding: 0 1em;
   display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
   font-size: calc(var(--fs-s) * 1.2); font-weight: 600; color: var(--nus-orange-soft);
+  z-index: 0;
 }
 .phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; margin-right: .3em; }
 .phase-note.on {
-  color: var(--bg); font-weight: 700;
+  color: var(--bg); font-weight: 700; z-index: 2;
   clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0 round 99px);
   transition: clip-path var(--ease);
 }
