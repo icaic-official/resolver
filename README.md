@@ -105,8 +105,9 @@ submissions file is loaded; **Remove** clears them.
    **Title** and **Subtitle** fields override them. The name column reads "Participant" or "Team" to match.
    Data is parsed and cached locally in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
-   resolver's header: it follows the contest time of the latest revealed submission, counting quickly from one
-   to the next, and once the last submission is revealed it runs down to zero, where it stays for the best
+   resolver's header: it follows the contest time of the latest revealed submission. Before each reveal it
+   counts down to the next submission's time (0.8 seconds), and only then does the board go to that
+   submission; once the last submission is revealed it runs down to zero, where it stays for the best
    scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.
@@ -216,9 +217,12 @@ place 1); and half the size of the score change (a full task, 100 points, is 0.5
 nobody is never above 0.3.
 
 Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
-shows the score. What follows the second press is paced by the excitement: about a third of a second when
-nothing moves, around a second for a small climb low on the board, 1.4 to 2.5 seconds for a short climb into
-the medals, and up to 6.5 seconds for a jump from the bottom of the board to the top (the slot-machine climb).
+shows the score. What follows the second press is paced by the excitement. The cell goes on pulsing before
+the score pops out, the longer the more exciting the reveal (not at all for a dull one, half a second for a
+climb of a few rows, over a second for a landing on a gold place, 2.2 seconds at most), and the row then climbs the more slowly. In all: about a
+third of a second when nothing moves, around a second for a small climb low on the board, 2 to 3.5 seconds for a
+short climb into the medals, and up to 8.5 seconds for a jump from the bottom of the board to the top (the
+slot-machine climb).
 
 The times grow with the square of the excitement, so only the reveals that matter take long. Autoplay waits
 1.2 seconds on each participant before revealing, then a fraction of a second after a dull reveal and up to

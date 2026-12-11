@@ -39,6 +39,7 @@ export function revealInfo(step, prev, cur) {
 /**
  * Timings of a reveal, in ms, from its excitement `e`, the rows it climbs and whether anyone's
  * place number gets worse (`dropped`):
+ *  suspenseMs – the cell goes on pulsing after the second press, before the score pops out
  *  scoreMs  – the new score on its own, before anything moves
  *  placesMs – the overtaken rows' new place numbers, before they slide down
  *  moveMs   – the row's climb, longer the further it goes
@@ -55,6 +56,7 @@ export function revealPace({ e, rows }, dropped = rows > 0, autoplayMs = 1200) {
     : 0;
   return {
     e,
+    suspenseMs: Math.round(lerp(0, 2200, t * e)), // the cube: long only for the biggest
     scoreMs: rows ? Math.round(lerp(140, 550, t)) : 0,
     placesMs: rows && dropped ? Math.round(lerp(120, 650, t)) : 0,
     moveMs: Math.round(moveMs),
@@ -65,8 +67,11 @@ export function revealPace({ e, rows }, dropped = rows > 0, autoplayMs = 1200) {
 
 /** A reveal from the second press to the row at rest. */
 export function revealMs(pace) {
-  return pace.scoreMs + pace.placesMs + pace.moveMs + pace.settleMs;
+  return pace.suspenseMs + pace.scoreMs + pace.placesMs + pace.moveMs + pace.settleMs;
 }
+
+/** How long the clock takes to count down to the next submission's time, before the board goes to it. */
+export const CLOCK_STEP_MS = 800;
 
 /** How long the rows of a whole-board stage hang lifted before they move. */
 export const LIFT_MS = 250;
@@ -104,6 +109,7 @@ export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200
   const maxScroll = Math.max(0, n - visible);
   let stagesMs = 0, revealsMs = 0, reveals = 0, animMs = 0;
   let prev = icaicView(model, 0);
+  let clockMs = model.freezeMs;
   model.steps.forEach((step, i) => {
     const cur = icaicView(model, i + 1);
     if (step.type === 'val' || step.type === 'promote') {
@@ -115,6 +121,13 @@ export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200
       const pace = revealPace(revealInfo(step, prev, cur), undefined, autoplayMs);
       revealsMs += autoplayMs + revealMs(pace) + pace.gapMs;
       animMs += revealMs(pace);
+      // The clock counts down to the submission's time first, when it shows and the time moves on.
+      const ms = Math.max(model.freezeMs, step.timeMs);
+      if (Number.isFinite(model.durationMs) && ms !== clockMs) {
+        revealsMs += CLOCK_STEP_MS;
+        animMs += CLOCK_STEP_MS;
+      }
+      clockMs = ms;
       reveals++;
     }
     prev = cur;
