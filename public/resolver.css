@@ -96,7 +96,7 @@ html, body {
   color: var(--clock); font-size: .82em; font-weight: 700;
   transition: text-shadow .25s;
 }
-/* Once the last submission is shown, the words Final Standings take the clock's place. */
+/* Once the last submission is shown, the words Contest Over take the clock's place. */
 .clock-final { display: none; color: var(--text); letter-spacing: -.015em; animation: clock-final-in .5s ease-out; }
 .clock.final .clock-face, .clock.final .clock-text { display: none; }
 .clock.final .clock-final { display: block; }

@@ -431,8 +431,10 @@ function draw(opts = {}) {
   rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
   model.problems.forEach((p, j) => headProbEls[j]?.classList.toggle('col-hl', opts.colAlias === p.alias));
-  drawClock(cur, !!opts.content && opts.content.pos < cur.pos);
-  drawStatus(cur);
+  // While a cell still pulses before its score shows, the header stays on the step before.
+  const hold = !!opts.content && opts.content.pos < cur.pos;
+  drawClock(cur, hold);
+  drawStatus(cur, hold);
   // The music follows the board: how far the resolver has come, whether a reveal or a best score
   // is selected and waiting, and the medals.
   music.scene({
@@ -458,10 +460,10 @@ function moveDirs(prev, cur) {
  * the progress of the reveals for the bottom of the screen:
  *  Alphabetical Order → Pre-Scoreboard Freeze: Task A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
- *  (Normalised Test Set) → Best Score: Task X while a task's best score is announced; the note
+ *  (Normalised Test Set) → Final Standings once the last submission is shown → Best Score: Task X while a task's best score is announced; the note
  *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings.
  */
-function phaseInfo(cur) {
+function phaseInfo(cur, hold = false) {
   const { pos } = cur;
   const steps = resolver.steps;
   const tasks = (n) => `${n === 1 ? 'Task' : 'Tasks'} ${model.problems.slice(0, n).map((p) => p.alias).join(' + ')}`;
@@ -485,15 +487,15 @@ function phaseInfo(cur) {
   }
   // The task whose best score is being announced takes the phase's place in the header.
   const best = selectedBest() || (step.type === 'best' ? step : null);
-  const phase = best ? `Best Score: Task ${best.alias}` : 'After Scoreboard Freeze';
+  const phase = best ? `Best Score: Task ${best.alias}` : revealsLeft || hold ? 'After Scoreboard Freeze' : 'Final Standings';
   let note = leftNote;
   if (step.type === 'medals') note = 'Final standings';
   else if (!revealsLeft) note = 'All submissions revealed';
   return { phase, set, note, progress };
 }
 
-function drawStatus(cur) {
-  const { phase, set, note, progress } = phaseInfo(cur);
+function drawStatus(cur, hold = false) {
+  const { phase, set, note, progress } = phaseInfo(cur, hold);
   const el = $('phase');
   if (el.textContent !== phase) el.textContent = phase;
   // The phase stays on one line, in a smaller size when it is too long for the header, so the
@@ -768,7 +770,7 @@ function drawBadges(ui, aliases, popAlias) {
 /**
  * Contest time the board has reached: the freeze until submissions are revealed, then the time of
  * the latest revealed submission, and the end of the contest once the last one is revealed.
- * `over` is set once nothing is left to reveal, when Final Standings takes the clock's place.
+ * `over` is set once nothing is left to reveal, when Contest Over takes the clock's place.
  */
 function boardTime(cur) {
   const steps = resolver.steps;
@@ -797,7 +799,7 @@ let clockPos = null; // position of the reveal the clock has counted down to, be
 
 /**
  * Countdown clock: full with an hour or more left. Once the last submission is shown it gives
- * way to the words Final Standings. Returns a promise that settles when its count is over (or
+ * way to the words Contest Over. Returns a promise that settles when its count is over (or
  * is replaced by another). With `hold`, while a cell still pulses before its score shows, the
  * clock stays as it is.
  */
