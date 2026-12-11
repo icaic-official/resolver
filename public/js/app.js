@@ -986,6 +986,7 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
     climbPlace = null;
+    dropPlaceGhost(gen === animGen);
     if (gen !== animGen) return;
     // Stay on the moved row until the next step, rather than scrolling on to the next one.
     manualTop = currentTop();
@@ -1009,6 +1010,7 @@ function countPlace(teamId, prev, cur, rows, ms, gen) {
   if (before?.place == null || after?.place == null) return;
   const el = rowEls.get(teamId).place;
   climbPlace = { id: teamId, gen, text: formatPlace(before) };
+  showPlaceGhost(teamId, formatPlace(before));
   for (let i = 0; i < rows; i++) {
     const text = i === rows - 1 ? formatPlace(after)
       : String(Math.round(before.place + (after.place - before.place) * (i + 1) / rows));
@@ -1018,6 +1020,37 @@ function countPlace(teamId, prev, cur, rows, ms, gen) {
       if (el.textContent !== text) el.textContent = text;
     }, ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows));
   }
+}
+
+/**
+ * The place a row climbs from stays beside it: a copy of the number slides out to the left of the
+ * one counting down, into the medals' column, and fades away once the row has landed.
+ */
+let placeGhost = null;
+function showPlaceGhost(teamId, text) {
+  dropPlaceGhost(false);
+  const { el: row, place } = rowEls.get(teamId);
+  const medal = row.querySelector('.c-medal');
+  const g = document.createElement('div');
+  g.className = 'place-ghost';
+  g.textContent = text;
+  g.style.left = `${place.offsetLeft}px`;
+  g.style.width = `${place.offsetWidth}px`;
+  row.appendChild(g);
+  placeGhost = g;
+  // Over to the middle of the medals' column, from the place's own.
+  const dx = medal.offsetLeft + medal.offsetWidth / 2 - (place.offsetLeft + place.offsetWidth / 2);
+  g.getBoundingClientRect(); // the copy starts on the number itself
+  g.style.transform = `translateX(${dx}px)`;
+  g.classList.add('out');
+}
+function dropPlaceGhost(fade) {
+  const g = placeGhost;
+  if (!g) return;
+  placeGhost = null;
+  if (!fade) { g.remove(); return; }
+  g.classList.add('gone');
+  setTimeout(() => g.remove(), 500);
 }
 
 function fastForward() {
@@ -1142,6 +1175,7 @@ function onKey(e) {
     if (Date.now() - resetArmed < 2000) {
       resetArmed = 0;
       animGen++;
+      dropPlaceGhost(false);
       busy = false;
       autoplay = false;
       autoplayGen++;
