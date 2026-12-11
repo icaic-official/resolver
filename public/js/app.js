@@ -81,7 +81,7 @@ async function init() {
   });
 }
 
-/** Shows or hides the debug columns (validation score per task, validation total). */
+/** Shows or hides the debug columns (validation score and submission time per task, validation total, total submission time). */
 function applyDebug() {
   document.body.classList.toggle('debug', Boolean(settings.debug));
   layout();
@@ -117,6 +117,7 @@ function buildBoard() {
   headProbEls = [...head.querySelectorAll('.c-prob')];
   h('c-valtotal', 'Val total');
   h('c-total', 'Score');
+  h('c-time', 'Time (ms)');
 
   const rows = $('rows');
   rows.innerHTML = '';
@@ -135,10 +136,10 @@ function buildBoard() {
     const el = document.createElement('div');
     el.className = 'row team-row';
     el.innerHTML = `<div class="c-medal"></div><div class="c-place"></div><div class="c-team"><span class="team-name">${esc(team.name)}</span><span class="badges"></span>${copyButton(`Copy the results of ${team.name}`)}</div>${
-      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div>`;
+      model.problems.map(() => '<div class="c-prob"><span class="m"></span><span class="r mr"></span><span class="s"></span><span class="r sr"></span><span class="r t"></span></div>').join('')}<div class="c-valtotal"></div><div class="c-total"></div><div class="c-time"></div>`;
     el.dataset.team = team.id;
     rows.appendChild(el);
-    rowEls.set(team.id, { el, place: el.querySelector('.c-place'), badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), probs: [...el.querySelectorAll('.c-prob')] });
+    rowEls.set(team.id, { el, place: el.querySelector('.c-place'), badges: el.querySelector('.badges'), badgeKey: '', total: el.querySelector('.c-total'), valTotal: el.querySelector('.c-valtotal'), time: el.querySelector('.c-time'), probs: [...el.querySelectorAll('.c-prob')] });
   }
 }
 
@@ -234,26 +235,31 @@ function layout() {
   const total = Math.max(58, u * 2.8);
   const medalW = u * 0.8; // the medal blocks' column, empty until the medals are shown
   const teamMin = Math.max(u * 4, w * 0.2);
+  // Debug mode's two columns: the validation total before the score, the total submission time after it.
   const valTotal = settings.debug ? total : 0;
-  // Debug cells are wider, for the validation score under the cell's own and the raw value beside
-  // each of the two: `em` is the width they take, in units of the cell's font size.
+  const timeTotal = settings.debug ? total * 0.7 : 0;
+  // Debug cells are wider, for the validation score under the cell's own, the raw value beside
+  // each of the two and the submission time after the cell's own: `em` is the width they take, in
+  // units of the cell's font size.
   const rawCh = settings.debug ? rawChars() : 0;
-  const em = settings.debug ? 5.5 + rawCh * 0.42 : 0;
+  const timeCh = settings.debug ? timeChars() : 0;
+  const em = settings.debug ? 8.6 + (rawCh + timeCh) * 0.5 : 0;
   // Outside debug mode, wide enough for a score such as 100.0000 in the total's type size
   // (4.65em of its .46u at the default text size, in the .88 of the column inside its box).
-  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - medalW - place - total - valTotal - teamMin) / probs));
+  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - medalW - place - total - valTotal - timeTotal - teamMin) / probs));
   root.setProperty('--u', `${u}px`);
   // The name column is as wide as its longest name and the badges after it, so that no gap opens
   // before the tasks; the task cells widen into what that frees, and the board is centred in
   // whatever is still left over.
-  const team = Math.max(teamMin, Math.min(teamWidth(u), w - medalW - place - total - valTotal - cellMin * probs));
-  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - medalW - place - total - valTotal - team) / probs));
-  root.setProperty('--boardw', `${Math.min(w, medalW + place + team + cellW * probs + valTotal + total) + rowPad}px`);
+  const team = Math.max(teamMin, Math.min(teamWidth(u), w - medalW - place - total - valTotal - timeTotal - cellMin * probs));
+  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - medalW - place - total - valTotal - timeTotal - team) / probs));
+  root.setProperty('--boardw', `${Math.min(w, medalW + place + team + cellW * probs + valTotal + total + timeTotal) + rowPad}px`);
   root.setProperty('--cellw', `${cellW}px`);
   root.setProperty('--cellem', em || 1);
   root.setProperty('--rawch', rawCh);
+  root.setProperty('--timech', timeCh);
   root.setProperty('--medalw', `${medalW}px`);
-  root.setProperty('--cols', `${medalW}px ${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px`);
+  root.setProperty('--cols', `${medalW}px ${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px${timeTotal ? ` ${timeTotal}px` : ''}`);
 }
 
 /**
@@ -282,6 +288,17 @@ function rawChars() {
       count(team.icaic.val[p.alias]?.raw);
       count(team.icaic.valAll[p.alias]?.raw);
       for (const f of team.icaic.flagged[p.alias]) count(f.raw);
+    }
+  }
+  return n;
+}
+
+/** Length of the longest submission time (usedTimeMillis) that debug mode can show in a task cell. */
+function timeChars() {
+  let n = 1;
+  for (const team of model.teams) {
+    for (const p of model.problems) {
+      for (const f of team.icaic.flagged[p.alias]) if (f.usedMs != null) n = Math.max(n, String(f.usedMs).length);
     }
   }
   return n;
@@ -367,6 +384,12 @@ function draw(opts = {}) {
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
     const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
     if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
+    // Debug: the total submission time behind the place, the sum of the times shown in the task
+    // cells whose score is above 0.
+    const timeText = settings.debug && r.totals ? String(r.totals.totalTimeMs) : '';
+    if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
+    const timeTip = timeText ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed' : '';
+    if (ui.time.title !== timeTip) ui.time.title = timeTip;
 
     model.problems.forEach((p, j) => {
       const k = keyOf(team.id, p.alias);
@@ -398,10 +421,15 @@ function draw(opts = {}) {
       }
       if (cell.className !== cls) cell.className = cls;
       setNum(m, main);
-      // Debug: the raw score beside the cell's normalized one, and under them the task's validation
-      // score among its flagged submissions, those after the freeze included, whatever the stage
-      // shows: normalized, then raw.
-      const [, mr, s, sr] = cell.children;
+      // Debug: the raw score beside the cell's normalized one, then for a test result the submission
+      // time (usedTimeMillis) of the submission it comes from, dimmed when the score is 0 and the
+      // time is not counted; and under them the task's validation score among its flagged
+      // submissions, those after the freeze included, whatever the stage shows: normalized, then raw.
+      const [, mr, s, sr, t] = cell.children;
+      const used = settings.debug && c.kind === 'test' && c.usedMs != null ? String(c.usedMs) : '';
+      const counted = used && c.score > 0;
+      if (t.textContent !== used) t.textContent = used;
+      t.classList.toggle('uncounted', Boolean(used) && !counted);
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;
       const shownRaw = settings.debug && (c.kind === 'val' || c.kind === 'test') && c.raw != null ? formatScore(c.raw, true) : '';
       const sub = !settings.debug ? '' : v ? `val ${formatScore(v.norm)}` : 'val –';
@@ -411,6 +439,7 @@ function draw(opts = {}) {
       if (sr.textContent !== subRaw) sr.textContent = subRaw;
       const tips = [];
       if (shownRaw) tips.push(`${c.kind === 'test' ? 'Test' : 'Validation at the freeze'}: normalized ${main}, raw ${shownRaw}`);
+      if (used) tips.push(`usedTimeMillis ${used}${counted ? '' : ' (not counted: the task does not beat the baseline)'}`);
       if (v) tips.push(`Validation, best flagged submission: normalized ${formatScore(v.norm)}, raw ${subRaw}`);
       const tip = tips.join('\n');
       if (cell.title !== tip) cell.title = tip;

@@ -240,6 +240,7 @@ html, body {
 .c-total { text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; }
 .c-valtotal { display: none; text-align: center; overflow: hidden; font-weight: 700; color: #c4b5fd; }
 .c-total { font-weight: 700; color: #fff; }
+.c-time { display: none; text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; font-weight: 600; color: #7dd3fc; font-variant-numeric: tabular-nums; }
 
 /* The participant whose result is next: an orange wash with a bar at its left edge. */
 .team-row.cursor {
@@ -388,14 +389,19 @@ html, body {
   48% { transform: scale(1); }
 }
 
-/* ── debug mode: validation score under every task cell, validation total before the score.
-   Each cell is two rows (its own score, the validation score) of two columns (normalized, raw). ── */
+/* ── debug mode: validation score under every task cell, validation total before the score and
+   total submission time after it. Each cell is two rows (its own score, the validation score) of
+   two columns (normalized, raw), and a third on the first row for the submission time
+   (usedTimeMillis) of a test result. ── */
 .debug .c-valtotal { display: block; }
 .debug .row.head .c-valtotal { color: #c4b5fd; font-size: 1em; }
+.debug .c-time { display: block; }
+.debug .team-row .c-time { font-size: .62em; }
+.debug .row.head .c-time { color: #7dd3fc; font-size: 1em; }
 /* Debug cells take the whole column, as filled boxes. */
 .debug .team-row .c-prob {
   width: auto; margin: 0 2.5px; background: rgba(133, 159, 255, 0.08); color: #dfe6ff;
-  display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch); justify-content: center; align-content: center;
+  display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch) calc(var(--timech, 8) * .86ch); justify-content: center; align-content: center;
   align-items: baseline; column-gap: .5em;
   font-size: min(calc(var(--u) * .31 * var(--rowfont, 1)), calc(var(--cellw) / var(--cellem, 8)));
 }
@@ -403,6 +409,8 @@ html, body {
 .debug .c-prob .mr { grid-area: 1 / 2; }
 .debug .c-prob .s { grid-area: 2 / 1; justify-self: end; }
 .debug .c-prob .sr { grid-area: 2 / 2; }
+.debug .c-prob .t { grid-area: 1 / 3; justify-self: end; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+.debug .c-prob .t.uncounted { opacity: .4; text-decoration: line-through; }
 /* The first stage's score is the raw one itself, and a result still to be revealed has neither. */
 .debug .c-prob.raw .m, .debug .c-prob.pending .m { grid-column: 1 / -1; justify-self: center; }
 .debug .c-prob .s { color: #c4b5fd; opacity: 1; white-space: nowrap; font-size: .84em; word-spacing: .2em; margin-top: 0; }

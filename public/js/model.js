@@ -540,7 +540,8 @@ function buildIcaicSteps(model) {
  * the team has a flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
  * raw being the metric the score was normalized from (null when there is none). A 'test' cell
- * also has `final`: false while a submission still to be revealed replaces the result shown,
+ * also has `usedMs`, the submission time of the submission its score comes from (counted in
+ * totalTimeMs when the score is above 0), and `final`: false while a submission still to be revealed replaces the result shown,
  * true once it is the one that counts.
  */
 export function icaicView(model, pos = 0, steps = model.steps) {
@@ -624,7 +625,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
         r.promoted = true;
         score += c.score;
         if (c.score > 0 && c.ms != null) totalTimeMs += c.ms;
-        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, final: !replaced.has(k) };
+        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, usedMs: c.ms ?? null, final: !replaced.has(k) };
       } else {
         r.cells[p.alias] = { kind: pending.has(k) ? 'pending' : 'none', score: null, raw: null };
       }
@@ -703,19 +704,21 @@ export class StagedResolver {
 }
 
 /**
- * Debug mode's copy of the board: the column titles of debugRow(). Per task, the cell's own score
- * and the raw one behind it, then the validation score of the flagged submissions and its raw one.
+ * Debug mode's copy of the board: the column titles of debugRow(). Per task, the cell's own score,
+ * the raw one behind it and the submission time (usedTimeMillis) of that submission, then the
+ * validation score of the flagged submissions and its raw one. After the score, the total
+ * submission time that breaks ties on it.
  */
 export function debugHeader(model) {
   return ['Place', CONTEST_TYPES[model.contestType]?.participant || 'Participant',
-    ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} val`, `${p.alias} val raw`]),
-    'Val total', 'Score'];
+    ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} usedTimeMillis`, `${p.alias} val`, `${p.alias} val raw`]),
+    'Val total', 'Score', 'Total usedTimeMillis'];
 }
 
 /**
  * One row of an icaicView() as the values debug mode shows for it, in the order of debugHeader():
  * numbers at full precision, '' where the board shows nothing and '?' for a result still to be
- * revealed. The first stage has the raw score only.
+ * revealed. The first stage has the raw score only, and only a test result has a submission time.
  */
 export function debugRow(model, row) {
   const n = (x) => (x == null ? '' : String(x));
@@ -726,9 +729,9 @@ export function debugRow(model, row) {
     const v = icaic.valAll[p.alias];
     const scored = c.kind === 'val' || c.kind === 'test';
     out.push(c.kind === 'pending' ? '?' : scored ? n(c.score) : '', scored || c.kind === 'val-raw' ? n(c.raw) : '',
-      n(v?.norm), n(v?.raw));
+      c.kind === 'test' ? n(c.usedMs) : '', n(v?.norm), n(v?.raw));
   }
-  out.push(n(icaic.valTotal), n(row.totals?.score));
+  out.push(n(icaic.valTotal), n(row.totals?.score), n(row.totals?.totalTimeMs));
   return out;
 }
 

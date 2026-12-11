@@ -169,9 +169,12 @@ show the best scores at the freeze, flagged or not, so the two can differ.)
 Every score in a task cell also has the raw one it was normalized from to its right, in smaller type: the
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
+In the test stages each result also has, in blue after its raw score, the `usedTimeMillis` of the submission it
+comes from (struck through when the score is `0`, as that time is not counted), and a **Time (ms)** column after
+the Score has their sum: the total submission time that breaks ties on the score.
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
-the current step: place, name, per task the score, its raw score, the validation score and its raw score, then
-the Val total and the Score. **Copy all** in the header copies every row in the order of the board, under a line
+the current step: place, name, per task the score, its raw score, its `usedTimeMillis`, the validation score and
+its raw score, then the Val total, the Score and the total `usedTimeMillis`. **Copy all** in the header copies every row in the order of the board, under a line
 of column titles. The values are tab-separated, for pasting into a spreadsheet, and the numbers are at full
 precision rather than the 4 decimals on screen; a result still to be revealed is `?`.
 It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
