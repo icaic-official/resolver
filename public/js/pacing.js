@@ -37,6 +37,12 @@ export function revealInfo(step, prev, cur) {
 }
 
 /**
+ * Scale of every reveal's timings, set so that the longest run planned, 103 reveals, spends about
+ * two and a half minutes on them (the presses not counted). 1 is the unhurried pace.
+ */
+export const PACE = 0.6;
+
+/**
  * Timings of a reveal, in ms, from its excitement `e`, the rows it climbs and whether anyone's
  * place number gets worse (`dropped`):
  *  suspenseMs – the cell goes on pulsing after the second press, before the score pops out
@@ -48,20 +54,22 @@ export function revealInfo(step, prev, cur) {
  * The reveal starts on the second press (autoplay waits `autoplayMs` on the participant first).
  * They grow with the square of the excitement, so that only the reveals that matter take long;
  * at full excitement they are the slowest, and `autoplayMs` is autoplay's pause at that pace.
+ * All of them are then scaled by PACE.
  */
 export function revealPace({ e, rows }, dropped = rows > 0, autoplayMs = 1200) {
   const t = e * e;
+  const ms = (x) => Math.round(x * PACE);
   const moveMs = rows
     ? Math.min(5000, Math.max(lerp(400, 1200, t), lerp(400, 800, t) + rows * lerp(50, 170, t)))
     : 0;
   return {
     e,
-    suspenseMs: Math.round(lerp(0, 2200, t * e)), // the cube: long only for the biggest
-    scoreMs: rows ? Math.round(lerp(140, 550, t)) : 0,
-    placesMs: rows && dropped ? Math.round(lerp(120, 650, t)) : 0,
-    moveMs: Math.round(moveMs),
-    settleMs: Math.round(rows ? lerp(80, 150, t) : lerp(240, 350, e / 0.3)),
-    gapMs: Math.round(autoplayMs * lerp(0.15, 1, t)),
+    suspenseMs: ms(lerp(0, 2200, t * e)), // the cube: long only for the biggest
+    scoreMs: rows ? ms(lerp(140, 550, t)) : 0,
+    placesMs: rows && dropped ? ms(lerp(120, 650, t)) : 0,
+    moveMs: ms(moveMs),
+    settleMs: ms(rows ? lerp(80, 150, t) : lerp(240, 350, e / 0.3)),
+    gapMs: ms(autoplayMs * lerp(0.15, 1, t)),
   };
 }
 
@@ -71,7 +79,7 @@ export function revealMs(pace) {
 }
 
 /** How long the clock takes to count down to the next submission's time, before the board goes to it. */
-export const CLOCK_STEP_MS = 800;
+export const CLOCK_STEP_MS = 500;
 
 /** How long the rows of a whole-board stage hang lifted before they move. */
 export const LIFT_MS = 250;

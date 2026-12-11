@@ -218,15 +218,17 @@ nobody is never above 0.3.
 
 Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
 shows the score. What follows the second press is paced by the excitement. The cell goes on pulsing before
-the score pops out, the longer the more exciting the reveal (not at all for a dull one, half a second for a
-climb of a few rows, over a second for a landing on a gold place, 2.2 seconds at most), and the row then climbs the more slowly. In all: about a
-third of a second when nothing moves, around a second for a small climb low on the board, 2 to 3.5 seconds for a
-short climb into the medals, and up to 8.5 seconds for a jump from the bottom of the board to the top (the
-slot-machine climb).
+the score pops out, the longer the more exciting the reveal (not at all for a dull one, a third of a second
+for a climb of a few rows, most of a second for a landing on a gold place, 1.3 seconds at most), and the row
+then climbs the more slowly. In all: about a fifth of a second when nothing moves, around two thirds of a
+second for a small climb low on the board, 1.2 to 2 seconds for a short climb into the medals, and up to 5
+seconds for a jump from the bottom of the board to the top (the slot-machine climb).
 
-The times grow with the square of the excitement, so only the reveals that matter take long. Autoplay waits
-1.2 seconds on each participant before revealing, then a fraction of a second after a dull reveal and up to
-1.2 seconds after the biggest ones.
+The times grow with the square of the excitement, so only the reveals that matter take long. They are all
+scaled by `PACE` in `public/js/pacing.js` (0.6), set so that a run of 103 reveals spends about two and a half
+minutes on them, the presses not counted; raise it for a more leisurely show. Autoplay waits 1.2 seconds on
+each participant before revealing, then a fraction of a second after a dull reveal and up to 0.7 seconds after
+the biggest ones.
 
 ### Music
 
