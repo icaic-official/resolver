@@ -66,7 +66,7 @@ html, body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .2em;
 }
 .subtitle {
-  font-size: var(--fs-s); font-weight: 500; line-height: 1.1;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 500; line-height: 1.1;
   color: var(--nus-orange-soft); margin-top: .3vh;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -90,7 +90,7 @@ html, body {
 .clock-text { display: flex; flex-direction: column; line-height: 1; }
 .clock-label {
   font-size: var(--fs-s); font-weight: 500;
-  color: var(--muted); margin-bottom: .2em;
+  color: var(--muted); margin-top: .2em;
 }
 .clock b {
   color: var(--clock); font-size: .82em; font-weight: 700;
@@ -139,9 +139,9 @@ html, body {
 .row.head > div { text-align: center; overflow: hidden; }
 .row.head .c-team { text-align: left; padding-left: .75em; }
 .row.head .c-total { color: var(--nus-orange-soft); font-weight: 600; }
-/* A task: its letter. */
+/* The participants' column and the tasks' letters share one type. */
+.row.head .c-team, .row.head .c-prob { font-size: 1.25em; font-weight: 700; line-height: 1.05; color: var(--text); }
 .row.head .c-prob {
-  font-size: 1.25em; font-weight: 700; line-height: 1.05; color: var(--text);
   border-radius: 6px; padding: .2em 0; transition: background-color .3s, color .3s;
 }
 .row.head .c-prob.col-hl { background: #fbbf24; color: #1a1003; }
@@ -421,7 +421,7 @@ html, body {
 .copy:hover, .copy:focus-visible { opacity: 1; background: rgba(196, 181, 253, 0.14); border-color: rgba(196, 181, 253, 0.4); outline: none; }
 .copy.copied { opacity: 1; color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
 .row.head .c-team { display: flex; align-items: center; gap: .6em; }
-.row.head .copy { margin-left: 0; font-size: .8em; padding: .25em .5em; border-color: rgba(196, 181, 253, 0.3); }
+.row.head .copy { margin-left: 0; font-size: .64em; padding: .25em .5em; border-color: rgba(196, 181, 253, 0.3); }
 
 .toast {
   position: fixed; left: 50%; bottom: 4vh; z-index: 50; transform: translate(-50%, 1em);
@@ -440,15 +440,21 @@ html, body {
 }
 
 /* ── foot: a bar that fills as the reveals go, and beside it how many are left (then that all
-   are revealed, and the final standings). It keeps its height when empty. ── */
+   are revealed). It keeps its height when empty. With the medals (.final) the bar grows to the
+   full width and to the height of the note, which then reads Final Standings inside it. ── */
 .foot {
-  flex: none; display: flex; align-items: center; gap: 2vw;
-  padding: .3vh 3.6vw 1.1vh; min-height: calc(var(--fs-s) * 1.5 + 1.4vh);
+  --notew: calc(var(--fs-s) * 15.6);
+  --barh: calc(var(--fs-s) * 1.5);
+  position: relative; flex: none; display: flex; align-items: center;
+  padding: .3vh 3.6vw 1.1vh; min-height: calc(var(--barh) + 1.4vh);
 }
 .progress {
   flex: 1; height: max(8px, 1.3vh); border-radius: 99px; overflow: hidden;
-  background: rgba(133, 159, 255, 0.18); transition: opacity .3s;
+  margin-right: calc(var(--notew) + 2vw);
+  background: rgba(133, 159, 255, 0.18);
+  transition: opacity .3s, margin-right .9s cubic-bezier(.22, 1, .36, 1), height .6s cubic-bezier(.22, 1, .36, 1) .25s;
 }
+.foot.final .progress { margin-right: 0; height: var(--barh); }
 .progress.off { opacity: 0; }
 .progress i {
   display: block; height: 100%; width: 0; border-radius: 99px;
@@ -456,9 +462,13 @@ html, body {
   transition: width .5s ease;
 }
 .phase-note {
-  flex: none; min-width: 12em; text-align: right; white-space: nowrap;
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; line-height: 1.2; color: var(--nus-orange-soft);
+  position: absolute; right: 3.6vw; top: .3vh;
+  text-align: right; white-space: nowrap;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; line-height: var(--barh); color: var(--nus-orange-soft);
+  transition: color .5s .3s, transform .9s cubic-bezier(.22, 1, .36, 1);
 }
+/* Inside the bar: navy on its orange, a little in from its rounded end. */
+.foot.final .phase-note { color: var(--bg); font-weight: 700; transform: translateX(-1em); }
 .phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; }
 
 /* ── empty state ── */
@@ -471,6 +481,6 @@ html, body {
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress i {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i, .no-anim .phase-note {
   transition: none !important;
 }

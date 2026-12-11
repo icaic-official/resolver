@@ -461,7 +461,8 @@ function moveDirs(prev, cur) {
  *  Alphabetical Order → Pre-Scoreboard Freeze: Task A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
  *  (Normalised Test Set) → Final Standings once the last submission is shown → Best Score: Task X while a task's best score is announced; the note
- *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings.
+ *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings
+ *  (`final`), when the bar widens to hold the note.
  */
 function phaseInfo(cur, hold = false) {
   const { pos } = cur;
@@ -489,13 +490,13 @@ function phaseInfo(cur, hold = false) {
   const best = selectedBest() || (step.type === 'best' ? step : null);
   const phase = best ? `Best Score: Task ${best.alias}` : revealsLeft || hold ? 'After Scoreboard Freeze' : 'Final Standings';
   let note = leftNote;
-  if (step.type === 'medals') note = 'Final standings';
+  if (step.type === 'medals') note = 'Final Standings';
   else if (!revealsLeft) note = 'All submissions revealed';
-  return { phase, set, note, progress };
+  return { phase, set, note, progress, final: step.type === 'medals' };
 }
 
 function drawStatus(cur, hold = false) {
-  const { phase, set, note, progress } = phaseInfo(cur, hold);
+  const { phase, set, note, progress, final } = phaseInfo(cur, hold);
   const el = $('phase');
   if (el.textContent !== phase) el.textContent = phase;
   // The phase stays on one line, in a smaller size when it is too long for the header, so the
@@ -509,6 +510,8 @@ function drawStatus(cur, hold = false) {
   if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
   // The bar at the bottom fills as the flagged submissions are revealed; it only shows once they are.
   const bar = $('progress');
+  // With the medals the bar grows to the full width, under the words Final Standings.
+  bar.parentElement.classList.toggle('final', Boolean(final));
   bar.classList.toggle('off', !progress);
   if (progress) {
     bar.setAttribute('aria-valuemax', progress.total);
@@ -679,8 +682,8 @@ async function animateBatch(prev, cur, alias, gen) {
 /** How far down the screen (0 top, 1 bottom) the popping row of a whole-board stage sits. */
 const POP_AT = 0.35;
 
-/** Easing of a row overtaking others: quick off the mark, then a long slow-down like a slot reel. */
-const SLOT_EASE = [0.2, 0.75, 0.25, 1];
+/** Easing of a row overtaking others: none, the row climbs at one steady speed from start to landing. */
+const SLOT_EASE = [0, 0, 1, 1];
 /** Easing of the rows of a whole-board stage sorting. */
 const SORT_EASE = [0.45, 0, 0.25, 1];
 
@@ -873,7 +876,7 @@ function selectedBest() {
 /**
  * One step: a whole-board stage (everyone reorders together) or a single flagged submission.
  * A submission takes two presses: the first moves to its participant and then counts the clock
- * down to its time, the second reveals it, as quickly or slowly as it is exciting (see revealPace).
+ * down to its time, the second reveals it (see revealPace for its timings).
  * So does a best score: the first highlights the task's column, the second finds the best scorer.
  */
 async function next() {
@@ -937,7 +940,7 @@ async function next() {
 /**
  * A flagged submission's score, and its participant's climb when it overtakes anyone. `info` is
  * what the step does to the board (revealInfo) and `pace` how long each part takes (revealPace):
- * quick when little changes, slow for a long jump or a place near the top.
+ * the same for every reveal but for the climb, which takes longer the further it goes.
  */
 async function animateReveal(act, prev, cur, gen, info, pace) {
   const k = keyOf(act.teamId, act.alias);
@@ -945,10 +948,10 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
   const popDelta = new Map([[act.teamId, delta]]);
   // Rows going down (those overtaken) take their new place numbers first, then slide down.
   const newPlaceIds = droppedIds(prev, cur);
-  // Like a slot machine: the row slows down as it nears its place. The further it climbs, the
+  // The row climbs at the same steady speed whatever the jump, so the further it goes, the
   // longer it takes.
   const ms = pace.moveMs;
-  // The more exciting the reveal, the longer its cell goes on pulsing before the score pops out.
+  // The cell goes on pulsing a moment before the score pops out, the same for every reveal.
   if (pace.suspenseMs) {
     draw({ content: prev, cursorId: act.teamId, selected: k });
     await sleep(pace.suspenseMs);
@@ -972,7 +975,7 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
       if (gen !== animGen) return;
     }
     const root = document.documentElement.style;
-    const ease = `cubic-bezier(${SLOT_EASE.join(', ')})`;
+    const ease = 'linear';
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', ease);
     draw({ ...shown, content: cur, places: prev, newPlaceIds, moving: act.teamId, scrollMs: ms, scrollEase: ease });

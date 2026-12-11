@@ -143,8 +143,8 @@ reveal (see [Pacing](#pacing)).
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Task A,
 Tasks A + B, ...; After Scoreboard Freeze; Final Standings once the last submission is shown), under it the data set the board shows (Unnormalised Validation Set,
 Normalised Validation Set or Normalised Test Set). Once the test scores are shown, the bottom of the screen
-has a bar that fills as the reveals go and, at its right, how many reveals are left (then the task whose best
-score is announced, and the final standings).
+has a bar that fills as the reveals go and, at its right, how many reveals are left (then that all are
+revealed). With the medals the bar grows across the whole width, with Final Standings written inside it.
 
 The resolver plays music it composes as it goes, synthesized in the browser (no audio files); see
 [Music](#music). It is silent unless **Sound** is checked in the Debug card of the admin page (off by default;
@@ -220,26 +220,24 @@ red when it went down, stronger the bigger the change (single-submission reveals
 The ceremony is short, so a step takes as long as it is worth (`public/js/pacing.js`). A whole-board step takes
 about 9 seconds for 36 participants (about 13 for 80).
 
-Every reveal has an excitement from 0 to 1, the greatest of three things: how far the participant climbs
-(logarithmic, as the music counts it: the first places count the most and a jump over 60% of the board is
-full); where it lands, if it overtakes anyone and ends on a medal place (0.35 on place 12, rising to 1 on
-place 1); and half the size of the score change (a full task, 100 points, is 0.5). A reveal that overtakes
-nobody is never above 0.3.
-
 Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
-shows the score. What follows the second press is paced by the excitement. The cell goes on pulsing before
-the score pops out, the longer the more exciting the reveal (not at all for a dull one, a tenth of a second
-for a climb of a few rows, half a second for a landing on a gold place, 0.9 seconds at most), and the row
-then climbs the more slowly. In all: about a tenth of a second when nothing moves, around a third of a
-second for a small climb low on the board, 1 to 2 seconds for a short climb into the medals, and up to 3
-seconds for a jump from the bottom of the board to the top (the slot-machine climb).
+shows the score. What follows the second press takes the same time for every reveal (`REVEAL_MS`): the cell
+pulses on for 0.18 seconds, the score pops out and stands on its own for 0.22, the overtaken rows take their
+new place numbers for 0.11, and the row climbs. It climbs at one steady speed, 32 ms a row (`ROW_MS`), so a
+jump of 5 places takes 0.16 seconds, one of 30 about a second, and only the length of the climb tells a long
+jump from a short one.
 
-The times grow with the square of the excitement, so only the reveals that matter take long. They are all
-scaled by `PACE` in `public/js/pacing.js` (0.4), set so that a run of 103 reveals finishes comfortably in
-seven minutes: about a minute of reveals and a little over another of going to the participants (0.4 seconds
-of scroll and 0.3 of the clock each), which leaves well over two seconds a reveal for its two presses. Raise
-it for a more leisurely show. Autoplay waits 1.2 seconds on each participant before revealing, then a
-fraction of a second after a dull reveal and up to half a second after the biggest ones.
+These are set so that a run of 103 reveals finishes comfortably in seven minutes: about a minute of pops and
+climbs and a little over another of going to the participants (0.4 seconds of scroll and 0.3 of the clock
+each), which leaves well over a second for each of a reveal's two presses. Raise them for a more leisurely
+show.
+
+Every reveal also has an excitement from 0 to 1, which the music and autoplay's pauses follow: the greatest of
+how far the participant climbs (logarithmic: the first places count the most and a jump over 60% of the board
+is full); where it lands, if it overtakes anyone and ends on a medal place (0.35 on place 12, rising to 1 on
+place 1); and half the size of the score change (a full task, 100 points, is 0.5). Autoplay waits 1.2 seconds
+on each participant before revealing, then a fraction of a second after a dull reveal and up to half a second
+after the biggest ones.
 
 ### Music
 
@@ -322,7 +320,7 @@ and silence.
   * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
   * `public/js/model.js`: scoring and the staged resolver (shared by the browser and tests)
   * `public/js/music.js`: the procedural music (Web Audio)
-  * `public/js/pacing.js`: how long each step takes, by how exciting it is, and the admin page's estimate
+  * `public/js/pacing.js`: how long each step takes, and the admin page's estimate
   * `public/js/demo.js`: demo contest generator
   * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `server.js`: optional zero-dependency static file server for local development

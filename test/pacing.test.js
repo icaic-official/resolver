@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseSubmissionsJson, parseReferenceScoresCsv } from '../public/js/import.js';
 import { buildModel, icaicView } from '../public/js/model.js';
-import { revealExcitement, revealInfo, revealPace, revealMs, batchPace, estimateRun, PACE } from '../public/js/pacing.js';
+import { revealExcitement, revealInfo, revealPace, revealMs, batchPace, estimateRun, REVEAL_MS, ROW_MS, MIN_MOVE_MS, CLOCK_STEP_MS } from '../public/js/pacing.js';
 
 const data = (name) => readFileSync(new URL(`../data/${name}`, import.meta.url), 'utf8');
 
@@ -37,24 +37,43 @@ test('excitement grows with the jump and with how near the top the row lands', (
   assert.equal(first, 1);
 });
 
-test('the pace follows the excitement', () => {
-  const quick = revealPace({ e: 0.1, rows: 1 });
+test('every reveal pops in the same time and climbs at the same speed', () => {
+  const quick = revealPace({ e: 0.1, rows: 5 });
   const big = revealPace({ e: 1, rows: 20 });
-  for (const k of ['suspenseMs', 'scoreMs', 'placesMs', 'moveMs', 'settleMs', 'gapMs']) assert.ok(quick[k] < big[k], k);
-  assert.ok(revealMs(quick) < 500);
-  // Full excitement is the slot-machine climb: longer the further the row goes, 4 s at most.
-  assert.equal(revealPace({ e: 1, rows: 1 }).moveMs, 1000 * PACE);
-  assert.equal(big.moveMs, (650 + 20 * 135) * PACE);
-  assert.equal(revealPace({ e: 1, rows: 60 }).moveMs, 4000 * PACE);
+  for (const k of ['suspenseMs', 'scoreMs', 'placesMs', 'settleMs']) assert.equal(quick[k], big[k], k);
+  assert.deepEqual(quick.suspenseMs, REVEAL_MS.suspenseMs);
+  // The climb takes as long as it is far: the same time a row, whatever the excitement.
+  assert.equal(quick.moveMs, 5 * ROW_MS);
+  assert.equal(big.moveMs, 20 * ROW_MS);
+  assert.equal(revealPace({ e: 1, rows: 60 }).moveMs, 60 * ROW_MS);
+  assert.equal(revealPace({ e: 0.2, rows: 60 }).moveMs, 60 * ROW_MS);
+  // A jump of a place is still long enough to be seen.
+  assert.equal(revealPace({ e: 1, rows: 1 }).moveMs, MIN_MOVE_MS);
   // Nothing moves: no wait for the row, and no place numbers when nobody drops.
   const still = revealPace({ e: 0, rows: 0 });
-  assert.deepEqual([still.suspenseMs, still.scoreMs, still.placesMs, still.moveMs], [0, 0, 0, 0]);
-  assert.equal(big.suspenseMs, 2200 * PACE);
-  assert.ok(revealMs(still) < 200);
+  assert.deepEqual([still.suspenseMs, still.scoreMs, still.placesMs, still.moveMs], [REVEAL_MS.suspenseMs, 0, 0, 0]);
   assert.equal(revealPace({ e: 0.6, rows: 2 }, false).placesMs, 0);
-  // Autoplay pauses a fraction of its pause after a dull reveal, all of it after the biggest.
-  assert.equal(revealPace({ e: 0, rows: 0 }, false, 1000).gapMs, 150 * PACE);
-  assert.equal(revealPace({ e: 1, rows: 3 }, true, 1000).gapMs, 1000 * PACE);
+  // Autoplay pauses a fraction of its pause after a dull reveal, more after the biggest.
+  assert.equal(revealPace({ e: 0, rows: 0 }, false, 1000).gapMs, 60);
+  assert.equal(revealPace({ e: 1, rows: 3 }, true, 1000).gapMs, 400);
+});
+
+test('103 reveals fit in seven minutes with over a second for each press', () => {
+  const REVEALS = 103, BUDGET_MS = 7 * 60000;
+  const FOCUS_MS = 400 + CLOCK_STEP_MS; // going to the participant, then the clock's count
+  const perPress = (animMs) => (BUDGET_MS - REVEALS * (FOCUS_MS + animMs)) / (2 * REVEALS);
+  // At the synthetic contests' average reveal, and at an average climb of 20 rows.
+  for (const type of ['individual', 'team']) {
+    const model = synthetic(type);
+    let n = 0, ms = 0;
+    model.steps.forEach((step, i) => {
+      if (step.type !== 'reveal') return;
+      n++;
+      ms += revealMs(revealPace(revealInfo(step, icaicView(model, i), icaicView(model, i + 1))));
+    });
+    assert.ok(perPress(ms / n) > 1200, type);
+  }
+  assert.ok(perPress(revealMs(revealPace({ e: 1, rows: 20 }))) > 1000);
 });
 
 test('a whole-board stage without a change of places skips the sort and the glance', () => {
