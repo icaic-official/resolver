@@ -1042,12 +1042,8 @@ async function setAutoplay(on) {
   const gen = ++autoplayGen;
   draw(busy ? lastDrawOpts : {});
   while (autoplay && gen === autoplayGen && !resolver.state.done) {
-    if (!busy && spaceOnly()) {
-      autoplay = false;
-      draw();
-      toast(resolver.steps[resolver.state.pos].type === 'best' ? 'Press Space to reveal the best scores' : 'Press Space to reveal the medals');
-      break;
-    }
+    // Autoplay goes on through the best scores (a pause on each highlighted column, then its
+    // scan) and into the medals.
     if (!busy) await next();
     if (!autoplay || gen !== autoplayGen) break;
     await sleep(autoplayPause());
@@ -1066,7 +1062,7 @@ function autoplayPause() {
   return lastPace.gapMs;
 }
 
-/** The best scores and the medals that follow them only advance on Space. */
+/** By hand, the best scores and the medals that follow them only advance on Space (autoplay runs through them). */
 function spaceOnly() {
   const { pos } = resolver.state;
   const nextType = resolver.steps[pos]?.type;

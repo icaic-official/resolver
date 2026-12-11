@@ -134,7 +134,8 @@ submissions file is loaded; **No reference scores** in the popup clears them.
 | Esc | stop autoplay |
 | M | music and sound effects / sound effects only / sound off (remembered by the browser), when Sound is on in the admin page |
 
-The best scores and the medals advance on Space only; autoplay stops before them.
+By hand, the best scores and the medals advance on Space only. Autoplay runs through them by itself: it
+pauses on each task's highlighted column, finds its best scorer, and after the last one shows the medals.
 
 The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
 reveal (see [Pacing](#pacing)).
