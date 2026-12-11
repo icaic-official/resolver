@@ -2,6 +2,7 @@ import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debu
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
 import * as fx from './fx.js';
+import { startRecording, stopRecording, isRecording } from './record.js';
 import { revealInfo, revealPace, batchPace, bestScanMs, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS, FOCUS_SCROLL_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1212,6 +1213,31 @@ function undo() {
   if (resolver.undo()) { fx.clear(); clockPos = null; manualTop = null; persist(); draw(); }
 }
 
+/** How long a recording goes on after the medals, while their confetti falls. */
+const RECORD_TAIL_MS = 8000;
+
+/**
+ * V: records the run as a video, from where the resolver stands to the medals on autoplay, with
+ * the music when the sound is on; V again stops it early. Nothing is drawn on the board to show
+ * that it records, since that would be recorded too: the tab's title says so instead.
+ */
+async function toggleRecording() {
+  if (isRecording()) { stopRecording(); return; }
+  try {
+    await startRecording({
+      audio: music.audioStream(),
+      name: [model.title, model.subtitle].filter(Boolean).join(' ').replace(/[^\p{L}\p{N}]+/gu, '-'),
+      onStop: (file) => { document.title = model.title; toast(`Saved ${file}`); },
+    });
+  } catch (err) {
+    if (err.name !== 'NotAllowedError') toast(`Cannot record: ${err.message}`);
+    return;
+  }
+  document.title = `● REC ${model.title}`;
+  await sleep(1000); // a moment of the board as it stands before it moves
+  if (!autoplay && !resolver.state.done) setAutoplay(true);
+}
+
 let autoplayGen = 0;
 async function setAutoplay(on) {
   autoplay = on;
@@ -1225,6 +1251,8 @@ async function setAutoplay(on) {
     await sleep(autoplayPause());
   }
   if (resolver.state.done && autoplay) { autoplay = false; draw(); }
+  // A recording of the run ends once the medals' confetti has fallen.
+  if (resolver.state.done && isRecording()) setTimeout(stopRecording, RECORD_TAIL_MS);
 }
 
 /**
@@ -1309,6 +1337,7 @@ function onKey(e) {
   else if (k === 'ArrowLeft' || k === 'Backspace' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); undo(); }
   else if (k === 'a' || k === 'A') setAutoplay(!autoplay);
   else if (k === 'f' || k === 'F') fastForward();
+  else if (k === 'v' || k === 'V') toggleRecording();
   else if (k === 'Escape') { if (autoplay) setAutoplay(false); }
   else if (k === 'r' || k === 'R') {
     if (Date.now() - resetArmed < 2000) {

@@ -133,6 +133,7 @@ submissions file is loaded; **No reference scores** in the popup clears them.
 | A | autoplay on/off |
 | R R | restart |
 | Esc | stop autoplay |
+| V | record a video of the run (see [Recording](#recording)); again to stop early |
 | M | music and sound effects / sound effects only / sound off (remembered by the browser), when Sound is on in the admin page |
 
 By hand, the best scores and the medals advance on Space only. Autoplay runs through them by itself: it
@@ -156,6 +157,16 @@ next step; a participant moving down takes its new place number before it slides
 outlined green and rows going down red while they move, here and in the whole-board stages.
 
 Progress is saved in the browser's `localStorage`, so an accidental reload resumes where you left off.
+
+### Recording
+
+**V** records the run as a video: the browser asks which tab to share (choose the resolver's own,
+which it offers first), and autoplay then runs from where the resolver stands to the medals. The
+music is recorded with it when Sound is on. The recording stops by itself 8 seconds after the medals,
+once their confetti has fallen, or on **V** again or when the sharing is stopped from the browser's bar,
+and the file downloads: an MP4 (H.264) in Chrome, Edge and Safari, a WebM where the browser cannot
+record MP4. The video is the size of the tab, so press **F11** for fullscreen first. Nothing on the
+board shows that it records; the tab's title starts with ● REC.
 
 ### Debug mode
 
