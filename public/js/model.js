@@ -149,10 +149,12 @@ function assignPlaces(rows, tied) {
   }
 }
 
-/** The place as shown on the board: "3", or "4-5" for a place shared by a tie. */
+/**
+ * The place as shown on the board: tied rows all show the first place of the range they share,
+ * so two rows tied after three others both show "4" and the row below them "6".
+ */
 export function formatPlace(row) {
-  if (row?.place == null) return '';
-  return row.placeEnd > row.place ? `${row.place}-${row.placeEnd}` : String(row.place);
+  return row?.place == null ? '' : String(row.place);
 }
 
 function parseLines(text) {

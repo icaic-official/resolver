@@ -301,9 +301,9 @@ and silence.
   are placed by their validation score, so those whose test total is `0` are ranked by their validation scores.
   That score is the sum of each task's best normalized `valScore` among the participant's flagged
   submissions of the whole contest, those after the freeze included (unflagged submissions do not count).
-  Only participants tied on both the test result and the validation score share the range of places they take
-  up between them, shown as `4-5` for two participants tied after three others (the next participant is then
-  6th). They are listed by the lower total time of those validation submissions, then by the earliest of
+  Only participants tied on both the test result and the validation score share a place, the first of the
+  range they take up between them: two participants tied after three others are both shown as `4` (the next
+  participant is then 6th). They are listed by the lower total time of those validation submissions, then by the earliest of
   them: whoever submitted first is listed higher.
 * **Medals** (rules 3.1): 4 gold, 4 silver and 4 bronze by final rank, i.e. places 1–4, 5–8 and 9–12.
   Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first

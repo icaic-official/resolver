@@ -340,7 +340,7 @@ test('ICAIC: excluded participants do not affect normalisation; ties on total an
   assert.equal(m.icaic.A.test.maxScore, 0.915);
   assert.equal(m.icaic.A.val.maxScore, 0.915);
   const final = icaicView(m, m.steps.length);
-  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place, r.placeEnd, formatPlace(r)]), [['X', 1, 2, '1-2'], ['Y', 1, 2, '1-2'], ['Z', 3, 3, '3']]);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place, r.placeEnd, formatPlace(r)]), [['X', 1, 2, '1'], ['Y', 1, 2, '1'], ['Z', 3, 3, '3']]);
 });
 
 test('ICAIC test stage: the test total takes precedence, ties (including a total of 0) are placed in validation order', () => {
@@ -433,7 +433,7 @@ test('medals follow contest rules 3.1: 4 gold, 4 silver, 4 bronze by place, ties
   const final = icaicView(m, m.steps.length);
   assert.equal(final.medals, true);
   assert.deepEqual(final.rows.map((r) => [formatPlace(r), r.medal?.key ?? null]), [
-    ['1', 'gold'], ['2', 'gold'], ['3', 'gold'], ['4-5', 'gold'], ['4-5', 'gold'], // five golds: the tie at the boundary
+    ['1', 'gold'], ['2', 'gold'], ['3', 'gold'], ['4', 'gold'], ['4', 'gold'], // five golds: the tie at the boundary
     ['6', 'silver'], ['7', 'silver'], ['8', 'silver'],
     ['9', 'bronze'], ['10', 'bronze'], ['11', 'bronze'], ['12', 'bronze'],
     ['13', null],

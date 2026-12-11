@@ -228,8 +228,8 @@ function layout() {
   const rowPad = 20; // the rows' own padding, left and right
   const w = main.clientWidth - parseFloat(mainStyle.paddingLeft) - parseFloat(mainStyle.paddingRight) - rowPad;
   const u = Math.min(rowH, w / 18);
-  // Wide enough for the longest range of places a tie can show, such as "10-45".
-  const placeChars = String(model.teams.length).length * 2 + 1;
+  // Wide enough for the last place.
+  const placeChars = String(model.teams.length).length;
   const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
   const total = Math.max(58, u * 2.8);
   const medalW = u * 0.8; // the medal blocks' column, empty until the medals are shown
