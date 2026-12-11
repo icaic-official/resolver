@@ -96,7 +96,12 @@ html, body {
   color: var(--clock); font-size: .82em; font-weight: 700;
   transition: text-shadow .25s;
 }
-/* While the clock counts to the time of the next submission (or down to zero), its face swells and
+/* Once the last submission is shown, the words Contest Over take the clock's place. */
+.clock-final { display: none; color: var(--text); letter-spacing: -.015em; animation: clock-final-in .5s ease-out; }
+.clock.final .clock-face, .clock.final .clock-text { display: none; }
+.clock.final .clock-final { display: block; }
+@keyframes clock-final-in { from { opacity: 0; } }
+/* While the clock counts to the time of the next submission, its face swells and
    its time glows. */
 .clock.ticking .clock-face { scale: 1.12; }
 .clock.ticking b { text-shadow: 0 0 .5em color-mix(in srgb, var(--clock) 70%, transparent); }
@@ -166,6 +171,17 @@ html, body {
   color: var(--nus-blue-bright);
   transition: background-color .28s, color .28s;
 }
+/* The place a climbing row started from: a copy that slides out to the left of the number
+   counting down, dimmer and smaller, and fades once the row has landed. */
+.place-ghost {
+  position: absolute; top: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; white-space: nowrap; pointer-events: none;
+  color: var(--nus-orange-soft);
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), opacity .4s, font-size .32s, color .32s;
+}
+.place-ghost.out { color: var(--muted); font-size: .8em; }
+.place-ghost.gone { opacity: 0; }
 .c-team {
   display: flex; align-items: center; gap: .4em; min-width: 0;
   padding: 0 .6em 0 .75em;

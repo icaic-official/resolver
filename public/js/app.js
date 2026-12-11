@@ -358,7 +358,7 @@ function draw(opts = {}) {
     ui.el.classList.toggle('awarded', Boolean(medal));
     if (medal) ui.el.style.setProperty('--award', medal.color); else ui.el.style.removeProperty('--award');
 
-    const placeText = placeOf.get(team.id) ?? '';
+    const placeText = climbPlace?.id === team.id && climbPlace.gen === animGen ? climbPlace.text : placeOf.get(team.id) ?? '';
     if (ui.place.textContent !== placeText) ui.place.textContent = placeText;
     // The total only exists once a team is ranked on its flagged (test) results.
     setNum(ui.total, r.totals ? formatScore(r.totals.score) : '');
@@ -431,8 +431,10 @@ function draw(opts = {}) {
   rowsEl.style.transform = `translateY(${-top * rowH}px)`;
 
   model.problems.forEach((p, j) => headProbEls[j]?.classList.toggle('col-hl', opts.colAlias === p.alias));
-  drawClock(cur);
-  drawStatus(cur);
+  // While a cell still pulses before its score shows, the header stays on the step before.
+  const hold = !!opts.content && opts.content.pos < cur.pos;
+  drawClock(cur, hold);
+  drawStatus(cur, hold);
   // The music follows the board: how far the resolver has come, whether a reveal or a best score
   // is selected and waiting, and the medals.
   music.scene({
@@ -456,20 +458,20 @@ function moveDirs(prev, cur) {
 /**
  * The phase shown in the middle of the header, with the data set under it, and the note and
  * the progress of the reveals for the bottom of the screen:
- *  Alphabetical Order → Pre-Scoreboard Freeze: Problem A (Unnormalised Validation Set) → … A + B …
+ *  Alphabetical Order → Pre-Scoreboard Freeze: Task A (Unnormalised Validation Set) → … A + B …
  *  (Normalised Validation Set) → the promotion (Normalised Test Set) → After Scoreboard Freeze
- *  (Normalised Test Set) → Best Score: Problem X while a task's best score is announced; the note
+ *  (Normalised Test Set) → Final Standings once the last submission is shown → Best Score: Task X while a task's best score is announced; the note
  *  at the bottom gives the reveals still to come, then that all are revealed, then the final standings.
  */
-function phaseInfo(cur) {
+function phaseInfo(cur, hold = false) {
   const { pos } = cur;
   const steps = resolver.steps;
-  const letters = (n) => model.problems.slice(0, n).map((p) => p.alias).join(' + ');
+  const tasks = (n) => `${n === 1 ? 'Task' : 'Tasks'} ${model.problems.slice(0, n).map((p) => p.alias).join(' + ')}`;
   if (pos === 0) return { phase: 'Alphabetical Order', set: '', note: '', progress: null };
   const step = steps[pos - 1];
   if (step.type === 'val') {
     return {
-      phase: `Pre-Scoreboard Freeze: Problem ${letters(step.shown)}`,
+      phase: `Pre-Scoreboard Freeze: ${tasks(step.shown)}`,
       set: `${step.raw ? 'Unnormalised' : 'Normalised'} Validation Set`,
       note: '',
       progress: null,
@@ -481,19 +483,19 @@ function phaseInfo(cur) {
   const progress = revealsTotal ? { done: revealsTotal - revealsLeft, total: revealsTotal } : null;
   const leftNote = revealsLeft ? `<b>${revealsLeft}</b> ${revealsLeft === 1 ? 'reveal' : 'reveals'} left` : '';
   if (step.type === 'promote') {
-    return { phase: `Pre-Scoreboard Freeze: Problem ${letters(model.problems.length)}`, set, note: leftNote, progress };
+    return { phase: `Pre-Scoreboard Freeze: ${tasks(model.problems.length)}`, set, note: leftNote, progress };
   }
   // The task whose best score is being announced takes the phase's place in the header.
   const best = selectedBest() || (step.type === 'best' ? step : null);
-  const phase = best ? `Best Score: Problem ${best.alias}` : 'After Scoreboard Freeze';
+  const phase = best ? `Best Score: Task ${best.alias}` : revealsLeft || hold ? 'After Scoreboard Freeze' : 'Final Standings';
   let note = leftNote;
   if (step.type === 'medals') note = 'Final standings';
   else if (!revealsLeft) note = 'All submissions revealed';
   return { phase, set, note, progress };
 }
 
-function drawStatus(cur) {
-  const { phase, set, note, progress } = phaseInfo(cur);
+function drawStatus(cur, hold = false) {
+  const { phase, set, note, progress } = phaseInfo(cur, hold);
   const el = $('phase');
   if (el.textContent !== phase) el.textContent = phase;
   // The phase stays on one line, in a smaller size when it is too long for the header, so the
@@ -768,29 +770,27 @@ function drawBadges(ui, aliases, popAlias) {
 /**
  * Contest time the board has reached: the freeze until submissions are revealed, then the time of
  * the latest revealed submission, and the end of the contest once the last one is revealed.
- * `lastMs` is the time of the last submission when the board has just gone past it to the end.
+ * `over` is set once nothing is left to reveal, when Contest Over takes the clock's place.
  */
 function boardTime(cur) {
   const steps = resolver.steps;
   // The reveal the clock has already counted down to counts as reached, before its score shows.
   const reached = clockPos === cur.pos && steps[cur.pos]?.type === 'reveal' ? cur.pos + 1 : cur.pos;
-  // Nothing left to reveal: the contest is over, so the best scores and the medals show zero.
+  // Nothing left to reveal: the contest is over, for the best scores and the medals too.
   const over = cur.medals || (!steps.slice(cur.pos).some((s) => s.type === 'reveal')
     && steps.slice(0, cur.pos).some((s) => s.type === 'promote'));
   for (let i = reached - 1; i >= 0; i--) {
     if (steps[i].type !== 'reveal') continue;
     const ms = Math.max(model.freezeMs, steps[i].timeMs);
-    return over ? { ms: model.durationMs, lastMs: ms } : { ms };
+    return over ? { ms: model.durationMs, over } : { ms };
   }
-  return { ms: over ? model.durationMs : model.freezeMs };
+  return over ? { ms: model.durationMs, over } : { ms: model.freezeMs };
 }
 
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
 // Before a submission is revealed the board goes to its participant (FOCUS_SCROLL_MS), and then
 // the clock counts down to that submission's time (CLOCK_STEP_MS, from pacing.js).
-const FOCUS_SCROLL_MS = 600;
-const CLOCK_END_HOLD_MS = 600; // on the last submission's time, before the run down to zero
-const CLOCK_END_MS = 1800;
+const FOCUS_SCROLL_MS = 400;
 let clockLeft = null; // time left that the clock shows, in ms
 let clockTarget = null; // time left it is counting to
 let clockDone = Promise.resolve(); // settles when the count to clockTarget is over
@@ -798,41 +798,36 @@ let clockAnim = 0;
 let clockPos = null; // position of the reveal the clock has counted down to, before it is revealed
 
 /**
- * Countdown clock: full with an hour or more left, empty at the end of the contest. Returns a
- * promise that settles when its count is over (or is replaced by another).
+ * Countdown clock: full with an hour or more left. Once the last submission is shown it gives
+ * way to the words Contest Over. Returns a promise that settles when its count is over (or
+ * is replaced by another). With `hold`, while a cell still pulses before its score shows, the
+ * clock stays as it is.
  */
-function drawClock(cur) {
+function drawClock(cur, hold = false) {
   const box = $('clock');
   if (!Number.isFinite(model.durationMs)) { box.classList.add('hidden'); return Promise.resolve(); }
   box.classList.remove('hidden');
-  const { ms, lastMs } = boardTime(cur);
+  if (hold) return clockDone;
+  const { ms, over } = boardTime(cur);
+  box.classList.toggle('final', !!over);
   const target = Math.max(0, model.durationMs - ms);
-  const instant = clockLeft == null || document.body.classList.contains('no-anim');
+  const instant = over || clockLeft == null || document.body.classList.contains('no-anim');
   if (!instant && target === clockTarget) return clockDone;
   clockTarget = target;
   const gen = ++clockAnim;
   if (instant || target === clockLeft) { box.classList.remove('ticking'); renderClock(target); return clockDone = Promise.resolve(); }
-  // Past the last submission the clock first counts to that submission's time, then runs down to zero.
-  const lastLeft = lastMs != null ? Math.max(0, model.durationMs - lastMs) : null;
-  const legs = lastLeft != null && clockLeft > lastLeft && lastLeft > target
-    ? [{ to: lastLeft, ms: CLOCK_STEP_MS, hold: CLOCK_END_HOLD_MS }, { to: target, ms: CLOCK_END_MS }]
-    : [{ to: target, ms: lastMs != null && clockLeft > target ? CLOCK_END_MS : CLOCK_STEP_MS }];
   return clockDone = (async () => {
-    for (const leg of legs) {
-      const from = clockLeft;
-      const t0 = performance.now();
-      box.classList.add('ticking');
-      for (;;) {
-        const now = await new Promise(requestAnimationFrame);
-        if (gen !== clockAnim) return;
-        const t = Math.min(1, (now - t0) / leg.ms);
-        renderClock(from + (leg.to - from) * (1 - (1 - t) ** 3));
-        if (t >= 1) break;
-      }
-      box.classList.remove('ticking');
-      if (leg.hold) await sleep(leg.hold);
+    const from = clockLeft;
+    const t0 = performance.now();
+    box.classList.add('ticking');
+    for (;;) {
+      const now = await new Promise(requestAnimationFrame);
       if (gen !== clockAnim) return;
+      const t = Math.min(1, (now - t0) / CLOCK_STEP_MS);
+      renderClock(from + (target - from) * (1 - (1 - t) ** 3));
+      if (t >= 1) break;
     }
+    box.classList.remove('ticking');
   })();
 }
 
@@ -981,9 +976,12 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
     root.setProperty('--move-ms', `${ms}ms`);
     root.setProperty('--move-ease', ease);
     draw({ ...shown, content: cur, places: prev, newPlaceIds, moving: act.teamId, scrollMs: ms, scrollEase: ease });
+    countPlace(act.teamId, prev, cur, rows, ms, gen);
     await sleep(ms + pace.settleMs);
     root.removeProperty('--move-ms');
     root.removeProperty('--move-ease');
+    climbPlace = null;
+    dropPlaceGhost(gen === animGen);
     if (gen !== animGen) return;
     // Stay on the moved row until the next step, rather than scrolling on to the next one.
     manualTop = currentTop();
@@ -993,6 +991,61 @@ async function animateReveal(act, prev, cur, gen, info, pace) {
   }
   // The score's pop plays to its end, however quick the step was.
   draw(shown);
+}
+
+/**
+ * The place number of a row on the move counts down (or up) with it: it changes each time the row
+ * passes another, as the music's notes do, and reads its new place as it lands. `climbPlace` is
+ * the number shown meanwhile, which draw() keeps to while that animation is the current one.
+ */
+let climbPlace = null;
+function countPlace(teamId, prev, cur, rows, ms, gen) {
+  const before = prev.rows.find((r) => r.team.id === teamId);
+  const after = cur.rows.find((r) => r.team.id === teamId);
+  if (before?.place == null || after?.place == null) return;
+  const el = rowEls.get(teamId).place;
+  climbPlace = { id: teamId, gen, text: formatPlace(before) };
+  showPlaceGhost(teamId, formatPlace(before));
+  for (let i = 0; i < rows; i++) {
+    const text = i === rows - 1 ? formatPlace(after)
+      : String(Math.round(before.place + (after.place - before.place) * (i + 1) / rows));
+    setTimeout(() => {
+      if (gen !== animGen || climbPlace?.id !== teamId) return;
+      climbPlace.text = text;
+      if (el.textContent !== text) el.textContent = text;
+    }, ms * bezierTimeAt(SLOT_EASE, (i + 0.5) / rows));
+  }
+}
+
+/**
+ * The place a row climbs from stays beside it: a copy of the number slides out to the left of the
+ * one counting down, into the medals' column, and fades away once the row has landed.
+ */
+let placeGhost = null;
+function showPlaceGhost(teamId, text) {
+  dropPlaceGhost(false);
+  const { el: row, place } = rowEls.get(teamId);
+  const medal = row.querySelector('.c-medal');
+  const g = document.createElement('div');
+  g.className = 'place-ghost';
+  g.textContent = text;
+  g.style.left = `${place.offsetLeft}px`;
+  g.style.width = `${place.offsetWidth}px`;
+  row.appendChild(g);
+  placeGhost = g;
+  // Over to the middle of the medals' column, from the place's own.
+  const dx = medal.offsetLeft + medal.offsetWidth / 2 - (place.offsetLeft + place.offsetWidth / 2);
+  g.getBoundingClientRect(); // the copy starts on the number itself
+  g.style.transform = `translateX(${dx}px)`;
+  g.classList.add('out');
+}
+function dropPlaceGhost(fade) {
+  const g = placeGhost;
+  if (!g) return;
+  placeGhost = null;
+  if (!fade) { g.remove(); return; }
+  g.classList.add('gone');
+  setTimeout(() => g.remove(), 500);
 }
 
 function fastForward() {
@@ -1017,12 +1070,8 @@ async function setAutoplay(on) {
   const gen = ++autoplayGen;
   draw(busy ? lastDrawOpts : {});
   while (autoplay && gen === autoplayGen && !resolver.state.done) {
-    if (!busy && spaceOnly()) {
-      autoplay = false;
-      draw();
-      toast(resolver.steps[resolver.state.pos].type === 'best' ? 'Press Space to reveal the best scores' : 'Press Space to reveal the medals');
-      break;
-    }
+    // Autoplay goes on through the best scores (a pause on each highlighted column, then its
+    // scan) and into the medals.
     if (!busy) await next();
     if (!autoplay || gen !== autoplayGen) break;
     await sleep(autoplayPause());
@@ -1041,7 +1090,7 @@ function autoplayPause() {
   return lastPace.gapMs;
 }
 
-/** The best scores and the medals that follow them only advance on Space. */
+/** By hand, the best scores and the medals that follow them only advance on Space (autoplay runs through them). */
 function spaceOnly() {
   const { pos } = resolver.state;
   const nextType = resolver.steps[pos]?.type;
@@ -1117,6 +1166,7 @@ function onKey(e) {
     if (Date.now() - resetArmed < 2000) {
       resetArmed = 0;
       animGen++;
+      dropPlaceGhost(false);
       busy = false;
       autoplay = false;
       autoplayGen++;

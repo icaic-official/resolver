@@ -116,8 +116,8 @@ submissions file is loaded; **No reference scores** in the popup clears them.
    The **Contest duration** drives the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission. On the press that
    goes to a submission the board first scrolls to its participant, and then the clock counts down to
-   the submission's time (0.8 seconds); once the last submission is revealed it runs down to zero, where it stays for the best
-   scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
+   the submission's time (0.3 seconds); once the last submission is revealed the clock disappears and the words
+   **Contest Over** take its place, for the best scores and the medals too. It is full with an hour or more left. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.
 2. Open the resolver (`index.html`) on the projector in the same browser and press **F11** for fullscreen.
@@ -134,13 +134,14 @@ submissions file is loaded; **No reference scores** in the popup clears them.
 | Esc | stop autoplay |
 | M | music and sound effects / sound effects only / sound off (remembered by the browser), when Sound is on in the admin page |
 
-The best scores and the medals advance on Space only; autoplay stops before them.
+By hand, the best scores and the medals advance on Space only. Autoplay runs through them by itself: it
+pauses on each task's highlighted column, finds its best scorer, and after the last one shows the medals.
 
 The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
 reveal (see [Pacing](#pacing)).
 
-The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Problem A,
-A + B, ...; After Scoreboard Freeze), under it the data set the board shows (Unnormalised Validation Set,
+The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Task A,
+Tasks A + B, ...; After Scoreboard Freeze; Final Standings once the last submission is shown), under it the data set the board shows (Unnormalised Validation Set,
 Normalised Validation Set or Normalised Test Set). Once the test scores are shown, the bottom of the screen
 has a bar that fills as the reveals go and, at its right, how many reveals are left (then the task whose best
 score is announced, and the final standings).
@@ -227,17 +228,18 @@ nobody is never above 0.3.
 
 Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
 shows the score. What follows the second press is paced by the excitement. The cell goes on pulsing before
-the score pops out, the longer the more exciting the reveal (not at all for a dull one, a third of a second
-for a climb of a few rows, most of a second for a landing on a gold place, 1.3 seconds at most), and the row
-then climbs the more slowly. In all: about a fifth of a second when nothing moves, around two thirds of a
-second for a small climb low on the board, 1.2 to 2 seconds for a short climb into the medals, and up to 5
+the score pops out, the longer the more exciting the reveal (not at all for a dull one, a tenth of a second
+for a climb of a few rows, half a second for a landing on a gold place, 0.9 seconds at most), and the row
+then climbs the more slowly. In all: about a tenth of a second when nothing moves, around a third of a
+second for a small climb low on the board, 1 to 2 seconds for a short climb into the medals, and up to 3
 seconds for a jump from the bottom of the board to the top (the slot-machine climb).
 
 The times grow with the square of the excitement, so only the reveals that matter take long. They are all
-scaled by `PACE` in `public/js/pacing.js` (0.6), set so that a run of 103 reveals spends about two and a half
-minutes on them, the presses not counted; raise it for a more leisurely show. Autoplay waits 1.2 seconds on
-each participant before revealing, then a fraction of a second after a dull reveal and up to 0.7 seconds after
-the biggest ones.
+scaled by `PACE` in `public/js/pacing.js` (0.4), set so that a run of 103 reveals finishes comfortably in
+seven minutes: about a minute of reveals and a little over another of going to the participants (0.4 seconds
+of scroll and 0.3 of the clock each), which leaves well over two seconds a reveal for its two presses. Raise
+it for a more leisurely show. Autoplay waits 1.2 seconds on each participant before revealing, then a
+fraction of a second after a dull reveal and up to half a second after the biggest ones.
 
 ### Music
 
