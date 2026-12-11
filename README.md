@@ -39,21 +39,20 @@ field or `null` counts as blank.
 | `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
 | `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
 | `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
-| `timeFromStart` | Yes | Time from contest start: `"HH:MM:SS"` (e.g. `"01:23:45"`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). |
-| `usedTimeMillis` | No | The submission time the ranking counts (rules 2.8), a whole number of milliseconds (e.g. `5025000`). Breaks ties on the total test score. Without it the submission's `timeFromStart` is counted instead (the admin page says so). |
+| `timeFromStart` | Yes | Time from contest start: `"HH:MM:SS"` (e.g. `"01:23:45"`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). It is also the submission time the ranking counts (rules 2.8), which breaks ties on the total test score. Other fields, such as `usedTimeMillis`, are ignored. |
 | `virtual` | No | `true` (or `1`/`"yes"`) for virtual participations (excluded). |
 
 Internally `runId` is the submission `id`, `chosen` is `flagged`, `privateScore` is `testScore`,
-`publicScore` is `valScore`, `timeFromStart` is `time` and `usedTimeMillis` is `usedMs`; the rest of this document uses the internal names.
+`publicScore` is `valScore`, `timeFromStart` is `time`; the rest of this document uses the internal names.
 
 Example:
 
 ```json
 [
-  { "runId": 1, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8125, "publicScore": 0.8400, "verdict": "OK", "timeFromStart": "00:24:10", "usedTimeMillis": 1450000 },
-  { "runId": 2, "login": "team02", "name": "Neural Owls", "problem": "A", "chosen": true, "privateScore": 0.9010, "publicScore": 0.8850, "verdict": "OK", "timeFromStart": "00:31:00", "usedTimeMillis": 1860000 },
-  { "runId": 3, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": false, "privateScore": 0.7900, "publicScore": 0.8600, "verdict": "OK", "timeFromStart": "03:02:00", "usedTimeMillis": 10920000 },
-  { "runId": 4, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8800, "publicScore": 0.8700, "verdict": "OK", "timeFromStart": "04:35:00", "usedTimeMillis": 16500000 }
+  { "runId": 1, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8125, "publicScore": 0.8400, "verdict": "OK", "timeFromStart": "00:24:10" },
+  { "runId": 2, "login": "team02", "name": "Neural Owls", "problem": "A", "chosen": true, "privateScore": 0.9010, "publicScore": 0.8850, "verdict": "OK", "timeFromStart": "00:31:00" },
+  { "runId": 3, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": false, "privateScore": 0.7900, "publicScore": 0.8600, "verdict": "OK", "timeFromStart": "03:02:00" },
+  { "runId": 4, "login": "team01", "name": "Gradient Descenders", "problem": "A", "chosen": true, "privateScore": 0.8800, "publicScore": 0.8700, "verdict": "OK", "timeFromStart": "04:35:00" }
 ]
 ```
 
@@ -180,13 +179,12 @@ show the best scores at the freeze, flagged or not, so the two can differ.)
 Every score in a task cell also has the raw one it was normalized from to its right, in smaller type: the
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
-In the test stages each result also has, in blue after its raw score, the `usedTimeMillis` of the submission it
-comes from (struck through when the score is `0` and that time is not counted, which is unless the participant's total is `0`), and a **Time (ms)** column after
-the Score has their sum: the total submission time that breaks ties on the score (`avg` and their average while
-results of the participant are still to be shown, as that is what ranks them until then).
+In the test stages each result also has, in blue after its raw score, the submission time (from the contest start) of the submission it
+comes from (struck through when the score is `0`, as that time is not counted), and a **Time (ms)** column after
+the Score has their average (`avg`): the submission time that breaks ties on the score.
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
-the current step: place, name, per task the score, its raw score, its `usedTimeMillis`, the validation score and
-its raw score, then the Val total, the Score and the total `usedTimeMillis`. **Copy all** in the header copies every row in the order of the board, under a line
+the current step: place, name, per task the score, its raw score, its submission time in ms, the validation score and
+its raw score, then the Val total, the Score, and the total and the average submission time in ms. **Copy all** in the header copies every row in the order of the board, under a line
 of column titles. The values are tab-separated, for pasting into a spreadsheet, and the numbers are at full
 precision rather than the 4 decimals on screen; a result still to be revealed is `?`.
 It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
@@ -313,16 +311,14 @@ and silence.
   receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.
 * Full IEEE 754 double precision is used for normalization, summation, ranking and medal boundaries; scores
   display to 4 decimal places.
-* Participants are ranked by higher full-precision total test score, then lower total submission time
-  (rules 2.8): the sum, across the tasks that beat the baseline, of the `usedTimeMillis` of the submission
-  the task score comes from. Other tasks contribute no time, and failed submissions add none.
-  `timeFromStart` only places a submission in the contest (before or after the freeze, the order of the
-  reveals); it is counted as the submission time only for a submission without `usedTimeMillis`.
+* Participants are ranked by higher full-precision total test score, then lower average submission time
+  (rules 2.8): the average, across the tasks that beat the baseline, of the time from the contest start
+  until the submission the task score comes from (`timeFromStart`). Other tasks contribute no time, and failed
+  submissions add none. The average, not the sum (as rule 2.8 has it), so that a participant with fewer tasks
+  counted is not favoured by the time they did not add.
 * Remaining ties share a rank, and the ranks they take up are skipped after them: two participants tied
   after five others are both shown as `6`, and the next participant is 8th. Participants whose test total
-  is `0` have no task that beats the baseline; they are ranked among themselves in the same way, by the lower
-  summed `usedTimeMillis` of the submissions behind their results on every task (the earliest chosen one of
-  each task, failed ones included), and share a rank only when that is the same too.
+  is `0` have no task that beats the baseline, so no time: they all share one rank.
   Nothing else breaks a tie. Participants sharing a rank are only listed in the order of their validation
   score: the sum of each task's best normalized `valScore` among the participant's flagged submissions of
   the whole contest, those after the freeze included (unflagged submissions do not count), then the lower
@@ -334,10 +330,8 @@ and silence.
 * While the results are being revealed, a participant's time depends on how much of them is shown:
   * no result on the board yet (`–` or `?` on every task): below the ranked participants, by their validation
     score (that of their flagged submissions, see above); the same validation score shares a place;
-  * some results still to be shown (a `?`, or a striped result that a later submission replaces): by the
-    total test score so far, then the **average** `usedTimeMillis` of the results counted so far, as their total
-    is still short of submissions;
-  * all results shown (solid cells): by the total test score, then the **total** `usedTimeMillis`.
+  * some or all results shown: by the total test score so far, then the **average** submission time of the
+    results counted so far.
 * Submissions still being judged, or after the contest end, are ignored.
 
 ## Layout

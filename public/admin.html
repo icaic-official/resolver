@@ -43,7 +43,7 @@
       <h2>Debug</h2>
       <label class="radio">
         <input id="debug" type="checkbox">
-        <span>Debug mode <small>(the resolver shows each participant's normalized validation score under every task and a validation total column, over the flagged submissions of the whole contest, those after the freeze included, the raw score beside every normalized one, and the usedTimeMillis of every test result with their total, with buttons to copy a row or all rows)</small></span>
+        <span>Debug mode <small>(the resolver shows each participant's normalized validation score under every task and a validation total column, over the flagged submissions of the whole contest, those after the freeze included, the raw score beside every normalized one, and the submission time of every test result with their average, with buttons to copy a row or all rows)</small></span>
       </label>
       <label class="radio">
         <input id="sound" type="checkbox">
@@ -104,7 +104,7 @@
         </label>
         <label class="choice" id="subNewRow">
           <input type="radio" name="subChoice" value="new">
-          <span><b>Upload a new file</b><small>A JSON array of objects with runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart, usedTimeMillis</small></span>
+          <span><b>Upload a new file</b><small>A JSON array of objects with runId, login, name, problem, chosen, privateScore, publicScore, verdict, timeFromStart</small></span>
         </label>
         <div id="subUpload" class="upload">
           <input id="submissionsFile" type="file" accept=".json,application/json" aria-label="Submissions JSON">

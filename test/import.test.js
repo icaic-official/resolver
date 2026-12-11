@@ -183,29 +183,16 @@ test('parseSubmissionsJson accepts native JSON numbers, booleans and nulls', () 
   ]));
   assert.equal(data.warnings.length, 0);
   assert.deepEqual(data.submissions, [
-    { id: 9, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: 0.75, valScore: 0, flagged: true, usedMs: 299500 },
+    { id: 9, participantId: 'u1', problem: 'A', timeMs: 300000, verdict: 'OK', testScore: 0.75, valScore: 0, flagged: true },
     { id: 10, participantId: 'u1', problem: 'A', timeMs: 360000, verdict: 'RE', testScore: null, valScore: null, flagged: false },
   ]);
   assert.deepEqual(data.participants, [{ id: 'u1', login: 'u1', name: 'One' }]);
 });
 
-test('parseSubmissionsJson reads usedTimeMillis as the submission time, a whole number of milliseconds', () => {
+test('parseSubmissionsJson ignores usedTimeMillis: the submission time of the ranking is timeFromStart (rules 2.8)', () => {
   const row = (extra) => ({ login: 'u1', problem: 'A', chosen: true, privateScore: 0.7, verdict: 'OK', timeFromStart: '00:10:00', ...extra });
-  const data = parseSubmissionsJson(JSON.stringify([
-    row({ usedTimeMillis: 123456 }),
-    row({ UsedTimeMillis: '0' }),
-    row({ usedTimeMillis: 12.5 }),
-    row({ usedTimeMillis: -3 }),
-    row({ usedTimeMillis: null }),
-    row({ chosen: false }),
-  ]));
-  assert.deepEqual(data.submissions.map((s) => s.usedMs), [123456, 0, undefined, undefined, undefined, undefined]);
-  assert.deepEqual(data.warnings, [
-    '2 submissions had a usedTimeMillis that is not a whole number of milliseconds (ignored: timeFromStart is used as the submission time for the ranking).',
-    '1 chosen submission had no usedTimeMillis (timeFromStart is used as the submission time for the ranking).',
-  ]);
-  // A file without the field at all still loads: the time from the contest start is counted.
-  const old = parseSubmissionsJson(JSON.stringify([row({})]));
-  assert.deepEqual(old.warnings, ['No usedTimeMillis field: timeFromStart is used as the submission time for the ranking.']);
-  assert.equal(buildModel(old, {}).teams[0].icaic.flagged.A[0].usedMs, 600000);
+  const data = parseSubmissionsJson(JSON.stringify([row({ usedTimeMillis: 123456 }), row({ usedTimeMillis: 'x' }), row({})]));
+  assert.deepEqual(data.warnings, []);
+  assert.ok(data.submissions.every((s) => !('usedMs' in s) && s.timeMs === 600000));
+  assert.equal(buildModel(data, {}).teams[0].icaic.flagged.A[0].timeMs, 600000);
 });

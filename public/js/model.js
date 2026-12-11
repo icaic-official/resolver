@@ -284,10 +284,8 @@ export function buildModel(data, settingsIn = {}) {
     team.active = true;
     team.subs[s.problem].push({
       id: s.id,
+      // The time from the contest start: also the submission time of the ranking (rules 2.8).
       timeMs: s.timeMs,
-      // The submission time of the ranking (rules 2.8), `usedTimeMillis` in the submissions file.
-      // Data without it falls back on the time from the contest start.
-      usedMs: num(s.usedMs) ?? s.timeMs,
       verdict: v,
       testScore: num(s.testScore),
       valScore: num(s.valScore),
@@ -413,15 +411,15 @@ function takeBetterRaw(f, held) {
 /**
  * Per-team ICAIC data:
  *  val[alias]     – best validation result before the freeze: { raw, x, norm, ms } or null
- *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, usedMs, frozen, score, raw, x },
- *                   usedMs being the submission time the ranking counts (timeMs places the
- *                   submission in the contest: before or after the freeze, the order of the reveals),
- *                   score the normalized test score (0 for a failed or unscored run), raw
+ *  flagged[alias] – flagged submissions in chronological order: { id, timeMs, frozen, score, raw, x },
+ *                   timeMs being the time from the contest start, which places the submission in
+ *                   the contest (before or after the freeze, the order of the reveals) and is the
+ *                   submission time the ranking counts (rules 2.8), score the normalized test score (0 for a failed or unscored run), raw
  *                   the test metric it comes from and x that metric as higher is better (both
  *                   null for such a run)
  *  pre[alias]     – standing from the flagged submissions before the freeze, the one with the
  *                   highest test score among them (see takesOver): { has, score, ms, raw, x }, ms
- *                   being the submission time (usedMs) of that submission and raw the best metric among the flagged submissions with that score, those
+ *                   being the submission time (timeMs) of that submission and raw the best metric among the flagged submissions with that score, those
  *                   after the freeze included (see takeBetterRaw)
  *  valAll[alias]  – best validation result among the flagged submissions of the whole contest,
  *                   those after the freeze included, normalized over all of them:
@@ -452,10 +450,10 @@ function icaicTeam(model, t) {
       const raw = valid && s.testScore != null ? s.testScore : null;
       const x = raw != null ? toHigherIsBetter(raw, cfg.direction) : null;
       const score = raw != null ? icaicNorm(cfg.test, x) : 0;
-      const f = { id: s.id, timeMs: s.timeMs, usedMs: s.usedMs, frozen: s.frozen, score, raw, x };
+      const f = { id: s.id, timeMs: s.timeMs, frozen: s.frozen, score, raw, x };
       list.push(f);
       if (s.frozen) continue;
-      if (takesOver(f, before)) before = { has: true, score, ms: s.usedMs, raw, x };
+      if (takesOver(f, before)) before = { has: true, score, ms: s.timeMs, raw, x };
       else takeBetterRaw(f, before);
     }
     val[p.alias] = best ? { ...best, norm: icaicNorm(cfg.val, best.x) } : null;
@@ -510,7 +508,7 @@ function buildIcaicSteps(model) {
     // is always shown, even when it scores 0. A skipped one with the same score and a better raw
     // metric only gives the result held that metric.
     if (!takesOver(f, before)) { takeBetterRaw(f, before); continue; }
-    const after = { has: true, score: f.score, ms: f.usedMs, raw: f.raw, x: f.x };
+    const after = { has: true, score: f.score, ms: f.timeMs, raw: f.raw, x: f.x };
     cur.set(k, after);
     steps.push({ type: 'reveal', teamId: team.id, alias, timeMs: f.timeMs, subId: f.id, before, after });
   }
@@ -536,15 +534,15 @@ function buildIcaicSteps(model) {
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place and placeEnd are the first and last place of the range the team shares with those it
  * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs, done, timeMs },
- * done saying that all the team's results are shown and final, timeMs being the time it is ranked by
- * (totalTimeMs when done, else the average over the results counted so far),
- * totalTimeMs being the summed submission time of the tasks that beat the baseline, or of every
- * task with a result when none beats it and the score is 0) is null until
+ * done saying that all the team's results are shown and final, timeMs being the time it is ranked by:
+ * the average of the submission times summed in totalTimeMs, over the results counted so far,
+ * totalTimeMs being the summed submission time of the tasks that beat the baseline, 0 when none
+ * does, so that every team on 0 ties) is null until
  * the team has a flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
  * raw being the metric the score was normalized from (null when there is none). A 'test' cell
- * also has `usedMs`, the submission time of the submission its score comes from (counted in
- * totalTimeMs when the score is above 0, or when the team's total is 0), and `final`: false while a submission still to be revealed replaces the result shown,
+ * also has `timeMs`, the submission time (from the contest start) of the submission its score comes from (counted in
+ * totalTimeMs when the score is above 0), and `final`: false while a submission still to be revealed replaces the result shown,
  * true once it is the one that counts.
  */
 export function icaicView(model, pos = 0, steps = model.steps) {
@@ -621,7 +619,7 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     .forEach((r, i) => { r.valIndex = i; });
   rows.forEach((r) => {
     r.best = bests.get(r.team.id) || [];
-    let score = 0, totalTimeMs = 0, allTimeMs = 0, counted = 0, results = 0, done = true;
+    let score = 0, totalTimeMs = 0, counted = 0, done = true;
     for (const p of problems) {
       const k = key(r.team.id, p.alias);
       const c = state.get(k);
@@ -629,31 +627,27 @@ export function icaicView(model, pos = 0, steps = model.steps) {
         r.promoted = true;
         score += c.score;
         if (c.score > 0 && c.ms != null) { totalTimeMs += c.ms; counted += 1; }
-        if (c.ms != null) { allTimeMs += c.ms; results += 1; }
         if (replaced.has(k)) done = false;
-        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, usedMs: c.ms ?? null, final: !replaced.has(k) };
+        r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, timeMs: c.ms ?? null, final: !replaced.has(k) };
       } else {
         r.cells[p.alias] = { kind: pending.has(k) ? 'pending' : 'none', score: null, raw: null };
         if (pending.has(k)) done = false;
       }
     }
     // IEEE 754 double precision with no intermediate rounding.
-    // A total of 0 has no task that beats the baseline, so no time by the rules: those teams are
-    // told apart by the time of the submissions behind their results instead, on every task.
-    // `done`: every result of the team is on the board and none is still to be replaced. Until
-    // then its total time is short of submissions and cannot be compared with a complete one, so
-    // the team is ranked by the average time of the results counted so far (`timeMs`).
+    // The team is ranked by the average time of the tasks that beat the baseline (`timeMs`), not
+    // their total: a total would favour a team with fewer such tasks, each missing one being time
+    // not added. The average also compares a team with results still to be shown (`done` false)
+    // fairly. A total of 0 has no task that beats the baseline, so no time (rules 2.8): all teams
+    // on 0 tie.
     if (r.promoted) {
-      const sum = score > 0 ? totalTimeMs : allTimeMs;
-      const n = score > 0 ? counted : results;
-      r.totals = { score, totalTimeMs: sum, done, timeMs: done || !n ? sum : sum / n };
+      r.totals = { score, totalTimeMs, done, timeMs: counted ? totalTimeMs / counted : 0 };
     }
   });
   // Contest rules 2.8: teams are ranked by higher full-precision total test score, then lower
-  // total submission time; remaining ties share a rank, and the ranks they take up are skipped
-  // after them (two teams on rank 6 are followed by rank 8). Those on 0 are ranked the same
-  // way, by the summed time of the submissions behind their results. A team with results
-  // still to be shown is ranked by its average submission time instead of the total (see `done`).
+  // average submission time of the tasks that beat the baseline; remaining ties share a rank,
+  // and the ranks they take up are skipped after them (two teams on rank 6 are followed by rank
+  // 8). Those on 0 have no task that beats the baseline, so no time: they all tie.
   // Teams sharing a rank are listed in validation order. Those without a result on the board are
   // below the ranked ones and go by their validation score, sharing a rank when it is the same.
   const cmpTest = (a, b) => {
@@ -723,14 +717,14 @@ export class StagedResolver {
 
 /**
  * Debug mode's copy of the board: the column titles of debugRow(). Per task, the cell's own score,
- * the raw one behind it and the submission time (usedTimeMillis) of that submission, then the
+ * the raw one behind it and the submission time (ms from the contest start) of that submission, then the
  * validation score of the flagged submissions and its raw one. After the score, the total
- * submission time that breaks ties on it.
+ * submission time and its average, which breaks ties on it.
  */
 export function debugHeader(model) {
   return ['Place', CONTEST_TYPES[model.contestType]?.participant || 'Participant',
-    ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} usedTimeMillis`, `${p.alias} val`, `${p.alias} val raw`]),
-    'Val total', 'Score', 'Total usedTimeMillis'];
+    ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} time (ms)`, `${p.alias} val`, `${p.alias} val raw`]),
+    'Val total', 'Score', 'Total time (ms)', 'Avg time (ms)'];
 }
 
 /**
@@ -747,9 +741,9 @@ export function debugRow(model, row) {
     const v = icaic.valAll[p.alias];
     const scored = c.kind === 'val' || c.kind === 'test';
     out.push(c.kind === 'pending' ? '?' : scored ? n(c.score) : '', scored || c.kind === 'val-raw' ? n(c.raw) : '',
-      c.kind === 'test' ? n(c.usedMs) : '', n(v?.norm), n(v?.raw));
+      c.kind === 'test' ? n(c.timeMs) : '', n(v?.norm), n(v?.raw));
   }
-  out.push(n(icaic.valTotal), n(row.totals?.score), n(row.totals?.totalTimeMs));
+  out.push(n(icaic.valTotal), n(row.totals?.score), n(row.totals?.totalTimeMs), n(row.totals?.timeMs));
   return out;
 }
 

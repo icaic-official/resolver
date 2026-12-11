@@ -1,4 +1,4 @@
-import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
+import { buildModel, StagedResolver, formatScore, formatPlace, formatTimeMs, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
 import * as fx from './fx.js';
@@ -83,7 +83,7 @@ async function init() {
   });
 }
 
-/** Shows or hides the debug columns (validation score and submission time per task, validation total, total submission time). */
+/** Shows or hides the debug columns (validation score and submission time per task, validation total, average submission time). */
 function applyDebug() {
   document.body.classList.toggle('debug', Boolean(settings.debug));
   layout();
@@ -237,7 +237,7 @@ function layout() {
   const total = Math.max(58, u * 2.8);
   const medalW = u * 0.8; // the medal blocks' column, empty until the medals are shown
   const teamMin = Math.max(u * 4, w * 0.2);
-  // Debug mode's two columns: the validation total before the score, the total submission time after it.
+  // Debug mode's two columns: the validation total before the score, the average submission time after it.
   const valTotal = settings.debug ? total : 0;
   const timeTotal = settings.debug ? total * 0.7 : 0;
   // Debug cells are wider, for the validation score under the cell's own, the raw value beside
@@ -295,12 +295,12 @@ function rawChars() {
   return n;
 }
 
-/** Length of the longest submission time (usedTimeMillis) that debug mode can show in a task cell. */
+/** Length of the longest submission time (from the contest start) that debug mode can show in a task cell. */
 function timeChars() {
   let n = 1;
   for (const team of model.teams) {
     for (const p of model.problems) {
-      for (const f of team.icaic.flagged[p.alias]) if (f.usedMs != null) n = Math.max(n, String(f.usedMs).length);
+      for (const f of team.icaic.flagged[p.alias]) n = Math.max(n, formatTimeMs(f.timeMs).length);
     }
   }
   return n;
@@ -394,15 +394,12 @@ function draw(opts = {}) {
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
     const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
     if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
-    // Debug: the submission time behind the place. The total, the sum of the times shown in the
-    // task cells that count, or their average while results of the participant are still to be shown.
-    const timeText = !settings.debug || !r.totals ? '' : r.totals.done ? String(r.totals.totalTimeMs) : `avg ${Math.round(r.totals.timeMs)}`;
+    // Debug: the submission time behind the place, the average of the times shown in the task
+    // cells that count.
+    const timeText = !settings.debug || !r.totals || !(r.totals.score > 0) ? '' : `avg ${formatTimeMs(r.totals.timeMs)}`;
     if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
-    const timeTip = !timeText ? '' : !r.totals.done
-      ? 'Average submission time of the results counted so far: results are still to be shown, so the total is not used yet'
-      : r.totals.score > 0
-      ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed'
-      : 'Total submission time: no task beats the baseline, so the usedTimeMillis of every task with a result, summed';
+    const timeTip = !timeText ? '' : `Average submission time: the time from the contest start of the tasks that beat the baseline, averaged${r.totals.done
+      ? '' : ' over the results shown so far'} (${Math.round(r.totals.timeMs)} ms; total ${r.totals.totalTimeMs} ms)`;
     if (ui.time.title !== timeTip) ui.time.title = timeTip;
 
     model.problems.forEach((p, j) => {
@@ -436,12 +433,12 @@ function draw(opts = {}) {
       if (cell.className !== cls) cell.className = cls;
       setNum(m, main);
       // Debug: the raw score beside the cell's normalized one, then for a test result the submission
-      // time (usedTimeMillis) of the submission it comes from, dimmed when the score is 0 and the
-      // time is not counted (it is when the participant's total is 0); and under them the task's validation score among its flagged
+      // time (from the contest start) of the submission it comes from, dimmed when the score is 0 and the
+      // time is not counted; and under them the task's validation score among its flagged
       // submissions, those after the freeze included, whatever the stage shows: normalized, then raw.
       const [, mr, s, sr, t] = cell.children;
-      const used = settings.debug && c.kind === 'test' && c.usedMs != null ? String(c.usedMs) : '';
-      const counted = used && (c.score > 0 || !(r.totals?.score > 0));
+      const used = settings.debug && c.kind === 'test' && c.timeMs != null ? formatTimeMs(c.timeMs) : '';
+      const counted = used && c.score > 0;
       if (t.textContent !== used) t.textContent = used;
       t.classList.toggle('uncounted', Boolean(used) && !counted);
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;
@@ -453,7 +450,7 @@ function draw(opts = {}) {
       if (sr.textContent !== subRaw) sr.textContent = subRaw;
       const tips = [];
       if (shownRaw) tips.push(`${c.kind === 'test' ? 'Test' : 'Validation at the freeze'}: normalized ${main}, raw ${shownRaw}`);
-      if (used) tips.push(`usedTimeMillis ${used}${counted ? '' : ' (not counted: the task does not beat the baseline)'}`);
+      if (used) tips.push(`Submitted at ${used}${counted ? '' : ' (not counted: the task does not beat the baseline)'}`);
       if (v) tips.push(`Validation, best flagged submission: normalized ${formatScore(v.norm)}, raw ${subRaw}`);
       const tip = tips.join('\n');
       if (cell.title !== tip) cell.title = tip;
