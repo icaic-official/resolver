@@ -95,7 +95,7 @@ test('the synthetic contests run in a few minutes, most reveals in one press', (
     assert.equal(run.quick + run.held, reveals);
     assert.ok(run.held > 0 && run.quick > run.held, `${type}: ${run.quick} quick, ${run.held} held`);
     assert.equal(run.totalMs, run.stagesMs + run.revealsMs);
-    assert.ok(run.revealsMs / reveals < 3000, `${type}: under 3 s a reveal on average`);
+    assert.ok(run.revealsMs / reveals < 4000, `${type}: under 4 s a reveal on average, the clock's count included`);
     assert.ok(run.stagesMs < 60000, `${type}: the whole-board stages take under a minute`);
   }
 });

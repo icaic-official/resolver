@@ -75,6 +75,9 @@ export function revealMs(pace) {
   return pace.selectMs + pace.scoreMs + pace.placesMs + pace.moveMs + pace.settleMs;
 }
 
+/** How long the clock takes to count down to the next submission's time, before the board goes to it. */
+export const CLOCK_STEP_MS = 800;
+
 /** How long the rows of a whole-board stage hang lifted before they move. */
 export const LIFT_MS = 250;
 
@@ -110,6 +113,7 @@ export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200
   const maxScroll = Math.max(0, n - visible);
   let stagesMs = 0, revealsMs = 0, quick = 0, held = 0;
   let prev = icaicView(model, 0);
+  let clockMs = model.freezeMs;
   model.steps.forEach((step, i) => {
     const cur = icaicView(model, i + 1);
     if (step.type === 'val' || step.type === 'promote') {
@@ -118,6 +122,10 @@ export function estimateRun(model, { visible = ROWS_ON_SCREEN, autoplayMs = 1200
     } else if (step.type === 'reveal') {
       const pace = revealPace(revealInfo(step, prev, cur), undefined, autoplayMs);
       revealsMs += revealMs(pace) + pace.holdMs + pace.gapMs;
+      // The clock counts down to the submission's time first, when it shows and the time moves on.
+      const ms = Math.max(model.freezeMs, step.timeMs);
+      if (Number.isFinite(model.durationMs) && ms !== clockMs) revealsMs += CLOCK_STEP_MS;
+      clockMs = ms;
       if (pace.hold) held++; else quick++;
     }
     prev = cur;

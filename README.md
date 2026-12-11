@@ -105,8 +105,9 @@ submissions file is loaded; **Remove** clears them.
    **Title** and **Subtitle** fields override them. The name column reads "Participant" or "Team" to match.
    Data is parsed and cached locally in your browser—nothing is sent to a server.
    Set the **Contest duration** (`HH:MM:SS`, `HH:MM`, or minutes) to show the **Time Left** clock in the
-   resolver's header: it follows the contest time of the latest revealed submission, counting quickly from one
-   to the next, and once the last submission is revealed it runs down to zero, where it stays for the best
+   resolver's header: it follows the contest time of the latest revealed submission. Before each reveal it
+   counts down to the next submission's time (0.8 seconds), and only then does the board go to that
+   submission; once the last submission is revealed it runs down to zero, where it stays for the best
    scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.

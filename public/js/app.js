@@ -1,7 +1,7 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
-import { revealInfo, revealPace, batchPace, ROWS_ON_SCREEN, LIFT_MS } from './pacing.js';
+import { revealInfo, revealPace, batchPace, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -762,10 +762,12 @@ function drawBadges(ui, aliases, popAlias) {
  */
 function boardTime(cur) {
   const steps = resolver.steps;
+  // The reveal the clock has already counted down to counts as reached, before its score shows.
+  const reached = clockPos === cur.pos && steps[cur.pos]?.type === 'reveal' ? cur.pos + 1 : cur.pos;
   // Nothing left to reveal: the contest is over, so the best scores and the medals show zero.
   const over = cur.medals || (!steps.slice(cur.pos).some((s) => s.type === 'reveal')
     && steps.slice(0, cur.pos).some((s) => s.type === 'promote'));
-  for (let i = cur.pos - 1; i >= 0; i--) {
+  for (let i = reached - 1; i >= 0; i--) {
     if (steps[i].type !== 'reveal') continue;
     const ms = Math.max(model.freezeMs, steps[i].timeMs);
     return over ? { ms: model.durationMs, lastMs: ms } : { ms };
@@ -774,31 +776,37 @@ function boardTime(cur) {
 }
 
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
-const CLOCK_STEP_MS = 800; // to the next submission
+// Before a submission is revealed it counts down to that submission's time (CLOCK_STEP_MS, from
+// pacing.js), and only then does the board go to it.
 const CLOCK_END_HOLD_MS = 600; // on the last submission's time, before the run down to zero
 const CLOCK_END_MS = 1800;
 let clockLeft = null; // time left that the clock shows, in ms
 let clockTarget = null; // time left it is counting to
+let clockDone = Promise.resolve(); // settles when the count to clockTarget is over
 let clockAnim = 0;
+let clockPos = null; // position of the reveal the clock has counted down to, before it is revealed
 
-/** Countdown clock: full with an hour or more left, empty at the end of the contest. */
+/**
+ * Countdown clock: full with an hour or more left, empty at the end of the contest. Returns a
+ * promise that settles when its count is over (or is replaced by another).
+ */
 function drawClock(cur) {
   const box = $('clock');
-  if (!Number.isFinite(model.durationMs)) { box.classList.add('hidden'); return; }
+  if (!Number.isFinite(model.durationMs)) { box.classList.add('hidden'); return Promise.resolve(); }
   box.classList.remove('hidden');
   const { ms, lastMs } = boardTime(cur);
   const target = Math.max(0, model.durationMs - ms);
   const instant = clockLeft == null || document.body.classList.contains('no-anim');
-  if (!instant && target === clockTarget) return;
+  if (!instant && target === clockTarget) return clockDone;
   clockTarget = target;
   const gen = ++clockAnim;
-  if (instant || target === clockLeft) { box.classList.remove('ticking'); renderClock(target); return; }
+  if (instant || target === clockLeft) { box.classList.remove('ticking'); renderClock(target); return clockDone = Promise.resolve(); }
   // Past the last submission the clock first counts to that submission's time, then runs down to zero.
   const lastLeft = lastMs != null ? Math.max(0, model.durationMs - lastMs) : null;
   const legs = lastLeft != null && clockLeft > lastLeft && lastLeft > target
     ? [{ to: lastLeft, ms: CLOCK_STEP_MS, hold: CLOCK_END_HOLD_MS }, { to: target, ms: CLOCK_END_MS }]
     : [{ to: target, ms: lastMs != null && clockLeft > target ? CLOCK_END_MS : CLOCK_STEP_MS }];
-  (async () => {
+  return clockDone = (async () => {
     for (const leg of legs) {
       const from = clockLeft;
       const t0 = performance.now();
@@ -875,6 +883,15 @@ async function next() {
     const after = resolver.view(pos + 1);
     info = revealInfo(upcoming, prev, after);
     pace = lastPace = revealPace(info, droppedIds(prev, after).size > 0, msSetting(settings.autoplayMs, 1200));
+  }
+  if (upcoming?.type === 'reveal' && !selectedReveal() && clockPos !== pos) {
+    // The clock counts down to the submission's time before the board goes to it.
+    clockPos = pos;
+    busy = true;
+    gen = ++animGen;
+    await drawClock(prev);
+    if (gen !== animGen) return;
+    busy = false;
   }
   if ((upcoming?.type === 'reveal' && !selectedReveal()) || (upcoming?.type === 'best' && !selectedBest())) {
     selectedPos = pos;
@@ -974,8 +991,10 @@ function fastForward() {
 
 function undo() {
   if (busy) return;
-  if (selectedReveal() || selectedBest()) { selectedPos = null; manualTop = null; draw(); return; }
-  if (resolver.undo()) { manualTop = null; persist(); draw(); }
+  if (selectedReveal() || selectedBest() || clockPos === resolver.state.pos) {
+    selectedPos = clockPos = null; manualTop = null; draw(); return;
+  }
+  if (resolver.undo()) { clockPos = null; manualTop = null; persist(); draw(); }
 }
 
 let autoplayGen = 0;
@@ -1089,7 +1108,7 @@ function onKey(e) {
       music.cancel();
       resolver.reset();
       manualTop = null;
-      selectedPos = null;
+      selectedPos = clockPos = null;
       persist();
       draw();
     } else resetArmed = Date.now();
