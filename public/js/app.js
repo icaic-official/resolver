@@ -788,7 +788,7 @@ function boardTime(cur) {
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
 // Before a submission is revealed the board goes to its participant (FOCUS_SCROLL_MS), and then
 // the clock counts down to that submission's time (CLOCK_STEP_MS, from pacing.js).
-const FOCUS_SCROLL_MS = 600;
+const FOCUS_SCROLL_MS = 400;
 const CLOCK_END_HOLD_MS = 600; // on the last submission's time, before the run down to zero
 const CLOCK_END_MS = 1800;
 let clockLeft = null; // time left that the clock shows, in ms

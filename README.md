@@ -116,7 +116,7 @@ submissions file is loaded; **No reference scores** in the popup clears them.
    The **Contest duration** drives the **Time Left** clock in the
    resolver's header: it follows the contest time of the latest revealed submission. On the press that
    goes to a submission the board first scrolls to its participant, and then the clock counts down to
-   the submission's time (0.8 seconds); once the last submission is revealed it runs down to zero, where it stays for the best
+   the submission's time (0.3 seconds); once the last submission is revealed it runs down to zero, where it stays for the best
    scores and the medals. It is full with an hour or more left and empty at the end of the contest. Its colour goes from green (an hour or more left)
    through orange (30 minutes) to red (15 minutes), and it flashes red in the last 15 minutes.
    Submissions after the end are dropped.
@@ -227,17 +227,18 @@ nobody is never above 0.3.
 
 Every reveal still takes two presses: the first moves to the participant, whose cell pulses, and the second
 shows the score. What follows the second press is paced by the excitement. The cell goes on pulsing before
-the score pops out, the longer the more exciting the reveal (not at all for a dull one, a third of a second
-for a climb of a few rows, most of a second for a landing on a gold place, 1.3 seconds at most), and the row
-then climbs the more slowly. In all: about a fifth of a second when nothing moves, around two thirds of a
-second for a small climb low on the board, 1.2 to 2 seconds for a short climb into the medals, and up to 5
+the score pops out, the longer the more exciting the reveal (not at all for a dull one, a tenth of a second
+for a climb of a few rows, half a second for a landing on a gold place, 0.9 seconds at most), and the row
+then climbs the more slowly. In all: about a tenth of a second when nothing moves, around a third of a
+second for a small climb low on the board, 1 to 2 seconds for a short climb into the medals, and up to 3
 seconds for a jump from the bottom of the board to the top (the slot-machine climb).
 
 The times grow with the square of the excitement, so only the reveals that matter take long. They are all
-scaled by `PACE` in `public/js/pacing.js` (0.6), set so that a run of 103 reveals spends about two and a half
-minutes on them, the presses not counted; raise it for a more leisurely show. Autoplay waits 1.2 seconds on
-each participant before revealing, then a fraction of a second after a dull reveal and up to 0.7 seconds after
-the biggest ones.
+scaled by `PACE` in `public/js/pacing.js` (0.4), set so that a run of 103 reveals finishes comfortably in
+seven minutes: about a minute of reveals and a little over another of going to the participants (0.4 seconds
+of scroll and 0.3 of the clock each), which leaves well over two seconds a reveal for its two presses. Raise
+it for a more leisurely show. Autoplay waits 1.2 seconds on each participant before revealing, then a
+fraction of a second after a dull reveal and up to half a second after the biggest ones.
 
 ### Music
 

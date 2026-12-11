@@ -41,16 +41,16 @@ test('the pace follows the excitement', () => {
   const quick = revealPace({ e: 0.1, rows: 1 });
   const big = revealPace({ e: 1, rows: 20 });
   for (const k of ['suspenseMs', 'scoreMs', 'placesMs', 'moveMs', 'settleMs', 'gapMs']) assert.ok(quick[k] < big[k], k);
-  assert.ok(revealMs(quick) < 2000);
-  // Full excitement is the slot-machine climb: longer the further the row goes, 5 s at most.
-  assert.equal(revealPace({ e: 1, rows: 1 }).moveMs, 1200 * PACE);
-  assert.equal(big.moveMs, (800 + 20 * 170) * PACE);
-  assert.equal(revealPace({ e: 1, rows: 60 }).moveMs, 5000 * PACE);
+  assert.ok(revealMs(quick) < 500);
+  // Full excitement is the slot-machine climb: longer the further the row goes, 4 s at most.
+  assert.equal(revealPace({ e: 1, rows: 1 }).moveMs, 1000 * PACE);
+  assert.equal(big.moveMs, (650 + 20 * 135) * PACE);
+  assert.equal(revealPace({ e: 1, rows: 60 }).moveMs, 4000 * PACE);
   // Nothing moves: no wait for the row, and no place numbers when nobody drops.
   const still = revealPace({ e: 0, rows: 0 });
   assert.deepEqual([still.suspenseMs, still.scoreMs, still.placesMs, still.moveMs], [0, 0, 0, 0]);
   assert.equal(big.suspenseMs, 2200 * PACE);
-  assert.ok(revealMs(still) < 1000);
+  assert.ok(revealMs(still) < 200);
   assert.equal(revealPace({ e: 0.6, rows: 2 }, false).placesMs, 0);
   // Autoplay pauses a fraction of its pause after a dull reveal, all of it after the biggest.
   assert.equal(revealPace({ e: 0, rows: 0 }, false, 1000).gapMs, 150 * PACE);
