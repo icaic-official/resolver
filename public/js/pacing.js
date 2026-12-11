@@ -1,6 +1,6 @@
 // How long the resolver's steps take (shared by the presentation screen, the admin page's
-// estimate and the tests). A reveal is paced by how exciting it is: one that changes little is
-// over quickly, one that jumps far or lands near the top takes its time.
+// estimate and the tests). Every reveal pops its score in the same time and its row climbs at the
+// same speed, so a long jump takes longer than a short one.
 import { icaicView, MEDALS } from './model.js';
 import { jumpTension } from './music.js';
 
@@ -37,41 +37,40 @@ export function revealInfo(step, prev, cur) {
 }
 
 /**
- * Scale of every reveal's timings, set so that the longest run planned, 103 reveals, finishes
- * comfortably in seven minutes: about a minute of reveals and a little over another of going to
- * the participants, which leaves the two presses of a reveal well over two seconds between them.
- * 1 is the unhurried pace.
- */
-export const PACE = 0.4;
-
-/**
- * Timings of a reveal, in ms, from its excitement `e`, the rows it climbs and whether anyone's
- * place number gets worse (`dropped`):
+ * Timings of a reveal, in ms. Every reveal takes the same time to pop its score, and its row
+ * climbs at the same steady speed, so that only the climb's length tells a long jump from a
+ * short one:
  *  suspenseMs – the cell goes on pulsing after the second press, before the score pops out
  *  scoreMs  – the new score on its own, before anything moves
  *  placesMs – the overtaken rows' new place numbers, before they slide down
- *  moveMs   – the row's climb, longer the further it goes
  *  settleMs – after the row has landed (or after the score, when nothing moves)
- *  gapMs    – autoplay's pause before the next step
+ * They are set so that the longest run planned, 103 reveals, finishes comfortably in seven
+ * minutes: under a minute of pops and climbs and a little over another of going to the
+ * participants, which leaves the two presses of a reveal over a second each.
+ */
+export const REVEAL_MS = { suspenseMs: 180, scoreMs: 220, placesMs: 110, settleMs: 70, stillMs: 130 };
+/** Time a climbing row takes to pass one row, whatever the jump. */
+export const ROW_MS = 32;
+/** The shortest climb, so that a jump of a place or two is still seen to move. */
+export const MIN_MOVE_MS = 160;
+
+/**
+ * Timings of a reveal, in ms, from the rows it climbs and whether anyone's place number gets
+ * worse (`dropped`): REVEAL_MS's, with
+ *  moveMs – the row's climb, ROW_MS a row
+ *  gapMs  – autoplay's pause before the next step, which grows with the square of the
+ *           excitement `e`: 6% of `autoplayMs` after a dull reveal, 40% after the biggest
  * The reveal starts on the second press (autoplay waits `autoplayMs` on the participant first).
- * They grow with the square of the excitement, so that only the reveals that matter take long;
- * at full excitement they are the slowest, and `autoplayMs` is autoplay's pause at that pace.
- * All of them are then scaled by PACE.
  */
 export function revealPace({ e, rows }, dropped = rows > 0, autoplayMs = 1200) {
-  const t = e * e;
-  const ms = (x) => Math.round(x * PACE);
-  const moveMs = rows
-    ? Math.min(4000, Math.max(lerp(350, 1000, t), lerp(350, 650, t) + rows * lerp(40, 135, t)))
-    : 0;
   return {
     e,
-    suspenseMs: ms(lerp(0, 2200, t * e)), // the cube: long only for the biggest
-    scoreMs: rows ? ms(lerp(140, 550, t)) : 0,
-    placesMs: rows && dropped ? ms(lerp(120, 650, t)) : 0,
-    moveMs: ms(moveMs),
-    settleMs: ms(rows ? lerp(80, 150, t) : lerp(240, 350, e / 0.3)),
-    gapMs: ms(autoplayMs * lerp(0.15, 1, t)),
+    suspenseMs: REVEAL_MS.suspenseMs,
+    scoreMs: rows ? REVEAL_MS.scoreMs : 0,
+    placesMs: rows && dropped ? REVEAL_MS.placesMs : 0,
+    moveMs: rows ? Math.max(MIN_MOVE_MS, rows * ROW_MS) : 0,
+    settleMs: rows ? REVEAL_MS.settleMs : REVEAL_MS.stillMs,
+    gapMs: Math.round(autoplayMs * lerp(0.15, 1, e * e) * 0.4),
   };
 }
 
