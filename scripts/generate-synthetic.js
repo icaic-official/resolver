@@ -48,10 +48,6 @@ const FIRST = ['Aiko', 'Minh', 'Priya', 'Lucas', 'Sofia', 'Haruto', 'Ji-woo', 'A
 const LAST = ['Tanaka', 'Nguyen', 'Sharma', 'Oliveira', 'Rossi', 'Sato', 'Kim', 'Patel', 'Chen', 'Silva', 'Rahman',
   'García', 'Tran', 'Watanabe', 'Okafor', 'Zhang', 'Fernández', 'Abenov', 'Aziz', 'López', 'Park', 'Haddad', 'Martin',
   'Iyer', 'Suzuki', 'Weber', 'Gupta', 'Pham', 'Karimi', 'Yamamoto', 'Ali', 'Petrov', 'Le', 'Yılmaz', 'Das', 'Mori'];
-const UNIVERSITIES = ['National University of Singapore', 'University of Tokyo', 'Seoul National University',
-  'Tsinghua University', 'University of Melbourne', 'IIT Bombay', 'Nanyang Technological University', 'KAIST',
-  'Peking University', 'University of Hong Kong', 'Vietnam National University', 'Universiti Malaya',
-  'Chulalongkorn University', 'University of São Paulo', 'Nazarbayev University', 'Bilkent University'];
 const TEAMS = [
   ['sg', 'Merlion Neural'], ['jp', 'Sakura Gradients'], ['cn', 'Jade Transformers'], ['kr', 'Hanok Heads'],
   ['in', 'Monsoon Models'], ['vn', 'Lotus Latents'], ['my', 'Petronas Pixels'], ['th', 'Elephant Embeddings'],
@@ -74,12 +70,8 @@ function participantsFor(contest, rand) {
     let name;
     do name = `${FIRST[Math.floor(rand() * FIRST.length)]} ${LAST[Math.floor(rand() * LAST.length)]}`; while (used.has(name));
     used.add(name);
-    return {
-      login: `ind${pad(i + 1)}`,
-      name,
-      university: UNIVERSITIES[Math.floor(rand() * UNIVERSITIES.length)],
-      skill: rand() ** 0.6,
-    };
+    rand(); // formerly the university draw; kept so the names and scores stay as they were
+    return { login: `ind${pad(i + 1)}`, name, skill: rand() ** 0.6 };
   });
 }
 
@@ -100,7 +92,7 @@ function generate(contest, seed) {
       const scored = [];
       times.forEach((t, k) => {
         if (rand() < 0.1) {
-          raw.push({ login: p.login, name: p.name, university: p.university, problem: task.alias, t, verdict: ['RE', 'TL', 'ML', 'WA'][Math.floor(rand() * 4)] });
+          raw.push({ login: p.login, name: p.name, problem: task.alias, t, verdict: ['RE', 'TL', 'ML', 'WA'][Math.floor(rand() * 4)] });
           return;
         }
         const progress = 0.35 + 0.65 * ((k + 1) / n) ** 0.7;
@@ -109,7 +101,7 @@ function generate(contest, seed) {
         const test = val + (rand() - 0.5) * 0.08 - (rand() < 0.2 ? rand() * 0.15 : 0);
         const toRaw = (f, min, sc) => round(min + f * (sc - min), task.decimals);
         const sub = {
-          login: p.login, name: p.name, university: p.university, problem: task.alias, t, verdict: 'OK',
+          login: p.login, name: p.name, problem: task.alias, t, verdict: 'OK',
           publicScore: toRaw(val, task.valMin, task.valSc),
           privateScore: toRaw(test, task.testMin, task.testSc),
           val,
@@ -127,7 +119,6 @@ function generate(contest, seed) {
   raw.sort((a, b) => a.t - b.t);
   return raw.map((s, i) => {
     const out = { runId: i + 1, login: s.login, name: s.name };
-    if (s.university) out.university = s.university;
     Object.assign(out, {
       problem: s.problem,
       chosen: !!s.chosen,
