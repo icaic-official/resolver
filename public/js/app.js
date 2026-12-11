@@ -388,7 +388,9 @@ function draw(opts = {}) {
     // cells whose score is above 0.
     const timeText = settings.debug && r.totals ? String(r.totals.totalTimeMs) : '';
     if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
-    const timeTip = timeText ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed' : '';
+    const timeTip = !timeText ? '' : r.totals.score > 0
+      ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed'
+      : 'Total submission time: no task beats the baseline, so the usedTimeMillis of every task with a result, summed';
     if (ui.time.title !== timeTip) ui.time.title = timeTip;
 
     model.problems.forEach((p, j) => {
@@ -423,11 +425,11 @@ function draw(opts = {}) {
       setNum(m, main);
       // Debug: the raw score beside the cell's normalized one, then for a test result the submission
       // time (usedTimeMillis) of the submission it comes from, dimmed when the score is 0 and the
-      // time is not counted; and under them the task's validation score among its flagged
+      // time is not counted (it is when the participant's total is 0); and under them the task's validation score among its flagged
       // submissions, those after the freeze included, whatever the stage shows: normalized, then raw.
       const [, mr, s, sr, t] = cell.children;
       const used = settings.debug && c.kind === 'test' && c.usedMs != null ? String(c.usedMs) : '';
-      const counted = used && c.score > 0;
+      const counted = used && (c.score > 0 || !(r.totals?.score > 0));
       if (t.textContent !== used) t.textContent = used;
       t.classList.toggle('uncounted', Boolean(used) && !counted);
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;

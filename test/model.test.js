@@ -262,7 +262,7 @@ test('ICAIC stage 7: flagged submissions after the freeze are revealed one by on
   act = r.next();
   assert.deepEqual([act.type, act.teamId, act.alias], ['reveal', 4, 'A']);
   const w = r.view().rows[3];
-  assert.deepEqual([w.team.name, w.promoted, w.totals.score, w.totals.totalTimeMs, w.place], ['W', true, 0, 0, 4]);
+  assert.deepEqual([w.team.name, w.promoted, w.totals.score, w.totals.totalTimeMs, w.place], ['W', true, 0, min(270), 4]);
 
   // Best score per task, in task order; a team holding several stacks them.
   const bestOf = (v) => Object.fromEntries(v.rows.map((x) => [x.team.name, x.best]));
@@ -330,7 +330,7 @@ test('ICAIC lower-is-better task: lowest raw value first, official worked exampl
   assert.equal(formatScore(x.cells.B.score), '79.3651');
   assert.equal(x.totals.totalTimeMs, min(10) + min(40));
   const z = final.rows.find((r) => r.team.name === 'Z');
-  assert.deepEqual([z.totals.score, z.totals.totalTimeMs, z.place], [0, 0, 3]);
+  assert.deepEqual([z.totals.score, z.totals.totalTimeMs, z.place], [0, min(30), 3]);
 });
 
 test('ICAIC: excluded participants do not affect normalisation; ties on total and time share a range of places', () => {
@@ -406,9 +406,10 @@ test('ICAIC: participants tied on the validation score are ordered by their earl
   assert.deepEqual(icaicView(m, 2).rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['Z', 2], ['X', 3], ['W', 4]]);
   // With B shown, Z's submission at 0:10 is the earliest.
   assert.deepEqual(names(icaicView(m, 3)), ['Z', 'Y', 'X', 'W']);
-  // Test stages: everyone is tied on a test total of 0 and listed by their earliest flagged submission.
+  // Test stages: everyone has a test total of 0 and is ranked by the time of the submission behind it.
   const final = icaicView(m, m.steps.length);
-  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place]), [['Y', 1], ['Z', 1], ['X', 1], ['W', 1]]);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, r.place, r.totals.totalTimeMs]),
+    [['W', 1, min(5)], ['Y', 2, min(20)], ['Z', 3, min(25)], ['X', 4, min(30)]]);
 });
 
 test('ICAIC without a freeze time: nothing to show before the reveals, every flagged submission is revealed', () => {
@@ -722,4 +723,29 @@ test('the submission time of a result revealed after the freeze is its usedMs, t
   assert.deepEqual(reveals.map((s) => [s.teamId, s.timeMs, s.after.ms]), [[3, min(HOUR4 + 10), 7000], [2, min(HOUR4 + 20), 6000]]);
   const final = icaicView(m, m.steps.length);
   assert.deepEqual(final.rows.map((r) => [r.team.name, formatPlace(r)]), [['Y', '1'], ['X', '2'], ['Z', '2']]);
+});
+
+test('a total of 0 is tiebroken by the summed submission time of the results on every task; the same time shares a rank', () => {
+  const participants = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, login: `t${i + 1}`, name: `T${i + 1}` }));
+  const zero = (participantId, problem, minute, usedMs, extra = {}) => sub(participantId, problem, minute, 0.50, 0.50, true, { usedMs, ...extra });
+  const m = buildModel(icaicContest([
+    // T1: above 0, and its B on 0 adds no time to its total.
+    sub(1, 'A', 10, 0.80, 0.80, true, { usedMs: 9000 }),
+    zero(1, 'B', 20, 500000),
+    // T2 and T3: the same time on 0, over one task or two.
+    zero(2, 'A', 10, 3000),
+    zero(3, 'A', 10, 1000),
+    zero(3, 'B', 20, 2000),
+    // T4: faster. The earlier of two chosen submissions on 0 is the one counted, a failed one included.
+    zero(4, 'A', 10, 2500, { testScore: null, verdict: 'RE' }),
+    zero(4, 'A', 20, 100),
+    // T5: slower.
+    zero(5, 'C', 10, 3001),
+    // T6: no chosen submission, unranked.
+    sub(6, 'A', 10, 0.90, 0.90),
+  ], { participants }), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
+  const final = icaicView(m, m.steps.length);
+  assert.deepEqual(final.rows.map((r) => [r.team.name, formatPlace(r), r.totals?.totalTimeMs ?? null]), [
+    ['T1', '1', 9000], ['T4', '2', 2500], ['T2', '3', 3000], ['T3', '3', 3000], ['T5', '5', 3001], ['T6', '6', null],
+  ]);
 });

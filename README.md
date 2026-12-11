@@ -170,7 +170,7 @@ Every score in a task cell also has the raw one it was normalized from to its ri
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
 In the test stages each result also has, in blue after its raw score, the `usedTimeMillis` of the submission it
-comes from (struck through when the score is `0`, as that time is not counted), and a **Time (ms)** column after
+comes from (struck through when the score is `0` and that time is not counted, which is unless the participant's total is `0`), and a **Time (ms)** column after
 the Score has their sum: the total submission time that breaks ties on the score.
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
 the current step: place, name, per task the score, its raw score, its `usedTimeMillis`, the validation score and
@@ -308,7 +308,9 @@ and silence.
   reveals); it is counted as the submission time only for a submission without `usedTimeMillis`.
 * Remaining ties share a rank, and the ranks they take up are skipped after them: two participants tied
   after five others are both shown as `6`, and the next participant is 8th. Participants whose test total
-  is `0` have no submission time, so they all share the last rank.
+  is `0` have no task that beats the baseline; they are ranked among themselves in the same way, by the lower
+  summed `usedTimeMillis` of the submissions behind their results on every task (the earliest chosen one of
+  each task, failed ones included), and share a rank only when that is the same too.
   Nothing else breaks a tie. Participants sharing a rank are only listed in the order of their validation
   score: the sum of each task's best normalized `valScore` among the participant's flagged submissions of
   the whole contest, those after the freeze included (unflagged submissions do not count), then the lower
