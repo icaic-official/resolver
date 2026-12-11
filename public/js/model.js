@@ -535,13 +535,16 @@ function buildIcaicSteps(model) {
  * best lists the task aliases whose overall best score the team has been announced for;
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place and placeEnd are the first and last place of the range the team shares with those it
- * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs },
- * totalTimeMs being the summed submission time of the tasks that beat the baseline) is null until
+ * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs, done, timeMs },
+ * done saying that all the team's results are shown and final, timeMs being the time it is ranked by
+ * (totalTimeMs when done, else the average over the results counted so far),
+ * totalTimeMs being the summed submission time of the tasks that beat the baseline, or of every
+ * task with a result when none beats it and the score is 0) is null until
  * the team has a flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
  * raw being the metric the score was normalized from (null when there is none). A 'test' cell
  * also has `usedMs`, the submission time of the submission its score comes from (counted in
- * totalTimeMs when the score is above 0), and `final`: false while a submission still to be revealed replaces the result shown,
+ * totalTimeMs when the score is above 0, or when the team's total is 0), and `final`: false while a submission still to be revealed replaces the result shown,
  * true once it is the one that counts.
  */
 export function icaicView(model, pos = 0, steps = model.steps) {
@@ -611,40 +614,55 @@ export function icaicView(model, pos = 0, steps = model.steps) {
   // submissions after the freeze included (higher total, then lower total submission time, then
   // the earliest to submit). It only says who is listed first among teams sharing a rank, and
   // orders the teams still without a flagged result.
+  const cmpValAll = (a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs
+    || cmpFirstMs(a.team.icaic.valFirstMs, b.team.icaic.valFirstMs);
   [...rows]
-    .sort((a, b) => b.team.icaic.valTotal - a.team.icaic.valTotal || a.team.icaic.valTimeMs - b.team.icaic.valTimeMs
-      || cmpFirstMs(a.team.icaic.valFirstMs, b.team.icaic.valFirstMs) || byName(a, b))
+    .sort((a, b) => cmpValAll(a, b) || byName(a, b))
     .forEach((r, i) => { r.valIndex = i; });
   rows.forEach((r) => {
     r.best = bests.get(r.team.id) || [];
-    let score = 0, totalTimeMs = 0;
+    let score = 0, totalTimeMs = 0, allTimeMs = 0, counted = 0, results = 0, done = true;
     for (const p of problems) {
       const k = key(r.team.id, p.alias);
       const c = state.get(k);
       if (c.has) {
         r.promoted = true;
         score += c.score;
-        if (c.score > 0 && c.ms != null) totalTimeMs += c.ms;
+        if (c.score > 0 && c.ms != null) { totalTimeMs += c.ms; counted += 1; }
+        if (c.ms != null) { allTimeMs += c.ms; results += 1; }
+        if (replaced.has(k)) done = false;
         r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, usedMs: c.ms ?? null, final: !replaced.has(k) };
       } else {
         r.cells[p.alias] = { kind: pending.has(k) ? 'pending' : 'none', score: null, raw: null };
+        if (pending.has(k)) done = false;
       }
     }
     // IEEE 754 double precision with no intermediate rounding.
-    if (r.promoted) r.totals = { score, totalTimeMs };
+    // A total of 0 has no task that beats the baseline, so no time by the rules: those teams are
+    // told apart by the time of the submissions behind their results instead, on every task.
+    // `done`: every result of the team is on the board and none is still to be replaced. Until
+    // then its total time is short of submissions and cannot be compared with a complete one, so
+    // the team is ranked by the average time of the results counted so far (`timeMs`).
+    if (r.promoted) {
+      const sum = score > 0 ? totalTimeMs : allTimeMs;
+      const n = score > 0 ? counted : results;
+      r.totals = { score, totalTimeMs: sum, done, timeMs: done || !n ? sum : sum / n };
+    }
   });
   // Contest rules 2.8: teams are ranked by higher full-precision total test score, then lower
   // total submission time; remaining ties share a rank, and the ranks they take up are skipped
-  // after them (two teams on rank 6 are followed by rank 8). All those on 0 have no submission
-  // time and share the last rank. Teams sharing a rank are listed in validation order; those
-  // without a flagged result are below the ranked ones, in validation order.
+  // after them (two teams on rank 6 are followed by rank 8). Those on 0 are ranked the same
+  // way, by the summed time of the submissions behind their results. A team with results
+  // still to be shown is ranked by its average submission time instead of the total (see `done`).
+  // Teams sharing a rank are listed in validation order. Those without a result on the board are
+  // below the ranked ones and go by their validation score, sharing a rank when it is the same.
   const cmpTest = (a, b) => {
     if (a.promoted !== b.promoted) return a.promoted ? -1 : 1;
     if (!a.promoted) return a.valIndex - b.valIndex;
-    return b.totals.score - a.totals.score || a.totals.totalTimeMs - b.totals.totalTimeMs;
+    return b.totals.score - a.totals.score || a.totals.timeMs - b.totals.timeMs;
   };
   rows.sort((a, b) => cmpTest(a, b) || a.valIndex - b.valIndex);
-  assignPlaces(rows, (a, b) => b.promoted && cmpTest(a, b) === 0);
+  assignPlaces(rows, (a, b) => (b.promoted ? cmpTest(a, b) === 0 : !a.promoted && cmpValAll(a, b) === 0));
   rows.forEach((r, i) => {
     r.index = i;
     r.medal = r.promoted ? medalForPlace(r.place) : null;

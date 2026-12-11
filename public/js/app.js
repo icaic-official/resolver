@@ -1,7 +1,7 @@
 import { buildModel, StagedResolver, formatScore, formatPlace, debugHeader, debugRow, CONTEST_TYPES, MEDALS } from './model.js';
 import { loadState, loadSettings } from './storage.js';
 import * as music from './music.js';
-import { revealInfo, revealPace, batchPace, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS } from './pacing.js';
+import { revealInfo, revealPace, batchPace, bestScanMs, ROWS_ON_SCREEN, LIFT_MS, CLOCK_STEP_MS, FOCUS_SCROLL_MS } from './pacing.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -384,11 +384,15 @@ function draw(opts = {}) {
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
     const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
     if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
-    // Debug: the total submission time behind the place, the sum of the times shown in the task
-    // cells whose score is above 0.
-    const timeText = settings.debug && r.totals ? String(r.totals.totalTimeMs) : '';
+    // Debug: the submission time behind the place. The total, the sum of the times shown in the
+    // task cells that count, or their average while results of the participant are still to be shown.
+    const timeText = !settings.debug || !r.totals ? '' : r.totals.done ? String(r.totals.totalTimeMs) : `avg ${Math.round(r.totals.timeMs)}`;
     if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
-    const timeTip = timeText ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed' : '';
+    const timeTip = !timeText ? '' : !r.totals.done
+      ? 'Average submission time of the results counted so far: results are still to be shown, so the total is not used yet'
+      : r.totals.score > 0
+      ? 'Total submission time: the usedTimeMillis of the tasks that beat the baseline, summed'
+      : 'Total submission time: no task beats the baseline, so the usedTimeMillis of every task with a result, summed';
     if (ui.time.title !== timeTip) ui.time.title = timeTip;
 
     model.problems.forEach((p, j) => {
@@ -423,11 +427,11 @@ function draw(opts = {}) {
       setNum(m, main);
       // Debug: the raw score beside the cell's normalized one, then for a test result the submission
       // time (usedTimeMillis) of the submission it comes from, dimmed when the score is 0 and the
-      // time is not counted; and under them the task's validation score among its flagged
+      // time is not counted (it is when the participant's total is 0); and under them the task's validation score among its flagged
       // submissions, those after the freeze included, whatever the stage shows: normalized, then raw.
       const [, mr, s, sr, t] = cell.children;
       const used = settings.debug && c.kind === 'test' && c.usedMs != null ? String(c.usedMs) : '';
-      const counted = used && c.score > 0;
+      const counted = used && (c.score > 0 || !(r.totals?.score > 0));
       if (t.textContent !== used) t.textContent = used;
       t.classList.toggle('uncounted', Boolean(used) && !counted);
       const v = settings.debug ? team.icaic.valAll[p.alias] : null;
@@ -744,7 +748,7 @@ async function animateBest(act, prev, cur, gen) {
   const pos = new Map(cur.rows.map((r, i) => [r.team.id, i]));
   const target = Math.min(...act.teamIds.map((id) => pos.get(id)));
   const topFor = (i) => Math.min(maxScroll, Math.max(0, i - Math.floor(visible / 2)));
-  const totalMs = Math.min(5000, Math.max(1500, target * 130));
+  const totalMs = bestScanMs(target);
   // Ease-out: the steps lengthen as the light nears the best scorer.
   const at = (i) => (target ? totalMs * (1 - (1 - i / target) ** 2.2) : 0);
   const base = { content: prev, cursorId: null, colAlias: act.alias };
@@ -824,8 +828,7 @@ function boardTime(cur) {
 
 // The clock counts from the time it shows to the time the board has reached rather than jumping.
 // Before a submission is revealed the board goes to its participant (FOCUS_SCROLL_MS), and then
-// the clock counts down to that submission's time (CLOCK_STEP_MS, from pacing.js).
-const FOCUS_SCROLL_MS = 400;
+// the clock counts down to that submission's time (both from pacing.js).
 let clockLeft = null; // time left that the clock shows, in ms
 let clockTarget = null; // time left it is counting to
 let clockDone = Promise.resolve(); // settles when the count to clockTarget is over

@@ -133,7 +133,7 @@ function renderBoard() {
       const sec = Math.round(run.totalMs / 1000);
       setMeta('mReveals',
         `${plural(countReveals(model), 'reveal')} after the freeze, of ${plural(flagged, 'flagged submission')}`,
-        `About ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} on autoplay from the first stage to the last reveal`);
+        `About ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} on autoplay from the first stage to the medals`);
     } catch (err) {
       notes.push(`The loaded data cannot be shown: ${err.message}`);
     }

@@ -138,8 +138,8 @@ submissions file is loaded; **No reference scores** in the popup clears them.
 By hand, the best scores and the medals advance on Space only. Autoplay runs through them by itself: it
 pauses on each task's highlighted column, finds its best scorer, and after the last one shows the medals.
 
-The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the last
-reveal (see [Pacing](#pacing)).
+The admin page shows, with the loaded data, about how long autoplay takes from the first stage to the
+medals (see [Pacing](#pacing)). Most of it is the reveals, whose number follows the freeze time.
 
 The middle of the header shows the current phase (Alphabetical Order; Pre-Scoreboard Freeze: Task A,
 Tasks A + B, ...; After Scoreboard Freeze; Final Standings once the last submission is shown), under it the data set the board shows (Unnormalised Validation Set,
@@ -170,8 +170,9 @@ Every score in a task cell also has the raw one it was normalized from to its ri
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
 In the test stages each result also has, in blue after its raw score, the `usedTimeMillis` of the submission it
-comes from (struck through when the score is `0`, as that time is not counted), and a **Time (ms)** column after
-the Score has their sum: the total submission time that breaks ties on the score.
+comes from (struck through when the score is `0` and that time is not counted, which is unless the participant's total is `0`), and a **Time (ms)** column after
+the Score has their sum: the total submission time that breaks ties on the score (`avg` and their average while
+results of the participant are still to be shown, as that is what ranks them until then).
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
 the current step: place, name, per task the score, its raw score, its `usedTimeMillis`, the validation score and
 its raw score, then the Val total, the Score and the total `usedTimeMillis`. **Copy all** in the header copies every row in the order of the board, under a line
@@ -308,7 +309,9 @@ and silence.
   reveals); it is counted as the submission time only for a submission without `usedTimeMillis`.
 * Remaining ties share a rank, and the ranks they take up are skipped after them: two participants tied
   after five others are both shown as `6`, and the next participant is 8th. Participants whose test total
-  is `0` have no submission time, so they all share the last rank.
+  is `0` have no task that beats the baseline; they are ranked among themselves in the same way, by the lower
+  summed `usedTimeMillis` of the submissions behind their results on every task (the earliest chosen one of
+  each task, failed ones included), and share a rank only when that is the same too.
   Nothing else breaks a tie. Participants sharing a rank are only listed in the order of their validation
   score: the sum of each task's best normalized `valScore` among the participant's flagged submissions of
   the whole contest, those after the freeze included (unflagged submissions do not count), then the lower
@@ -317,6 +320,13 @@ and silence.
   Participants still tied across a medal boundary all receive the higher medal (a medal goes by the first
   place of their range), so the counts can exceed 4.
   Participants without any flagged result are unranked and receive no medal.
+* While the results are being revealed, a participant's time depends on how much of them is shown:
+  * no result on the board yet (`–` or `?` on every task): below the ranked participants, by their validation
+    score (that of their flagged submissions, see above); the same validation score shares a place;
+  * some results still to be shown (a `?`, or a striped result that a later submission replaces): by the
+    total test score so far, then the **average** `usedTimeMillis` of the results counted so far, as their total
+    is still short of submissions;
+  * all results shown (solid cells): by the total test score, then the **total** `usedTimeMillis`.
 * Submissions still being judged, or after the contest end, are ignored.
 
 ## Layout
