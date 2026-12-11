@@ -485,9 +485,8 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 }
 
 /* ── foot: a bar across the screen that fills as the reveals go, with how many are left (then
-   that all are revealed, then Final Standings) inside it at its right end. The note is drawn
-   twice: orange over the empty track, and navy over the fill, clipped to the fill (--p, 0–1),
-   so the words change colour as the fill eats into them. It keeps its height when empty. ── */
+   that all are revealed, then Final Standings) inside it at its right end, in white over both
+   the track and the fill. It keeps its height when empty. ── */
 .foot {
   --barh: calc(var(--fs-s) * 1.9);
   position: relative; flex: none; display: flex; align-items: center;
@@ -506,21 +505,13 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
   width: calc(var(--p) * 100%); border-radius: 99px;
   background: linear-gradient(to right, var(--nus-orange), var(--nus-orange-soft));
   transition: width var(--ease);
-  z-index: 1; /* over the track's note, so its white number cannot fringe the navy one */
 }
 .phase-note {
   position: absolute; inset: 0; padding: 0 1em;
   display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; color: var(--nus-orange-soft);
-  z-index: 0;
+  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; color: var(--text);
 }
 .phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; margin-right: .3em; }
-.phase-note.on {
-  color: var(--bg); font-weight: 700; z-index: 2;
-  clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0 round 99px);
-  transition: clip-path var(--ease);
-}
-.phase-note.on b { color: var(--bg); }
 
 /* ── empty state ── */
 .empty {
@@ -532,6 +523,6 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
 .empty a { color: var(--nus-orange-soft); }
 
-.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i, .no-anim .phase-note.on {
+.no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i {
   transition: none !important;
 }

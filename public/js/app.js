@@ -548,11 +548,8 @@ function drawStatus(cur, hold = false) {
   if (el.scrollWidth > room) el.style.fontSize = `${Math.max(0.5, room / el.scrollWidth * 0.97)}em`;
   const setEl = $('dataset');
   if (setEl.textContent !== set) setEl.textContent = set;
-  // The note is drawn twice in the bar: over its track and, in another colour, over its fill.
-  for (const id of ['phaseNote', 'phaseNoteOn']) {
-    const noteEl = $(id);
-    if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
-  }
+  const noteEl = $('phaseNote');
+  if (noteEl.innerHTML !== note) noteEl.innerHTML = note;
   // The bar at the bottom fills as the flagged submissions are revealed; it only shows once they
   // are (or, with none flagged, full once there is a note to show in it).
   const bar = $('progress');
