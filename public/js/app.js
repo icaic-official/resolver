@@ -605,24 +605,31 @@ async function animateBatch(prev, cur, alias, gen) {
   const popDelta = scoreDeltas(prev, cur);
   const popAt = [];
   for (let k = 0, t = 0; k < n; t += gaps[k], k++) popAt.push(t);
-  // The scroll runs while the popping row can sit mid-screen: from the first row above the
-  // bottom screenful to the last row below the top one.
-  const half = Math.floor(visible / 2);
-  const kStart = Math.min(n - 1, Math.max(0, n - 1 - half - maxScroll));
-  const kEnd = Math.min(n - 1, Math.max(kStart, n - 1 - half));
+  // The scroll runs while the popping row can sit just above mid-screen (POP_AT of the way
+  // down): from the first row above that line on the bottom screenful to the last one below it
+  // on the top screenful.
+  const lead = Math.floor(visible * POP_AT);
+  const kStart = Math.min(n - 1, Math.max(0, n - 1 - lead - maxScroll));
+  const kEnd = Math.min(n - 1, Math.max(kStart, n - 1 - lead));
   const scrollMs = Math.max(1, popAt[kEnd] - popAt[kStart]);
+  // The pops keep to the clock, as the scroll does: time spent drawing the board is taken off
+  // the wait, and pops that are already due show together, so they never fall behind the scroll.
+  const t0 = performance.now();
   for (let k = 0; k < n; k++) {
     const popId = prev.rows[n - 1 - k].team.id;
     popIds.add(popId);
     // A note per row, rising with the board.
     music.pop(n > 1 ? k / (n - 1) : 1, popDelta.get(popId));
+    const dueMs = popAt[k] + gaps[k]; // when the next row pops (or, after the last, the move ends)
+    // The scroll's first frame is always drawn, so that it starts on time.
+    if (k < n - 1 && k !== kStart && performance.now() - t0 >= dueMs) continue;
     const mixed = { ...cur, rows: cur.rows.map((r) => (popIds.has(r.team.id) ? r : prevById.get(r.team.id))) };
     const scrolling = maxScroll > 0 && k >= kStart;
     draw({
       ...base, content: mixed, order: prev, places: prev, popIds, popDelta, flashAlias: alias,
       scrollTop: scrolling ? 0 : maxScroll, scrollMs: scrolling ? scrollMs : null, scrollEase: 'linear',
     });
-    await sleep(gaps[k]);
+    await sleep(Math.max(0, dueMs - (performance.now() - t0)));
     if (!alive()) return;
   }
   await sleep(PAUSE);
@@ -666,6 +673,9 @@ async function animateBatch(prev, cur, alias, gen) {
   }
   draw();
 }
+
+/** How far down the screen (0 top, 1 bottom) the popping row of a whole-board stage sits. */
+const POP_AT = 0.35;
 
 /** Easing of a row overtaking others: quick off the mark, then a long slow-down like a slot reel. */
 const SLOT_EASE = [0.2, 0.75, 0.25, 1];
