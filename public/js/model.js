@@ -33,6 +33,17 @@ const FAILED = new Set([
   'FAILED', 'ERROR', 'MALFORMED',
 ]);
 export const normVerdict = (v) => String(v ?? '').trim().toUpperCase();
+/** Yandex Contest's verdict for an accepted run, the only one that scores (rules 2.7). */
+const ACCEPTED = new Set(['OK']);
+
+/**
+ * Whether a verdict is one of Yandex Contest's. Any other is counted as a failed run (no score),
+ * and the import says so (import.js).
+ */
+export function isKnownVerdict(v) {
+  const n = normVerdict(v);
+  return ACCEPTED.has(n) || PENDING.has(n) || COMPILE_ERRORS.has(n) || IGNORED.has(n) || FAILED.has(n);
+}
 
 /**
  * Parses per-task ICAIC normalization config lines:
@@ -104,8 +115,9 @@ export function contestHeadings(settings = {}, now = new Date()) {
 
 const num = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
 
+/** A run that scores: accepted. Failed runs, and runs with a verdict that is not Yandex's, do not. */
 function isValidVerdict(v) {
-  return !PENDING.has(v) && !IGNORED.has(v) && !COMPILE_ERRORS.has(v) && !FAILED.has(v);
+  return ACCEPTED.has(v);
 }
 
 function toHigherIsBetter(raw, direction) {
@@ -123,7 +135,7 @@ function clamp100(x) {
  * so a medal goes by the first place of the range and the counts may exceed the plan.
  */
 export const MEDALS = [
-  { key: 'gold', title: 'Gold', from: 1, to: 4, color: '#f5c542' },
+  { key: 'gold', title: 'Gold', from: 1, to: 4, color: '#fbbf24' },
   { key: 'silver', title: 'Silver', from: 5, to: 8, color: '#c9d1dc' },
   { key: 'bronze', title: 'Bronze', from: 9, to: 12, color: '#d08a4a' },
 ];
@@ -277,7 +289,8 @@ export function buildModel(data, settingsIn = {}) {
     if (!aliases.has(s.problem)) continue;
     const v = normVerdict(s.verdict);
     if (PENDING.has(v) || IGNORED.has(v)) continue;
-    if (s.timeMs > durationMs && !settings.includeAfterEnd) continue;
+    // Rules 2.7: submissions made before the deadline; one at the end itself is too late.
+    if (s.timeMs >= durationMs && !settings.includeAfterEnd) continue;
     if (s.timeMs < 0) continue;
     const team = addTeam({ id: s.participantId, login: '', name: '' });
     if (team.excluded) continue;
@@ -312,12 +325,14 @@ export function buildModel(data, settingsIn = {}) {
     let testMax = null;
     for (const t of shown) {
       for (const sub of t.subs[p.alias]) {
-        if (!isValidVerdict(sub.verdict)) continue;
+        // A run's validation score counts whatever its verdict, as on Yandex Contest's public
+        // standings (a failed run can have one); only an accepted run's test score counts.
         if (sub.valScore != null) {
           const x = toHigherIsBetter(sub.valScore, direction);
           if (!sub.frozen && (valMax == null || x > valMax)) valMax = x;
           if (sub.flagged && (valAllMax == null || x > valAllMax)) valAllMax = x;
         }
+        if (!isValidVerdict(sub.verdict)) continue;
         if (sub.flagged && sub.testScore != null) {
           const x = toHigherIsBetter(sub.testScore, direction);
           if (testMax == null || x > testMax) testMax = x;
@@ -440,7 +455,7 @@ function icaicTeam(model, t) {
     let before = { has: false, score: 0, ms: null, raw: null, x: null };
     for (const s of t.subs[p.alias]) {
       const valid = isValidVerdict(s.verdict);
-      if (valid && s.valScore != null) {
+      if (s.valScore != null) {
         const x = toHigherIsBetter(s.valScore, cfg.direction);
         // Strict '>' keeps the earlier submission when two have the same score.
         if (!s.frozen && (!best || x > best.x)) best = { raw: s.valScore, x, ms: s.timeMs };
@@ -534,10 +549,9 @@ function buildIcaicSteps(model) {
  * medal is the medal the team's place earns (shown on screen once `medals` is true);
  * place and placeEnd are the first and last place of the range the team shares with those it
  * is tied with (equal when it is tied with nobody), both null at the start; totals ({ score, totalTimeMs, done, timeMs },
- * done saying that all the team's results are shown and final, timeMs being the time it is ranked by:
- * the average of the submission times summed in totalTimeMs, over the results counted so far,
- * totalTimeMs being the summed submission time of the tasks that beat the baseline, 0 when none
- * does, so that every team on 0 ties) is null until
+ * done saying that all the team's results are shown and final, timeMs being the time it is ranked by
+ * (rules 2.8): the summed submission time of the tasks that beat the baseline among the results
+ * counted so far, 0 when none does, so that every team on 0 ties; totalTimeMs the same) is null until
  * the team has a flagged result on the board; cells[alias] is { kind, score, raw } with kind one of
  * 'hidden' | 'val-raw' | 'val' | 'test' | 'pending' (flagged result still to be revealed) | 'none',
  * raw being the metric the score was normalized from (null when there is none). A 'test' cell
@@ -619,14 +633,14 @@ export function icaicView(model, pos = 0, steps = model.steps) {
     .forEach((r, i) => { r.valIndex = i; });
   rows.forEach((r) => {
     r.best = bests.get(r.team.id) || [];
-    let score = 0, totalTimeMs = 0, counted = 0, done = true;
+    let score = 0, totalTimeMs = 0, done = true;
     for (const p of problems) {
       const k = key(r.team.id, p.alias);
       const c = state.get(k);
       if (c.has) {
         r.promoted = true;
         score += c.score;
-        if (c.score > 0 && c.ms != null) { totalTimeMs += c.ms; counted += 1; }
+        if (c.score > 0 && c.ms != null) totalTimeMs += c.ms;
         if (replaced.has(k)) done = false;
         r.cells[p.alias] = { kind: 'test', score: c.score, raw: c.raw ?? null, timeMs: c.ms ?? null, final: !replaced.has(k) };
       } else {
@@ -635,17 +649,15 @@ export function icaicView(model, pos = 0, steps = model.steps) {
       }
     }
     // IEEE 754 double precision with no intermediate rounding.
-    // The team is ranked by the average time of the tasks that beat the baseline (`timeMs`), not
-    // their total: a total would favour a team with fewer such tasks, each missing one being time
-    // not added. The average also compares a team with results still to be shown (`done` false)
-    // fairly. A total of 0 has no task that beats the baseline, so no time (rules 2.8): all teams
-    // on 0 tie.
+    // The team is ranked by the total time of the tasks that beat the baseline (rules 2.8), of
+    // the results on the board so far. A total of 0 has no task that beats the baseline, so no
+    // time: all teams on 0 tie.
     if (r.promoted) {
-      r.totals = { score, totalTimeMs, done, timeMs: counted ? totalTimeMs / counted : 0 };
+      r.totals = { score, totalTimeMs, done, timeMs: totalTimeMs };
     }
   });
   // Contest rules 2.8: teams are ranked by higher full-precision total test score, then lower
-  // average submission time of the tasks that beat the baseline; remaining ties share a rank,
+  // total submission time of the tasks that beat the baseline; remaining ties share a rank,
   // and the ranks they take up are skipped after them (two teams on rank 6 are followed by rank
   // 8). Those on 0 have no task that beats the baseline, so no time: they all tie.
   // Teams sharing a rank are listed in validation order. Those without a result on the board are
@@ -719,12 +731,12 @@ export class StagedResolver {
  * Debug mode's copy of the board: the column titles of debugRow(). Per task, the cell's own score,
  * the raw one behind it and the submission time (ms from the contest start) of that submission, then the
  * validation score of the flagged submissions and its raw one. After the score, the total
- * submission time and its average, which breaks ties on it.
+ * submission time, which breaks ties on it.
  */
 export function debugHeader(model) {
   return ['Place', CONTEST_TYPES[model.contestType]?.participant || 'Participant',
     ...model.problems.flatMap((p) => [`${p.alias} score`, `${p.alias} raw`, `${p.alias} time (ms)`, `${p.alias} val`, `${p.alias} val raw`]),
-    'Val total', 'Score', 'Total time (ms)', 'Avg time (ms)'];
+    'Val total', 'Score', 'Total time (ms)'];
 }
 
 /**
@@ -743,7 +755,7 @@ export function debugRow(model, row) {
     out.push(c.kind === 'pending' ? '?' : scored ? n(c.score) : '', scored || c.kind === 'val-raw' ? n(c.raw) : '',
       c.kind === 'test' ? n(c.timeMs) : '', n(v?.norm), n(v?.raw));
   }
-  out.push(n(icaic.valTotal), n(row.totals?.score), n(row.totals?.totalTimeMs), n(row.totals?.timeMs));
+  out.push(n(icaic.valTotal), n(row.totals?.score), n(row.totals?.totalTimeMs));
   return out;
 }
 

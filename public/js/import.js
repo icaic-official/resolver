@@ -1,4 +1,5 @@
 // Dependency-free importers for ICAIC contest data: submissions (JSON) and reference scores (CSV/TSV).
+import { isKnownVerdict } from './model.js';
 
 export const SUBMISSIONS_TEMPLATE = JSON.stringify([
   { runId: 1, login: 'team01', name: 'Gradient Descenders', problem: 'A', chosen: true, privateScore: 0.8125, publicScore: 0.8400, verdict: 'OK', timeFromStart: '00:24:10' },
@@ -352,6 +353,34 @@ export function parseSubmissionsJson(text, { contestName = '', durationMinutes =
   }
   if (!submissions.length) {
     throw new Error('Submissions JSON contained no valid submissions.');
+  }
+
+  // Rules 2.7: up to two chosen submissions per task. More means a broken export, which would
+  // change the results: refuse it.
+  const chosen = new Map(); // participant + task -> chosen run ids
+  const tried = new Map(); // participant + task -> whether any run was chosen
+  for (const s of submissions) {
+    const k = `${s.participantId}\u0000${s.problem}`;
+    tried.set(k, tried.get(k) || s.flagged);
+    if (s.flagged) chosen.set(k, [...(chosen.get(k) || []), s.id]);
+  }
+  const tooMany = [...chosen].filter(([, ids]) => ids.length > 2);
+  if (tooMany.length) {
+    const list = tooMany.slice(0, 5).map(([k, ids]) => { const [who, task] = k.split('\u0000'); return `${who} task ${task} (runs ${ids.join(', ')})`; });
+    throw new Error(`The contest rules allow up to two chosen submissions per task, but ${tooMany.length === 1 ? 'one participant has' : `${tooMany.length} participants have`} more: ${list.join('; ')}${tooMany.length > 5 ? '; …' : ''}.`);
+  }
+  // Yandex Contest chooses for a participant who did not: a task tried with nothing chosen means
+  // the export lacks those choices, and the task scores 0 for them here.
+  const unchosen = [...tried].filter(([, any]) => !any).length;
+  if (unchosen > 0) {
+    warnings.push(`${unchosen} participant${unchosen === 1 ? ' has' : 's have'} submissions for a task with none of them chosen (that task scores 0 for them): check that the export includes Yandex Contest's choices.`);
+  }
+  // Verdicts that are not Yandex Contest's are counted as failed runs.
+  const unknown = new Map();
+  for (const s of submissions) if (!isKnownVerdict(s.verdict)) unknown.set(String(s.verdict), (unknown.get(String(s.verdict)) || 0) + 1);
+  if (unknown.size) {
+    const list = [...unknown].map(([v, n]) => `"${v}" (${n})`).join(', ');
+    warnings.push(`Verdicts that are not Yandex Contest's, counted as failed runs: ${list}.`);
   }
 
   const virtualCount = [...participantsByKey.values()].filter((p) => p.virtual).length;

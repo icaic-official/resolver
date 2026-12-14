@@ -191,8 +191,21 @@ test('parseSubmissionsJson accepts native JSON numbers, booleans and nulls', () 
 
 test('parseSubmissionsJson ignores usedTimeMillis: the submission time of the ranking is timeFromStart (rules 2.8)', () => {
   const row = (extra) => ({ login: 'u1', problem: 'A', chosen: true, privateScore: 0.7, verdict: 'OK', timeFromStart: '00:10:00', ...extra });
-  const data = parseSubmissionsJson(JSON.stringify([row({ usedTimeMillis: 123456 }), row({ usedTimeMillis: 'x' }), row({})]));
+  const data = parseSubmissionsJson(JSON.stringify([row({ usedTimeMillis: 123456 }), row({ problem: 'B', usedTimeMillis: 'x' }), row({ problem: 'C' })]));
   assert.deepEqual(data.warnings, []);
   assert.ok(data.submissions.every((s) => !('usedMs' in s) && s.timeMs === 600000));
   assert.equal(buildModel(data, {}).teams[0].icaic.flagged.A[0].timeMs, 600000);
+});
+
+test('parseSubmissionsJson refuses more than two chosen submissions for a task (rules 2.7)', () => {
+  const row = (extra) => ({ login: 'u1', problem: 'A', chosen: true, privateScore: 0.7, verdict: 'OK', timeFromStart: '00:10:00', ...extra });
+  assert.doesNotThrow(() => parseSubmissionsJson(JSON.stringify([row({}), row({}), row({ chosen: false })])));
+  assert.throws(() => parseSubmissionsJson(JSON.stringify([row({}), row({}), row({})])), /up to two chosen submissions/);
+});
+
+test('parseSubmissionsJson warns of tasks with nothing chosen and of verdicts that are not Yandex Contest\'s', () => {
+  const row = (extra) => ({ login: 'u1', problem: 'A', chosen: true, privateScore: 0.7, verdict: 'OK', timeFromStart: '00:10:00', ...extra });
+  const data = parseSubmissionsJson(JSON.stringify([row({}), row({ problem: 'B', chosen: false }), row({ verdict: 'Weird' })]));
+  assert.ok(data.warnings.some((w) => /none of them chosen/.test(w)), data.warnings.join('\n'));
+  assert.ok(data.warnings.some((w) => /"WEIRD"|"Weird"/.test(w) && /failed runs/.test(w)), data.warnings.join('\n'));
 });

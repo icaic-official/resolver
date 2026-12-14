@@ -35,10 +35,10 @@ field or `null` counts as blank.
 | `login` | Yes | Unique participant/team identifier. |
 | `name` | No | Display name (defaults to `login`). |
 | `problem` | Yes | Task alias (e.g. `A`, `B`, `C`). Tasks are shown in alphabetical order. |
-| `chosen` | No | `true` (or `1`/`"yes"`) when the participant selected this submission for final scoring (two per participant and task). |
+| `chosen` | No | `true` (or `1`/`"yes"`) when the submission is chosen for final scoring: at most two per participant and task (rules 2.7); a file with more is refused, and the admin page warns of tasks a participant submitted to with none chosen. |
 | `privateScore` | No | Raw metric on the hidden test set. Only counts for chosen submissions. |
 | `publicScore` | No | Raw metric on the validation set (the public leaderboard value during the contest). |
-| `verdict` | Yes | Submission verdict. `OK` (or anything not listed as a failure) is a valid run; `WA`, `TL`, `ML`, `RE`, `CE` and similar are failed runs; runs still being judged are ignored. |
+| `verdict` | Yes | Yandex Contest's verdict. Only `OK` is an accepted run, whose `privateScore` counts; `WA`, `TL`, `ML`, `RE`, `PE`, `CE` and similar are failed runs (their `publicScore` still counts for the validation stages, as on the public leaderboard); runs still being judged are ignored. A verdict that is not Yandex Contest's is counted as a failed run, and the admin page lists it. |
 | `timeFromStart` | Yes | Time from contest start: `"HH:MM:SS"` (e.g. `"01:23:45"`), plain seconds (e.g. `5025`), or explicit units (`5025000ms`, `5025s`, `83.75m`). It is also the submission time the ranking counts (rules 2.8), which breaks ties on the total test score. Other fields, such as `usedTimeMillis`, are ignored. |
 | `virtual` | No | `true` (or `1`/`"yes"`) for virtual participations (excluded). |
 
@@ -161,11 +161,34 @@ Progress is saved in the browser's `localStorage`, so an accidental reload resum
 
 **V** records the run as a video: the browser asks which tab to share (choose the resolver's own,
 which it offers first), and autoplay then runs from where the resolver stands to the medals. The
-music is recorded with it when Sound is on. The recording stops by itself 8 seconds after the medals,
-once their confetti has fallen, or on **V** again or when the sharing is stopped from the browser's bar,
+music is recorded with it when Sound is on. The recording stops by itself once the medals' confetti has
+left the screen and the board has stood for a second (the same end as `make video`), or on **V** again or when the sharing is stopped from the browser's bar,
 and the file downloads: an MP4 (H.264) in Chrome, Edge and Safari, a WebM where the browser cannot
 record MP4. The video is the size of the tab, so press **F11** for fullscreen first. Nothing on the
 board shows that it records; the tab's title starts with ● REC.
+
+### Rendering the video headless (`make video`)
+
+`scripts/record-video.js` renders the same run to an MP4 without a screen, on macOS or Linux: from the
+board as it stands, autoplay to the medals, to the end V stops at. It needs `npm install`, ffmpeg on the
+PATH and Google Chrome (or Playwright's Chromium with `--browser chromium`). The page runs on a clock of its
+own (`scripts/page-clock.js`): every frame is the page exactly 1/fps later, however long the picture takes,
+so the video plays exactly as the browser would, never drops a frame, and comes out the same at 30 or 60
+fps. The render is slower or faster than real time depending on the machine; it renders slices in parallel
+and checks that each is where a dry run was before joining them.
+
+```sh
+make video ARGS="--type team --submissions team-contest.json --reference ICAIC26-constants.csv \
+  --freeze 05:00:00 --duration 06:00:00 --out team.mp4"
+```
+
+Its options are the admin page's and the presenter's: `--type`, `--submissions`, `--reference`, `--freeze`,
+`--duration`, `--title`, `--subtitle`, `--debug`, `--sound` (off by default, as on the admin page), the rows'
+`--text-size` in percent (as + and −), and the screen's `--scale`; then `--width`, `--height`, `--fps`
+(default 60), `--lead`, `--tail`, `--crf`, `--jobs`, `--max-minutes` and `--browser`. The input is checked as
+the admin page checks it, with the same messages; `--help` lists them all. With `--sound`, the music's cues
+are logged with the page's clock and played afterwards by the same music engine on an
+`OfflineAudioContext`, so the sound is in step with the picture.
 
 ### Debug mode
 
@@ -180,11 +203,11 @@ Every score in a task cell also has the raw one it was normalized from to its ri
 `valScore` beside the validation score, and beside the cell's own score the `valScore` (validation stages) or
 the `testScore` (test stages) of the submission behind it. The cell's tooltip says which is which.
 In the test stages each result also has, in blue after its raw score, the submission time (from the contest start) of the submission it
-comes from (struck through when the score is `0`, as that time is not counted), and a **Time (ms)** column after
-the Score has their average (`avg`): the submission time that breaks ties on the score.
+comes from (struck through when the score is `0`, as that time is not counted), and a **Time** column after
+the Score has their total: the submission time that breaks ties on the score.
 Each row has a copy button after the participant's name, which copies that row as the board shows it at
 the current step: place, name, per task the score, its raw score, its submission time in ms, the validation score and
-its raw score, then the Val total, the Score, and the total and the average submission time in ms. **Copy all** in the header copies every row in the order of the board, under a line
+its raw score, then the Val total, the Score, and the total submission time in ms. **Copy all** in the header copies every row in the order of the board, under a line
 of column titles. The values are tab-separated, for pasting into a spreadsheet, and the numbers are at full
 precision rather than the 4 decimals on screen; a result still to be revealed is `?`.
 It applies as soon as it is toggled, also to a resolver tab that is already open, and keeps
@@ -221,6 +244,11 @@ Each press of Space is one step:
    next to their name. Undo on a highlighted column only removes the highlight. Badges stack. Tasks where nobody scored above `0` are skipped.
 8. **Medals**: the final standings with gold, silver and bronze. Each medal's rows are tinted in its colour
    and joined by one block down their left edge that names the medal.
+
+The validation stages (2–4) are a presentation choice, not a ranking of the rules: on Yandex Contest the
+validation leaderboard is raw, per task (rules 2.7). To build up to the final standings, the resolver
+normalizes the validation scores as the test scores are (rules 2.8) and combines the tasks one at a time,
+so that the board ends the validation stages on the scale the normalized test scores then replace.
 
 The whole-board steps (2–5) each play in four moves, with a short pause between them: the board flies quickly
 from top to bottom over the standings as they are; flies back up, each row's new scores
@@ -308,14 +336,17 @@ and silence.
   freeze included, whatever their `valScore` (the earlier one if two have the same test score; between submissions that normalize to the same score, such
   as two below the baseline that both get `0`, the raw score debug mode shows is the best of them). Failed or
   unscored flagged submissions
-  receive `0` points. Failed runs, excluded participants and unflagged submissions are excluded from normalization.
+  receive `0` points. A failed run's `valScore` counts for the validation stages and the validation order, as
+  on the public leaderboard; its `testScore` never counts. Excluded participants are left out of normalization, and
+  so are unflagged submissions on the test side.
 * Full IEEE 754 double precision is used for normalization, summation, ranking and medal boundaries; scores
   display to 4 decimal places.
-* Participants are ranked by higher full-precision total test score, then lower average submission time
-  (rules 2.8): the average, across the tasks that beat the baseline, of the time from the contest start
+* The resolver follows the rules, except that the validation stages are a presentation (see
+  [Stages](#stages)). On ICAIC 2026's data the final places and scores match the official results.
+* Participants are ranked by higher full-precision total test score, then lower total submission time
+  (rules 2.8): the sum, across the tasks that beat the baseline, of the time from the contest start
   until the submission the task score comes from (`timeFromStart`). Other tasks contribute no time, and failed
-  submissions add none. The average, not the sum (as rule 2.8 has it), so that a participant with fewer tasks
-  counted is not favoured by the time they did not add.
+  submissions add none.
 * Remaining ties share a rank, and the ranks they take up are skipped after them: two participants tied
   after five others are both shown as `6`, and the next participant is 8th. Participants whose test total
   is `0` have no task that beats the baseline, so no time: they all share one rank.
@@ -330,9 +361,10 @@ and silence.
 * While the results are being revealed, a participant's time depends on how much of them is shown:
   * no result on the board yet (`–` or `?` on every task): below the ranked participants, by their validation
     score (that of their flagged submissions, see above); the same validation score shares a place;
-  * some or all results shown: by the total test score so far, then the **average** submission time of the
+  * some or all results shown: by the total test score so far, then the total submission time of the
     results counted so far.
-* Submissions still being judged, or after the contest end, are ignored.
+* Submissions still being judged, or at or after the contest end (rules 2.7: submissions made before the
+  deadline), are ignored.
 
 ## Layout
 
@@ -340,6 +372,7 @@ and silence.
   * `public/index.html`, `public/js/app.js`, `public/resolver.css`: the presentation screen
   * `public/admin.html`, `public/js/admin.js`, `public/admin.css`: the admin page
   * `public/js/import.js`: client-side submissions JSON and reference scores CSV/TSV importers
+  * `public/js/checks.js`: checks of the settings and reference scores, shared by the admin page and the video render
   * `public/js/storage.js`: client-side settings (`localStorage`) and contest cache (`IndexedDB` with `localStorage` fallback)
   * `public/js/model.js`: scoring and the staged resolver (shared by the browser and tests)
   * `public/js/music.js`: the procedural music (Web Audio)
@@ -347,5 +380,6 @@ and silence.
   * `public/js/demo.js`: demo contest generator
   * `public/fonts/`: Sofia Sans Condensed (SIL OFL), bundled so the screen looks the same offline
 * `server.js`: optional zero-dependency static file server for local development
+* `scripts/record-video.js`, `scripts/page-clock.js`: the headless video render (`make video`)
 * `.github/workflows/pages.yml`: GitHub Actions workflow to deploy `public/` to GitHub Pages
 * `data/`: example submissions JSON

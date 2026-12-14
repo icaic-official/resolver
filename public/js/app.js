@@ -63,7 +63,7 @@ async function init() {
   music.setEnabled(settings.sound);
   document.fonts?.ready.then(() => { layout(); drawInstant(); });
   // A font that arrives later changes what fits, such as the phase on its one line.
-  document.fonts?.addEventListener?.('loadingdone', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
+  document.fonts?.addEventListener?.('loadingdone', () => { inkCache.clear(); layout(); drawInstant(busy ? lastDrawOpts : {}); });
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
   new ResizeObserver(snapViewport).observe($('viewport'));
@@ -84,7 +84,7 @@ async function init() {
   });
 }
 
-/** Shows or hides the debug columns (validation score and submission time per task, validation total, average submission time). */
+/** Shows or hides the debug columns (validation score and submission time per task, validation total, total submission time). */
 function applyDebug() {
   document.body.classList.toggle('debug', Boolean(settings.debug));
   layout();
@@ -120,7 +120,7 @@ function buildBoard() {
   headProbEls = [...head.querySelectorAll('.c-prob')];
   h('c-valtotal', 'Val total');
   h('c-total', 'Score');
-  h('c-time', 'Time (ms)');
+  h('c-time', 'Time');
 
   const rows = $('rows');
   rows.innerHTML = '';
@@ -247,54 +247,170 @@ function layout() {
   const rowPad = 20; // the rows' own padding, left and right
   const w = main.clientWidth - parseFloat(mainStyle.paddingLeft) - parseFloat(mainStyle.paddingRight) - rowPad;
   const u = Math.min(rowH, w / 18);
-  // Wide enough for the last place.
-  const placeChars = String(model.teams.length).length;
-  const place = u * Math.max(1.5, placeChars * 0.28 + 0.5);
-  const total = Math.max(58, u * 2.8);
+  root.setProperty('--u', `${u}px`);
+
+  // The rows' text (names, places and scores) is one size: the one asked for (+ and -), or the
+  // largest at which the scores still fit their cells with their margins, if that is smaller, so
+  // that a bigger text size never leaves the scores smaller than the names.
+  const asked = u * 0.46 * rowFont;
+  let L = columns(asked, u, w, probs);
+  if (!L.fits) {
+    let lo = Math.min(asked, u * 0.46 * FONT_MIN), hi = asked;
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      if (columns(mid, u, w, probs).fits) lo = mid; else hi = mid;
+    }
+    // Never smaller than the smallest text size, where the cells shrink their scores instead.
+    L = columns(lo, u, w, probs);
+  }
+  fittedRowFont = L.fs / (u * 0.46);
+  root.setProperty('--rowfont', fittedRowFont);
+  root.setProperty('--fs-score', `${L.fsScore}px`);
+  root.setProperty('--score-em', L.scoreEm);
+  root.setProperty('--score-pad', SCORE_PAD);
+  root.setProperty('--ink-right', L.inkRight);
+  // The first stage's raw metrics, smaller where the longest would not fit as 100.0000 does.
+  root.setProperty('--raw-scale', Math.min(1, L.scoreEm / rawWidthEm()));
+  root.setProperty('--boardw', `${Math.min(w, L.medalW + L.place + L.team + L.cellW * probs + L.valTotal + L.total + L.timeTotal) + rowPad}px`);
+  root.setProperty('--cellw', `${L.cellW}px`);
+  root.setProperty('--cellem', L.em || 1);
+  root.setProperty('--rawch', L.rawCh);
+  root.setProperty('--timech', L.timeCh);
+  root.setProperty('--medalw', `${L.medalW}px`);
+  root.setProperty('--cols', `${L.medalW}px ${L.place}px minmax(0, 1fr) repeat(${probs}, ${L.cellW}px)${L.valTotal ? ` ${L.valTotal}px` : ''} ${L.total}px${L.timeTotal ? ` ${L.timeTotal}px` : ''}`);
+}
+
+/** The rows' text size as drawn, as a factor of the default: rowFont, or less where it does not fit. */
+let fittedRowFont = 1;
+
+/**
+ * The columns' widths for the rows' text at `fs` px (u: the row unit, w: the width of the board).
+ * Scores (cells and totals) are in that type, with SCORE_PAD of it each side of 100.0000 (scoreEm
+ * wide, ink to ink); where a cell cannot hold that, its scores shrink (fsScore) so that the
+ * margins stay. The places and the totals take what their text needs, so that the rest goes to
+ * the names and the cells.
+ */
+function columns(fs, u, w, probs) {
+  const debug = Boolean(settings.debug);
+  const ink = numberInk('100.0000');
+  const scoreEm = ink.width;
+  const scoreBox = scoreEm + 2 * SCORE_PAD; // in units of the score type
+  const place = Math.max(u * 1.1, fs * (numberWidthEm('8'.repeat(String(model.teams.length).length)) + 1.2));
+  const total = Math.max(58, fs * scoreBox);
+  const cellFits = (scoreBox * fs) / 0.94; // the cell's box is .94 of its column
   const medalW = u * 0.8; // the medal blocks' column, empty until the medals are shown
   const teamMin = Math.max(u * 4, w * 0.2);
-  // Debug mode's two columns: the validation total before the score, the average submission time after it.
-  const valTotal = settings.debug ? total : 0;
-  const timeTotal = settings.debug ? total * 0.7 : 0;
+  // Debug mode's two columns: the validation total before the score, the total submission time
+  // after it, as wide as its title or its text (in .62 of the rows' type), whichever is wider.
+  const valTotal = debug ? total : 0;
+  const timeTotal = debug ? debugTimeWidth(fs) : 0;
   // Debug cells are wider, for the validation score under the cell's own, the raw value beside
   // each of the two and the submission time after the cell's own: `em` is the width they take, in
-  // units of the cell's font size.
-  const rawCh = settings.debug ? rawChars() : 0;
-  const timeCh = settings.debug ? timeChars() : 0;
-  const em = settings.debug ? 8.6 + (rawCh + timeCh) * 0.5 : 0;
-  // Outside debug mode, wide enough for a score such as 100.0000 in the total's type size
-  // (4.65em of its .46u at the default text size, in the .88 of the column inside its box).
-  const cellMin = Math.max(u * 1.05, Math.min(u * (settings.debug ? 0.31 * em : 2.45), (w - medalW - place - total - valTotal - timeTotal - teamMin) / probs));
-  root.setProperty('--u', `${u}px`);
+  // units of the cell's font size (.31u at the default text size).
+  const rawCh = debug ? rawChars() : 0;
+  const timeCh = debug ? timeChars() : 0;
+  const em = debug ? 8.6 + (rawCh + timeCh) * 0.5 : 0;
+  const debugCell = (u * 0.31 * em * fs) / (u * 0.46);
+  // Outside debug mode, cells take the width that fits 100.0000 with its margins unless the
+  // longest name needs it, and never less than 2.45u while the names can shrink to their minimum.
+  const fixed = medalW + place + total + valTotal + timeTotal;
+  const names = teamWidth(u, fs);
+  const cellWant = debug ? debugCell : Math.min(cellFits, Math.max(u * 2.45, (w - fixed - names) / probs));
+  const cellMin = Math.max(u * 1.05, Math.min(cellWant, (w - fixed - teamMin) / probs));
   // The name column is as wide as its longest name and the badges after it, so that no gap opens
   // before the tasks; the task cells widen into what that frees, and the board is centred in
   // whatever is still left over.
-  const team = Math.max(teamMin, Math.min(teamWidth(u), w - medalW - place - total - valTotal - timeTotal - cellMin * probs));
-  const cellW = Math.max(cellMin, Math.min(u * (settings.debug ? 0.31 * em : 3.1), (w - medalW - place - total - valTotal - timeTotal - team) / probs));
-  root.setProperty('--boardw', `${Math.min(w, medalW + place + team + cellW * probs + valTotal + total + timeTotal) + rowPad}px`);
-  root.setProperty('--cellw', `${cellW}px`);
-  root.setProperty('--cellem', em || 1);
-  root.setProperty('--rawch', rawCh);
-  root.setProperty('--timech', timeCh);
-  root.setProperty('--medalw', `${medalW}px`);
-  root.setProperty('--cols', `${medalW}px ${place}px minmax(0, 1fr) repeat(${probs}, ${cellW}px)${valTotal ? ` ${valTotal}px` : ''} ${total}px${timeTotal ? ` ${timeTotal}px` : ''}`);
+  const team = Math.max(teamMin, Math.min(names, w - fixed - cellMin * probs));
+  const cellW = Math.max(cellMin, Math.min(debug ? debugCell : u * 3.1, (w - fixed - team) / probs));
+  const fsScore = Math.min(fs, (cellW * 0.94) / scoreBox);
+  // Whether the cells hold their scores at the rows' size: 100.0000 with its margins, or in debug
+  // mode the whole of what a debug cell shows.
+  const fits = debug ? cellW >= debugCell - 0.5 : fsScore >= fs - 0.01;
+  return { fs, fits, fsScore, scoreEm, inkRight: ink.right, place, total, medalW, valTotal, timeTotal, rawCh, timeCh, em, team, cellW };
+}
+
+/** Width of debug mode's total time column, for the rows' text at `fs` px. */
+function debugTimeWidth(fs) {
+  const head = $('head').querySelector('.c-time');
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  const family = getComputedStyle(document.body).fontFamily;
+  const headFs = head ? parseFloat(getComputedStyle(head).fontSize) : fs * 0.62;
+  measureCtx.font = `600 ${headFs}px ${family}`;
+  const title = measureCtx.measureText(head?.textContent || '').width + headFs;
+  measureCtx.font = `600 ${fs * 0.62}px ${family}`;
+  const text = measureCtx.measureText('00:00:00').width + fs * 0.62;
+  return Math.max(title, text);
 }
 
 /**
- * Width the name column needs: the longest name (or the column's title) in the rows' type, the
- * cell's padding, and room for two best-score badges (in debug mode also the copy button).
+ * Width the name column needs: the longest name with its best-score badges, in the rows' type,
+ * and the cell's padding (in debug mode also the copy button).
  */
-function teamWidth(u) {
+function teamWidth(u, fs) {
   const first = $('rows').querySelector('.team-name');
   if (!first) return 0;
   const cs = getComputedStyle(first);
-  const fs = parseFloat(cs.fontSize);
   measureCtx ||= document.createElement('canvas').getContext('2d');
   measureCtx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
-  let name = 0;
-  for (const t of model.teams) name = Math.max(name, measureCtx.measureText(t.name).width);
+  // Each name with the best-score badges its participant gets in the run (none for most), so that
+  // no room is kept behind a long name for badges it never has.
+  const badges = new Map();
+  for (const s of model.steps) if (s.type === 'best') for (const id of s.teamIds) badges.set(id, (badges.get(id) || 0) + 1);
   const badge = rowH * 0.8 * (110 / 116) + fs * 0.4;
-  return Math.max(name, u * 3) + fs * 1.6 + badge * Math.min(2, model.problems.length) + (settings.debug ? fs * 1.6 : 0);
+  let widest = u * 3;
+  for (const t of model.teams) widest = Math.max(widest, measureCtx.measureText(t.name).width + badge * (badges.get(t.id) || 0));
+  return widest + fs * 1.6 + (settings.debug ? fs * 1.6 : 0);
+}
+
+/** The margin kept each side of a score in its box, in units of the score type. */
+const SCORE_PAD = 0.35;
+
+/**
+ * Width of a number as the board draws it (setNum: each digit in a .62em box, which Geom's widest
+ * figures overflow a little), in em: the ink of the wider of the score weights (600 in cells,
+ * 700 in totals), measured in the page.
+ */
+function numberWidthEm(text) {
+  return numberInk(text).width;
+}
+
+/**
+ * A number as the board draws it, in em: `width` from the left of its ink to the right, and
+ * `right`, how far the ink reaches past the right edge of its last digit's box (where a
+ * right-aligned number ends).
+ */
+const inkCache = new Map();
+function numberInk(text) {
+  if (inkCache.has(text)) return inkCache.get(text);
+  let width = 0, right = 0;
+  for (const weight of [600, 700]) {
+    const el = document.createElement('span');
+    el.style.cssText = `position: absolute; visibility: hidden; white-space: nowrap; font-size: 100px; font-weight: ${weight}`;
+    setNum(el, text);
+    document.body.appendChild(el);
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const ink = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+    width = Math.max(width, Math.max(ink.right, box.right) - Math.min(ink.left, box.left));
+    right = Math.max(right, ink.right - box.right);
+    el.remove();
+  }
+  const ink = { width: width / 100, right: Math.max(0, right / 100) };
+  // Kept once the fonts are in: before, it is the fallback font's.
+  if (document.fonts?.status === 'loaded') inkCache.set(text, ink);
+  return ink;
+}
+
+/** Width of the longest raw metric the first stage can show, in em. */
+function rawWidthEm() {
+  let longest = '';
+  for (const team of model.teams) {
+    for (const p of model.problems) {
+      const raw = team.icaic.val[p.alias]?.raw;
+      if (raw != null) { const t = formatScore(raw, true); if (t.length > longest.length) longest = t; }
+    }
+  }
+  return longest ? numberWidthEm(longest) : 1;
 }
 
 /** Length of the longest raw score that debug mode can show. */
@@ -410,12 +526,12 @@ function draw(opts = {}) {
     if (ui.total.className !== totalCls) ui.total.className = totalCls;
     const valTotalText = settings.debug ? formatScore(team.icaic.valTotal) : '';
     if (ui.valTotal.textContent !== valTotalText) ui.valTotal.textContent = valTotalText;
-    // Debug: the submission time behind the place, the average of the times shown in the task
-    // cells that count.
-    const timeText = !settings.debug || !r.totals || !(r.totals.score > 0) ? '' : `avg ${formatTimeMs(r.totals.timeMs)}`;
+    // Debug: the submission time behind the place, the sum of the times shown in the task cells
+    // that count.
+    const timeText = !settings.debug || !r.totals || !(r.totals.score > 0) ? '' : formatTimeMs(r.totals.timeMs);
     if (ui.time.textContent !== timeText) ui.time.textContent = timeText;
-    const timeTip = !timeText ? '' : `Average submission time: the time from the contest start of the tasks that beat the baseline, averaged${r.totals.done
-      ? '' : ' over the results shown so far'} (${Math.round(r.totals.timeMs)} ms; total ${r.totals.totalTimeMs} ms)`;
+    const timeTip = !timeText ? '' : `Total submission time: the time from the contest start of the tasks that beat the baseline, summed${r.totals.done
+      ? '' : ' over the results shown so far'} (${r.totals.timeMs} ms)`;
     if (ui.time.title !== timeTip) ui.time.title = timeTip;
 
     model.problems.forEach((p, j) => {
@@ -425,10 +541,10 @@ function draw(opts = {}) {
       const m = cell.children[0];
       let cls = 'c-prob';
       let main = '';
-      if (c.kind === 'pending') { cls += ' pending'; main = '?'; }
-      else if (c.kind === 'none') main = '–';
+      if (c.kind === 'pending') { cls += ' pending blank'; main = '?'; }
+      else if (c.kind === 'none') { cls += ' blank'; main = '–'; }
       else if (c.kind !== 'hidden') {
-        if (c.score == null) main = '–';
+        if (c.score == null) { cls += ' blank'; main = '–'; }
         else if (c.kind === 'val-raw') { cls += ' raw'; main = formatScore(c.raw, true); }
         else {
           main = formatScore(c.score);
@@ -845,7 +961,7 @@ function flyBadge(from, badge) {
 
 /** How long each medal takes to be awarded before the next, from bronze up to gold. */
 const MEDAL_STEP_MS = 1100;
-const CONFETTI = ['#f5c542', '#fde68a', '#fbbf24', '#c9d1dc', '#ffffff', '#d08a4a', '#f7931e', '#859fff'];
+const CONFETTI = ['#fde68a', '#fbbf24', '#c9d1dc', '#ffffff', '#d08a4a', '#f7931e', '#859fff'];
 
 /**
  * The medals: the board goes up to the medal places, then bronze, silver and gold are awarded in
@@ -1336,7 +1452,9 @@ function stepRowFont(dir) {
     layout(); // the name column follows the size of its text
     try { localStorage.setItem(FONT_KEY, String(rowFont)); } catch { /* ignore */ }
   }
-  toast(`Text size ${Math.round(rowFont * 100)}%`);
+  // Past what fits, the rows' text stops growing (layout): say so.
+  const fits = Math.round(fittedRowFont * 100);
+  toast(`Text size ${Math.round(rowFont * 100)}%${fits < Math.round(rowFont * 100) ? ` (${fits}% fits)` : ''}`);
 }
 
 const SOUND_LABELS = { all: 'Music and sound effects', fx: 'Sound effects only', off: 'Sound off' };

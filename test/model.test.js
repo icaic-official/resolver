@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, icaicView, StagedResolver, medalForPlace, formatPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings, debugHeader, debugRow } from '../public/js/model.js';
+import { buildModel, icaicView, StagedResolver, medalForPlace, formatPlace, parseIcaicTasks, parseFreezeMs, countReveals, formatScore, formatTimeMs, contestHeadings, debugHeader, debugRow, isKnownVerdict } from '../public/js/model.js';
 import { generateDemo } from '../public/js/demo.js';
 
 const min = (m) => m * 60000;
@@ -61,7 +61,7 @@ function stagedFixture(settings = {}) {
     sub(1, 'A', 10, 0.70, 0.72, true),
     sub(2, 'A', 20, 0.90, 0.80, true),
     sub(3, 'A', 30, 0.80, 0.99),          // not flagged: its test score never counts
-    sub(4, 'A', 35, 0.99, 0.99, false, { verdict: 'RE' }), // failed run: no validation score either
+    sub(4, 'A', 35, null, 0.99, false, { verdict: 'RE' }), // failed run with no validation score
     sub(1, 'B', 40, 0.85, 0.85, true),
     sub(2, 'B', 50, 0.70, 0.60),
     sub(3, 'B', 60, 0.78, 0.60),
@@ -72,7 +72,7 @@ function stagedFixture(settings = {}) {
     sub(3, 'A', 250, 0.95, 0.90, true),   // Z's first flagged result
     sub(1, 'A', 255, 0.65, 0.65, true),   // lower test score than X's flagged 0.72: skipped
     sub(2, 'B', 260, 0.99, 0.90, true),   // Y's first flagged result on B
-    sub(4, 'A', 270, 0.99, 0.99, true, { verdict: 'RE' }), // W's first flagged result: a failed run, 0 points
+    sub(4, 'A', 270, null, 0.99, true, { verdict: 'RE' }), // W's first flagged result: a failed run, 0 points
     sub(3, 'A', 280, 0.90, 0.85, true),   // lower test score than Z's 0.90: skipped
     sub(2, 'C', 290, 0.50, 0.99),         // not flagged: ignored
   ]), {
@@ -211,12 +211,12 @@ test('debugHeader and debugRow: the values debug mode shows for a row, for copyi
   assert.deepEqual(debugHeader(m), ['Place', 'Team',
     'A score', 'A raw', 'A time (ms)', 'A val', 'A val raw', 'B score', 'B raw', 'B time (ms)', 'B val', 'B val raw',
     'C score', 'C raw', 'C time (ms)', 'C val', 'C val raw',
-    'Val total', 'Score', 'Total time (ms)', 'Avg time (ms)']);
+    'Val total', 'Score', 'Total time (ms)']);
   const row = (pos, name) => debugRow(m, icaicView(m, pos).rows.find((r) => r.team.name === name));
   const y = m.teams.find((t) => t.name === 'Y').icaic;
   const val = [String(y.valAll.A.norm), '0.9', String(y.valAll.B.norm), '0.99', String(y.valAll.C.norm), '0.915'];
   // Nothing shown yet: only the validation scores of the flagged submissions that debug mode adds.
-  assert.deepEqual(row(0, 'Y'), ['', 'Y', '', '', '', val[0], val[1], '', '', '', val[2], val[3], '', '', '', val[4], val[5], String(y.valTotal), '', '', '']);
+  assert.deepEqual(row(0, 'Y'), ['', 'Y', '', '', '', val[0], val[1], '', '', '', val[2], val[3], '', '', '', val[4], val[5], String(y.valTotal), '', '']);
   // First stage: the raw score alone; then normalised, task by task.
   assert.deepEqual(row(1, 'Y').slice(0, 4), ['1', 'Y', '', '0.9']);
   assert.deepEqual(row(2, 'Y').slice(0, 4), ['1', 'Y', String(n915(0.90)), '0.9']);
@@ -225,9 +225,9 @@ test('debugHeader and debugRow: the values debug mode shows for a row, for copyi
   const y5 = icaicView(m, 5).rows.find((r) => r.team.name === 'Y');
   const usedA = String(y5.cells.A.timeMs), usedC = String(y5.cells.C.timeMs);
   assert.deepEqual(row(5, 'Y'), ['2', 'Y', String(y5.cells.A.score), '0.8', usedA, val[0], val[1], '?', '', '', val[2], val[3],
-    String(y5.cells.C.score), '0.75', usedC, val[4], val[5], String(y.valTotal), String(y5.totals.score), String(y5.totals.totalTimeMs), String(y5.totals.timeMs)]);
+    String(y5.cells.C.score), '0.75', usedC, val[4], val[5], String(y.valTotal), String(y5.totals.score), String(y5.totals.totalTimeMs)]);
   assert.equal(y5.totals.totalTimeMs, y5.cells.A.timeMs + y5.cells.C.timeMs);
-  assert.equal(y5.totals.timeMs, y5.totals.totalTimeMs / 2);
+  assert.equal(y5.totals.timeMs, y5.totals.totalTimeMs);
   // A participant without flagged submissions on a task has no validation score for it.
   assert.deepEqual(row(5, 'X').slice(12, 17), ['', '', '', '', '']);
 });
@@ -677,20 +677,20 @@ test('Scicomm reference scores apply only to their own contest type', () => {
   assert.equal(solo.icaic.A.direction, 'lower');
 });
 
-test('contest rules 2.8: higher total test score, then lower average submission time from the contest start; remaining ties share a rank and the next rank is skipped', () => {
+test('contest rules 2.8: higher total test score, then lower total submission time from the contest start; remaining ties share a rank and the next rank is skipped', () => {
   const participants = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, login: `t${i + 1}`, name: `T${i + 1}` }));
   const at = (participantId, problem, minute, score, extra = {}) => sub(participantId, problem, minute, score, score, true, extra);
   const m = buildModel(icaicContest([
     // T1 and T2: the same total; T2 submitted earlier.
     at(1, 'A', 90, 0.80),
     at(2, 'A', 80, 0.80),
-    // T3: the time is averaged across the tasks that beat the baseline: A and B, 15 minutes. C is
+    // T3: the time is summed across the tasks that beat the baseline: A and B, 30 minutes. C is
     // below it and adds none, nor does the failed run on C.
     at(3, 'A', 10, 0.70),
     at(3, 'B', 20, 0.75),
     at(3, 'C', 200, 0.50),
     at(3, 'C', 210, null, { verdict: 'RE' }),
-    // T4: the same total as T3, half a minute later on average.
+    // T4: the same total as T3, a minute later in all.
     at(4, 'A', 10, 0.75),
     at(4, 'B', 21, 0.70),
     // T5: the time of the submission the task score comes from, the earlier of two with that score.
@@ -705,7 +705,7 @@ test('contest rules 2.8: higher total test score, then lower average submission 
   ], { participants }), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
   const final = icaicView(m, m.steps.length);
   assert.deepEqual(final.rows.map((r) => [r.team.name, formatPlace(r), r.totals.timeMs, r.medal?.key ?? null]), [
-    ['T3', '1', min(15), 'gold'], ['T4', '2', min(15.5), 'gold'], ['T2', '3', min(80), 'gold'], ['T1', '4', min(90), 'gold'],
+    ['T3', '1', min(30), 'gold'], ['T4', '2', min(31), 'gold'], ['T2', '3', min(80), 'gold'], ['T1', '4', min(90), 'gold'],
     ['T5', '5', min(40), 'silver'], ['T7', '6', min(60), 'silver'], ['T6', '6', min(60), 'silver'], ['T8', '8', min(1), 'silver'],
   ]);
   assert.equal(final.rows[0].totals.score, final.rows[1].totals.score);
@@ -736,7 +736,7 @@ test('a total of 0 has no time: everyone on 0 shares a rank, whatever the time o
     zero(2, 'A', 10),
     zero(3, 'A', 10),
     zero(3, 'B', 20),
-    zero(4, 'A', 5, { testScore: null, verdict: 'RE' }),
+    zero(4, 'A', 5, { testScore: null, valScore: null, verdict: 'RE' }),
     zero(4, 'A', 20),
     zero(5, 'C', 11),
     // T6: no chosen submission, unranked.
@@ -769,16 +769,15 @@ test('the submission time decides before the validation score; those without a r
   assert.deepEqual(places(m.steps.length), [['T4', '1'], ['T2', '1'], ['T1', '3'], ['T3', '4'], ['T5', '5'], ['T6', '5']]);
 });
 
-test('participants are ranked by the average submission time of their results, also while some are still to be shown', () => {
+test('participants are ranked by the total submission time of their results, also while some are still to be shown', () => {
   const m = buildModel(icaicContest([
-    // X: both results before the freeze, complete from the start: average 165 minutes.
+    // X: both results before the freeze, complete from the start: 330 minutes.
     sub(1, 'A', 100, 0.80, 0.80, true),
     sub(1, 'B', 230, 0.80, 0.70, true),
-    // Y: the same score. Its B comes after the freeze: A alone gives an average of 60, and once B
-    // is shown 155.
+    // Y: the same score. Its B comes after the freeze: A alone gives 60, and once B is shown 310.
     sub(2, 'A', 60, 0.70, 0.70, true),
     sub(2, 'B', HOUR4 + 10, 0.70, 0.80, true),
-    // Z: a result before the freeze that a later one replaces: average 70 until then.
+    // Z: a result before the freeze that a later one replaces: 70 until then.
     sub(3, 'A', 70, 0.65, 0.70, true),
     sub(3, 'A', HOUR4 + 20, 0.66, 0.80, true),
     // W: nothing chosen before the freeze, waits in validation order.
@@ -786,12 +785,46 @@ test('participants are ranked by the average submission time of their results, a
   ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95\nB: higher 0.60 0.95\nC: higher 0.60 0.95' });
   const promoteIdx = m.steps.findIndex((s) => s.type === 'promote');
   const board = (pos) => icaicView(m, pos).rows.map((r) => [r.team.name, formatPlace(r), r.totals?.done ?? null, r.totals?.timeMs ?? null]);
-  assert.deepEqual(board(promoteIdx + 1), [['X', '1', true, min(165)], ['Y', '2', false, min(60)], ['Z', '3', false, min(70)], ['W', '4', null, null]]);
-  // Y's B is shown: Y is complete, on the same score as X with a lower average.
-  assert.deepEqual(board(promoteIdx + 2), [['Y', '1', true, min(155)], ['X', '2', true, min(165)], ['Z', '3', false, min(70)], ['W', '4', null, null]]);
-  // Z's A is replaced, W's shown: everyone complete, still by the average time.
+  assert.deepEqual(board(promoteIdx + 1), [['X', '1', true, min(330)], ['Y', '2', false, min(60)], ['Z', '3', false, min(70)], ['W', '4', null, null]]);
+  // Y's B is shown: Y is complete, on the same score as X with a lower total time.
+  assert.deepEqual(board(promoteIdx + 2), [['Y', '1', true, min(310)], ['X', '2', true, min(330)], ['Z', '3', false, min(70)], ['W', '4', null, null]]);
+  // Z's A is replaced, W's shown: everyone complete, still by the total time.
   const final = icaicView(m, m.steps.length);
   assert.ok(final.rows.every((r) => r.totals.done));
   assert.deepEqual(final.rows.map((r) => [r.team.name, formatPlace(r), r.totals.timeMs, r.totals.totalTimeMs]),
-    [['Y', '1', min(155), min(310)], ['X', '2', min(165), min(330)], ['Z', '3', min(HOUR4 + 20), min(HOUR4 + 20)], ['W', '4', min(HOUR4 + 30), min(HOUR4 + 30)]]);
+    [['Y', '1', min(310), min(310)], ['X', '2', min(330), min(330)], ['Z', '3', min(HOUR4 + 20), min(HOUR4 + 20)], ['W', '4', min(HOUR4 + 30), min(HOUR4 + 30)]]);
+});
+
+test('a failed run keeps its validation score, as on the public standings; only an accepted run scores on the test (rules 2.7)', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.70, 0.80, true),
+    sub(2, 'A', 10, 0.90, 0.99, true, { verdict: 'RE' }), // Y: the best validation, a failed run
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  assert.deepEqual(icaicView(m, 1).rows.map((r) => [r.team.name, r.cells.A.raw]).slice(0, 2), [['Y', 0.90], ['X', 0.70]]);
+  const final = icaicView(m, m.steps.length);
+  assert.equal(final.rows[0].team.name, 'X');
+  assert.equal(final.rows.find((r) => r.team.name === 'Y').totals.score, 0);
+});
+
+test('a verdict that is not Yandex Contest\'s is a failed run', () => {
+  assert.equal(isKnownVerdict('OK'), true);
+  assert.equal(isKnownVerdict(' re '), true);
+  assert.equal(isKnownVerdict('ACCEPTED-ISH'), false);
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 10, 0.70, 0.80, true, { verdict: 'ACCEPTED-ISH' }),
+    sub(2, 'A', 10, 0.70, 0.70, true),
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  const final = icaicView(m, m.steps.length);
+  assert.equal(final.rows[0].team.name, 'Y');
+  assert.equal(final.rows.find((r) => r.team.name === 'X').totals.score, 0);
+});
+
+test('a submission at the end of the contest itself is too late (rules 2.7: before the deadline)', () => {
+  const m = buildModel(icaicContest([
+    sub(1, 'A', 299, 0.70, 0.70, true),
+    sub(2, 'A', 300, 0.90, 0.90, true),
+  ]), { freezeMinutes: HOUR4, icaicTasks: 'A: higher 0.60 0.95' });
+  const final = icaicView(m, m.steps.length);
+  assert.equal(final.rows[0].team.name, 'X');
+  assert.ok(!final.rows.find((r) => r.team.name === 'Y')?.totals?.score);
 });

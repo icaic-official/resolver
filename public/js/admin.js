@@ -1,5 +1,6 @@
 import { parseSubmissionsJson, parseReferenceScoresCsv } from './import.js';
-import { buildModel, countReveals, parseFreezeMs, CONTEST_TYPES, normContestType, contestHeadings, referencesForContest } from './model.js';
+import { buildModel, countReveals, CONTEST_TYPES, normContestType, contestHeadings } from './model.js';
+import { timingError, checkReferences, referenceProblems, taskList } from './checks.js';
 import { estimateRun } from './pacing.js';
 import { loadState, saveSettings, saveCache, validateCache, loadUpload, saveUpload } from './storage.js';
 
@@ -15,7 +16,6 @@ let uploads = { individual: null, team: null };
 
 const lower = (x) => String(x ?? '').trim().toLowerCase();
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const taskList = (aliases) => `${aliases.length === 1 ? 'task' : 'tasks'} ${aliases.join(', ')}`;
 
 function setStatus(el, text, kind = '') {
   el.textContent = text;
@@ -45,18 +45,6 @@ function describeData(d, type) {
 
 const fileLine = (name, at) => [name, at && `uploaded ${at}`].filter(Boolean).join(' · ');
 
-/** The reference scores of one contest type, checked against the tasks of the submissions. */
-function checkReferences(all, type, problems = []) {
-  const refs = referencesForContest(all, type);
-  const known = new Set(problems.map((p) => lower(p.alias)));
-  const covered = new Set(refs.map((r) => lower(r.alias)));
-  return {
-    refs,
-    known,
-    missing: problems.filter((p) => !covered.has(lower(p.alias))).map((p) => p.alias),
-    unused: problems.length ? refs.filter((r) => !known.has(lower(r.alias))).map((r) => r.alias) : [],
-  };
-}
 
 function fillReferenceTable(table, check) {
   const body = table.tBodies[0];
@@ -73,16 +61,6 @@ function fillReferenceTable(table, check) {
   }
 }
 
-/** What is wrong with a set of reference scores for the contest, one line each. */
-function referenceProblems(all, check, type) {
-  const label = CONTEST_TYPES[type].label.toLowerCase();
-  if (!all.length) return [];
-  if (!check.refs.length) return [`The reference scores file has no rows for the ${label} contest: raw scores are used as points`];
-  const out = [];
-  if (check.missing.length) out.push(`No reference scores for ${taskList(check.missing)} of the submissions: raw scores are used as points`);
-  if (check.unused.length) out.push(`Reference scores for ${taskList(check.unused)}, which ${check.unused.length === 1 ? 'has' : 'have'} no submissions`);
-  return out;
-}
 
 // ---- The board ----
 
@@ -369,17 +347,8 @@ function validateStep(n) {
   if (n === 1) {
     if (w.subChoice === 'new' && w.subError) throw new Error('The selected submissions file cannot be used. Pick another one.');
     if (!chosenData()) throw new Error('Select a submissions JSON file first.');
-    const freezeRaw = $('freezeMinutes').value.trim();
-    if (freezeRaw && !Number.isFinite(parseFreezeMs(freezeRaw))) {
-      throw new Error('Invalid freeze time. Use HH:MM:SS, HH:MM, or minutes from start (e.g. 04:00:00 or 240).');
-    }
-    const durationRaw = $('durationMinutes').value.trim();
-    if (durationRaw && !(parseFreezeMs(durationRaw) > 0)) {
-      throw new Error('Invalid contest duration. Use HH:MM:SS, HH:MM, or minutes (e.g. 05:00:00 or 300).');
-    }
-    if (freezeRaw && durationRaw && parseFreezeMs(freezeRaw) > parseFreezeMs(durationRaw)) {
-      throw new Error('The freeze time is after the end of the contest.');
-    }
+    const timing = timingError($('freezeMinutes').value, $('durationMinutes').value);
+    if (timing) throw new Error(timing);
   }
   if (n === 2 && w.refChoice === 'new') {
     if (w.refError) throw new Error('The selected reference scores file cannot be used. Pick another one.');

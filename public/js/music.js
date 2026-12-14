@@ -952,8 +952,18 @@ try {
   else if (localStorage.getItem(LEGACY_MUTE_KEY) === '1') soundMode = 'off';
 } catch { /* ignore */ }
 
+// The headless video render (scripts/record-video.js) sets window.__musicLog to an array: the
+// calls below are then logged with the page's time instead of played, and the render plays them
+// afterwards on an OfflineAudioContext, in step with the video.
+const logging = () => Array.isArray(globalThis.__musicLog);
+function logged(name, ...args) {
+  if (!logging()) return false;
+  if (enabled && soundMode !== 'off') globalThis.__musicLog.push({ t: performance.now(), name, args: JSON.parse(JSON.stringify(args)) });
+  return true;
+}
+
 function ensure() {
-  if (!enabled || soundMode === 'off') return null;
+  if (!enabled || soundMode === 'off' || logging()) return null;
   if (!ctx) {
     const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Ctx) return null;
@@ -971,7 +981,7 @@ function ensure() {
 /** The engine, once a key press or click has started it and unless the sound is off. */
 const live = () => (engine && enabled && soundMode !== 'off' ? engine : null);
 
-export function unlock() { ensure(); }
+export function unlock() { if (!logged('unlock')) ensure(); }
 
 let recordDest = null;
 /** The music as a MediaStream, to record it with the screen; null while the sound is off. */
@@ -1026,13 +1036,13 @@ export function cycleSoundMode() {
 
 export function scene(s) {
   lastScene = s;
-  live()?.scene(s);
+  if (!logged('scene', s)) live()?.scene(s);
 }
 
-export function reveal(o) { live()?.reveal(o); }
-export function pop(frac, delta) { live()?.pop(frac, delta); }
-export function sweep(ms, down) { live()?.sweep(ms, down); }
-export function sort(o) { live()?.sort(o); }
-export function best(o) { live()?.best(o); }
-export function fanfare() { live()?.fanfare(); }
-export function cancel() { live()?.cancel(); }
+export function reveal(o) { if (!logged('reveal', o)) live()?.reveal(o); }
+export function pop(frac, delta) { if (!logged('pop', frac, delta)) live()?.pop(frac, delta); }
+export function sweep(ms, down) { if (!logged('sweep', ms, down)) live()?.sweep(ms, down); }
+export function sort(o) { if (!logged('sort', o)) live()?.sort(o); }
+export function best(o) { if (!logged('best', o)) live()?.best(o); }
+export function fanfare() { if (!logged('fanfare')) live()?.fanfare(); }
+export function cancel() { if (!logged('cancel')) live()?.cancel(); }

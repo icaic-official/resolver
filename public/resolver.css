@@ -1,7 +1,16 @@
 @import url("./fonts/fonts.css");
 
 :root {
-  /* The palette of icaic.sg: navy ground, periwinkle and blue, orange accents. */
+  /* The palette of icaic.sg: navy ground, periwinkle and blue, orange accents. Every colour on
+     the board comes from these, each with one meaning:
+       text / muted      white for what is read, muted for labels (subtitle, data set, clock label)
+       place             the place numbers
+       solved / zero / partial   a cell's result: the best score, 0, anything between (also the
+                         green and red of a row moving up or down, and of a score going up or down)
+       now               orange: what is happening now (the next participant, a result still to
+                         be revealed, the selected cell, the progress bar)
+       gold              the best scores and the gold medal (column call, scan, badges)
+       debug-a / -b      debug mode only */
   --bg: #07072d;
   --panel-solid: #14174a;
   --line: rgba(133, 159, 255, 0.18);
@@ -9,23 +18,37 @@
   --text: #ffffff;
   --muted: #bbcdff;
   --dim: #7f8bc0;
-  --nus-blue: #1c3882;
-  --nus-blue-bright: #859fff;
-  --nus-orange: #e77e30;
-  --nus-orange-soft: #f7931e;
+  --place: #859fff;
+  --now: #f7931e;
+  --gold: #fbbf24;
+  --on-gold: #1a1003;
   --solved: #39b54a;
   --solved-text: #7be38a;
-  --failed: #ff6d92;
+  --partial: #3b82f6;
+  --partial-text: #dfe6ff;
+  --zero: #ff6d92;
+  --zero-text: #e3a3b6;
+  --glow-blue: #0064ff;
+  --debug-a: #c4b5fd;
+  --debug-b: #7dd3fc;
+  --up: var(--solved);
+  --down: var(--zero);
   --rowh: 48px;
   --cellw: 64px;
   --u: var(--rowh);
-  /* The three type sizes of the board: large for the title, phase and clock; medium for the rows;
-     small for labels (subtitle, data set, column titles, badges). */
+  /* The three type sizes: large for the title, the phase and the clock; medium for the rows;
+     small for every label (subtitle, data set, column titles, the clock's label, the note in
+     the bar). Scores (cells and totals) are the medium size, made smaller only where their column
+     cannot hold 100.0000 with its margins (--fs-score, set by layout()). Two weights: 700 for
+     titles, places and totals, 600 for everything else. */
   --fs-l: clamp(26px, 4.6vh, 72px);
   --fs-m: calc(var(--u) * .46 * var(--rowfont, 1));
-  --fs-s: clamp(14px, 2.2vh, 34px);
-  --up: #22c55e;
-  --down: #ef4444;
+  --fs-s: clamp(14px, 2.3vh, 34px);
+  --fs-score: var(--fs-m);
+  /* The space kept each side of a score in its box, and the width of 100.0000 (set by layout()). */
+  --score-pad: .35; /* each side of a score, in its type: set by app.js (SCORE_PAD) */
+  --score-em: 5;
+  --ink-right: 0;
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +56,7 @@ html, body {
   margin: 0; height: 100%; overflow: hidden;
   background: var(--bg); color: var(--text);
   font-family: "Geom", "Sofia Sans Condensed", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-weight: 500;
+  font-weight: 600;
 }
 .hidden { display: none !important; }
 /* A digit of a score or of the clock, each as wide as the widest, since Geom's figures are not tabular. */
@@ -52,8 +75,8 @@ html, body {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.8vw;
   padding: 1.3vh 3.6vw .8vh;
   background:
-    radial-gradient(46% 130% at 0% 0%, rgba(231, 126, 48, 0.24), transparent 72%),
-    radial-gradient(46% 130% at 100% 0%, rgba(0, 100, 255, 0.26), transparent 72%);
+    radial-gradient(46% 130% at 0% 0%, color-mix(in srgb, var(--now) 24%, transparent), transparent 72%),
+    radial-gradient(46% 130% at 100% 0%, color-mix(in srgb, var(--glow-blue) 26%, transparent), transparent 72%);
 }
 .brand { display: flex; align-items: center; gap: 1.1vw; min-width: 0; max-width: 30vw; }
 .brand-logo {
@@ -62,12 +85,12 @@ html, body {
 }
 .titles { min-width: 0; }
 .title {
-  font-size: calc(var(--fs-l) * .84); font-weight: 700; letter-spacing: -.01em; line-height: 1.05;
+  font-size: var(--fs-l); font-weight: 700; letter-spacing: -.015em; line-height: 1.05;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .2em;
 }
 .subtitle {
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 500; line-height: 1.1;
-  color: var(--nus-orange-soft); margin-top: .3vh;
+  font-size: var(--fs-s); line-height: 1.1;
+  color: var(--muted); margin-top: .3vh;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .subtitle:empty { display: none; }
@@ -91,7 +114,7 @@ html, body {
 /* The face sits at the right end, with the time and its label flush right beside it. */
 .clock-face { order: 1; }
 .clock-label {
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 500;
+  font-size: var(--fs-s);
   color: var(--muted); margin-top: .2em;
 }
 .clock b {
@@ -120,7 +143,7 @@ html, body {
   color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
 /* The data set keeps its line when empty, so the board under it does not move. */
-.dataset { font-size: calc(var(--fs-s) * 1.2); font-weight: 500; line-height: 1.2; min-height: 1.2em; color: var(--muted); }
+.dataset { font-size: var(--fs-s); line-height: 1.2; min-height: 1.2em; color: var(--muted); }
 
 /* ── layout ── */
 .main {
@@ -134,20 +157,21 @@ html, body {
 .row { display: grid; grid-template-columns: var(--cols); align-items: center; }
 .row.head {
   padding: .7vh 10px .7vh;
-  font-size: var(--fs-s);
-  color: var(--muted); font-weight: 500;
   border-bottom: 2px solid var(--line-strong);
 }
-.row.head > div { text-align: center; overflow: hidden; }
-.row.head .c-team { text-align: left; padding-left: .75em; }
-.row.head .c-total { color: var(--nus-orange-soft); font-weight: 600; }
-/* The participants' column and the tasks' letters share one type. */
-.row.head .c-team, .row.head .c-prob { font-size: 1.25em; font-weight: 700; line-height: 1.05; color: var(--text); }
+/* Every column title in one type, each placed as its column's content is: centred over the places
+   and the task cells, at the names' left edge, at the totals' right edge. */
+.row.head > div {
+  font-size: var(--fs-s); font-weight: 600; line-height: 1.05; color: var(--text);
+  text-align: center; overflow: hidden;
+}
+.row.head .c-team { text-align: left; padding-left: calc(var(--fs-m) * .75); }
+.row.head .c-total { text-align: right; padding-right: calc(var(--fs-score) * (var(--score-pad) + var(--ink-right, 0))); }
 .row.head .c-prob {
   border-radius: 6px; padding: .2em 0; transition: background-color .3s, color .3s;
 }
-.row.head .c-prob.col-hl { background: #fbbf24; color: #1a1003; animation: col-call 1s ease-in-out infinite alternate; }
-@keyframes col-call { to { box-shadow: 0 0 24px 4px rgba(251, 191, 36, 0.8); } }
+.row.head .c-prob.col-hl { background: var(--gold); color: var(--on-gold); animation: col-call 1s ease-in-out infinite alternate; }
+@keyframes col-call { to { box-shadow: 0 0 24px 4px color-mix(in srgb, var(--gold) 80%, transparent); } }
 
 .viewport { position: relative; flex: 1; clip-path: inset(0 -3.6vw); } /* clips rows vertically only, so lifted rows can spill sideways */
 .rows { position: absolute; inset: 0 0 auto 0; transition: transform 1.05s cubic-bezier(.22, 1, .36, 1); }
@@ -171,7 +195,7 @@ html, body {
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; white-space: nowrap;
   border-radius: max(4px, calc(var(--rowh) * .12));
-  color: var(--nus-blue-bright);
+  color: var(--place);
   transition: background-color .28s, color .28s;
 }
 /* The place a climbing row started from: a copy that slides out to the left of the number
@@ -180,7 +204,7 @@ html, body {
   position: absolute; top: 0; height: 100%;
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; white-space: nowrap; pointer-events: none;
-  color: var(--nus-orange-soft);
+  color: var(--now);
   transition: transform .32s cubic-bezier(.22, 1, .36, 1), opacity .4s, font-size .32s, color .32s;
 }
 .place-ghost.out { color: var(--muted); font-size: .8em; }
@@ -200,7 +224,7 @@ html, body {
 .badge {
   display: inline-block; flex: none;
   height: calc(var(--rowh) * .8); aspect-ratio: 110 / 116;
-  filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.35));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 35%, transparent));
 }
 .badge svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .badge .hex { fill: #d4950f; stroke: #f2c94c; stroke-width: 7; stroke-linejoin: miter; }
@@ -218,63 +242,65 @@ html, body {
 @keyframes badge-pop {
   0% { transform: scale(0) rotate(-14deg); opacity: 0; filter: brightness(2.2); }
   55% { transform: scale(1.55) rotate(4deg); opacity: 1; filter: brightness(1.6); }
-  100% { transform: scale(1) rotate(0); filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.35)); }
+  100% { transform: scale(1) rotate(0); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 35%, transparent)); }
 }
 @keyframes badge-glow {
-  from { filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.6)); }
-  to { filter: drop-shadow(0 0 10px rgba(255, 220, 120, 1)); }
+  from { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gold) 60%, transparent)); }
+  to { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--gold) 60%, #fff)); }
 }
 
 .team-row.spotlight {
   z-index: 5;
-  background: #3a3520;
+  background: color-mix(in srgb, var(--gold) 18%, var(--bg));
   border-radius: max(6px, calc(var(--rowh) * .14));
-  box-shadow: 0 0 0 2px #fbbf24, 0 0 34px rgba(251, 191, 36, 0.35), 0 10px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 34px color-mix(in srgb, var(--gold) 35%, transparent), 0 10px 28px rgba(0, 0, 0, 0.55);
   animation: spot-in .7s ease-out;
 }
-.team-row.spotlight .c-place { background: #fbbf24; color: #080c17; }
+.team-row.spotlight .c-place { background: var(--gold); color: var(--on-gold); }
 .team-row .c-prob.best-cell {
   z-index: 3;
-  background: #fbbf24; color: #1a1003;
-  box-shadow: 0 0 20px rgba(251, 191, 36, 0.85);
+  background: var(--gold); color: var(--on-gold);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--gold) 85%, transparent);
   animation: pop .7s ease-out;
 }
-@keyframes spot-in { 0% { box-shadow: 0 0 0 4px #fff1b8, 0 0 70px rgba(251, 191, 36, 0.9); } }
-.c-total { text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; }
-.c-valtotal { display: none; text-align: center; overflow: hidden; font-weight: 700; color: #c4b5fd; }
-.c-total { font-weight: 700; color: #fff; }
-.c-time { display: none; text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; font-weight: 600; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+@keyframes spot-in { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 35%, #fff), 0 0 70px color-mix(in srgb, var(--gold) 90%, transparent); } }
+/* The total: right-aligned in the score type, with the score's margin at its right (its column is
+   wide enough for 100.0000 and the same margin at its left, layout()). */
+.c-total { text-align: right; overflow: hidden; white-space: nowrap; }
+.team-row .c-total { font-size: var(--fs-score); padding-right: calc((var(--score-pad) + var(--ink-right, 0)) * 1em); font-weight: 700; color: var(--text); }
+.c-valtotal { display: none; text-align: center; overflow: hidden; font-weight: 700; color: var(--debug-a); }
+.c-time { display: none; text-align: right; padding-right: .5em; overflow: hidden; white-space: nowrap; color: var(--debug-b); }
 
 /* The participant whose result is next: an orange wash with a bar at its left edge. */
 .team-row.cursor {
   z-index: 4;
-  background: linear-gradient(90deg, rgba(231, 126, 48, 0.36), rgba(231, 126, 48, 0.12) 60%, rgba(231, 126, 48, 0.22)), var(--bg);
-  box-shadow: inset max(4px, calc(var(--rowh) * .09)) 0 0 var(--nus-orange-soft);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--now) 36%, transparent), color-mix(in srgb, var(--now) 12%, transparent) 60%, color-mix(in srgb, var(--now) 22%, transparent)), var(--bg);
+  box-shadow: inset max(4px, calc(var(--rowh) * .09)) 0 0 var(--now);
 }
-.team-row.cursor .c-place, .team-row.cursor .c-total { color: var(--nus-orange-soft); }
+.team-row.cursor .c-place, .team-row.cursor .c-total { color: var(--now); }
 
 .team-row.moving {
   z-index: 6;
-  background: #3a2440;
+  background: color-mix(in srgb, var(--now) 16%, var(--panel-solid));
   border-radius: max(6px, calc(var(--rowh) * .14));
-  box-shadow: 0 0 0 2px var(--nus-orange-soft), 0 14px 38px rgba(0, 0, 0, 0.72), 0 0 26px rgba(247, 147, 30, 0.28);
+  box-shadow: 0 0 0 2px var(--now), 0 14px 38px rgba(0, 0, 0, 0.72), 0 0 26px color-mix(in srgb, var(--now) 28%, transparent);
 }
-.team-row.moving .c-place, .team-row.moving .c-total { color: var(--nus-orange-soft); }
+.team-row.moving .c-place, .team-row.moving .c-total { color: var(--now); }
 
 .team-row.lifted {
   z-index: 5;
   scale: 1.03;
   background: var(--panel-solid);
   border-radius: max(6px, calc(var(--rowh) * .14));
-  box-shadow: 0 0 0 2px var(--nus-blue-bright), 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(133, 159, 255, 0.35);
+  box-shadow: 0 0 0 2px var(--place), 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 22px color-mix(in srgb, var(--place) 35%, transparent);
 }
 
 /* Medal rows: a flat tint of the medal's colour, with the place in that colour. */
 .team-row.awarded {
-  background: color-mix(in srgb, var(--award, #fbbf24) 30%, var(--bg));
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--award, #fbbf24) 55%, transparent);
+  background: color-mix(in srgb, var(--award, var(--gold)) 30%, var(--bg));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--award, var(--gold)) 55%, transparent);
 }
-.team-row.awarded .c-place { color: var(--award, #fbbf24); }
+.team-row.awarded .c-place { color: var(--award, var(--gold)); }
 
 /* A medal's block: one solid bar down the left of all the rows that earn it, with its name
    running up it, so that the golds, the silvers and the bronzes each read as a group. */
@@ -283,7 +309,7 @@ html, body {
   width: calc(var(--medalw, 40px) - 6px);
   display: flex; align-items: center; justify-content: center; overflow: hidden;
   border-radius: max(5px, calc(var(--rowh) * .12));
-  background: var(--award); color: #14120a;
+  background: var(--award); color: var(--on-gold);
   /* A thin band of the board's ground at each end keeps neighbouring blocks apart. */
   border: solid var(--bg); border-width: 3px 0;
   opacity: 0; scale: 1 0; transition: opacity .5s, scale .6s cubic-bezier(.22, 1, .36, 1);
@@ -320,10 +346,10 @@ html, body {
 
 /* A best score's badge in flight from its column's title to the best scorer's name (app.js),
    and the badge in the row, hidden until the flight lands on it. */
-.badge-fly { position: fixed; z-index: 40; pointer-events: none; filter: drop-shadow(0 0 14px rgba(255, 214, 102, 0.95)); }
+.badge-fly { position: fixed; z-index: 40; pointer-events: none; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--gold) 70%, #fff)); }
 .badge.pop.incoming { animation: none; opacity: 0; }
 .badge.pop.landed { animation: badge-land .6s cubic-bezier(.2, 1.6, .4, 1) both, badge-glow 1.4s ease-in-out .6s infinite alternate; }
-@keyframes badge-land { 0% { transform: scale(1.6); filter: brightness(2.2) drop-shadow(0 0 16px #fff1b8); } }
+@keyframes badge-land { 0% { transform: scale(1.6); filter: brightness(2.2) drop-shadow(0 0 16px color-mix(in srgb, var(--gold) 35%, #fff)); } }
 
 /* Sparks and confetti (fx.js), over everything. */
 canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 50; }
@@ -336,79 +362,88 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 .team-row.go-down { background: color-mix(in srgb, var(--down) 22%, var(--panel-solid)); box-shadow: 0 0 0 2px var(--down), 0 12px 30px rgba(0, 0, 0, 0.6); }
 
 /* The task whose best score is announced: its column, and the cell scanning down to the best scorer. */
-.team-row .c-prob.col-hl { background-color: #3a3218; box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.75); }
+.team-row .c-prob.col-hl { background-color: color-mix(in srgb, var(--gold) 18%, var(--bg)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 75%, transparent); }
 .team-row .c-prob.scan {
-  z-index: 3; background: #fbbf24; color: #1a1003;
-  box-shadow: 0 0 18px rgba(251, 191, 36, 0.8);
+  z-index: 3; background: var(--gold); color: var(--on-gold);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 80%, transparent);
 }
 
 /* ── problem cells: a box a little narrower than its column, outlined and tinted by its
-   result, with the score in it as large as the total. ── */
+   result, with the score in it in the score type (as large as the total). The score sits in a
+   block as wide as 100.0000, centred in the box with a margin each side, and is right-aligned in
+   it, so that the decimal points line up down a column. A result to come (?) or none (–) is
+   centred. ── */
 .team-row .c-prob {
   position: relative; margin: 0 auto; width: calc(var(--cellw) * .94);
   height: calc(var(--rowh) * .76);
-  padding: 0 calc(var(--cellw) * .03);
   border-radius: max(4px, calc(var(--rowh) * .12));
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  line-height: 1.02; font-weight: 500;
-  /* As large as the total, unless the column is too narrow for a score such as 100.0000. */
-  font-size: min(var(--fs-m), calc(var(--cellw) * .88 / 4.65));
+  line-height: 1.02;
+  font-size: var(--fs-score);
   color: var(--dim);
   background: rgba(255, 255, 255, 0.032);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   transition: background-color .28s, transform .25s, box-shadow .28s;
 }
 .c-prob .m, .c-prob .s, .c-prob .r { position: relative; z-index: 1; white-space: nowrap; }
+body:not(.debug) .c-prob .m { min-width: calc(var(--score-em) * 1em); padding-right: calc(var(--ink-right, 0) * 1em); text-align: right; }
+body:not(.debug) .c-prob.blank .m { text-align: center; }
+/* The first stage's raw metrics are not scores out of 100: centred, and smaller where the longest
+   of them would not fit (--raw-scale, layout()). */
+body:not(.debug) .c-prob.raw .m { min-width: 0; text-align: center; font-size: calc(1em * var(--raw-scale, 1)); }
 .c-prob .r { display: none; }
 .c-prob .s { opacity: .82; margin-top: 1px; }
 .c-prob .s:empty { display: none; }
 
 .c-prob.solved {
-  color: var(--solved-text); font-weight: 700;
-  background: rgba(16, 185, 129, 0.18); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.5);
+  color: var(--solved-text);
+  background: color-mix(in srgb, var(--solved) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--solved) 60%, transparent);
 }
+/* A 0 is the least telling result: its text is quiet, its outline still says red. */
 .c-prob.zero {
-  color: var(--failed);
-  background: rgba(255, 107, 107, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.38);
+  color: var(--zero-text);
+  background: color-mix(in srgb, var(--zero) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zero) 38%, transparent);
 }
 .c-prob.partial {
-  color: #dfe6ff;
-  background: color-mix(in srgb, rgba(16, 185, 129, 0.24) calc(var(--pct, 50) * 1%), rgba(59, 130, 246, 0.14));
-  box-shadow: inset 0 0 0 1px rgba(133, 159, 255, 0.4);
+  color: var(--partial-text);
+  background: color-mix(in srgb, color-mix(in srgb, var(--solved) 24%, transparent) calc(var(--pct, 50) * 1%), color-mix(in srgb, var(--partial) 14%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--place) 40%, transparent);
 }
 .c-prob.raw {
-  color: #dfe6ff;
-  background: rgba(59, 130, 246, 0.14); box-shadow: inset 0 0 0 1px rgba(133, 159, 255, 0.4);
+  color: var(--partial-text);
+  background: color-mix(in srgb, var(--partial) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--place) 40%, transparent);
 }
 /* teams without a flagged result yet wait below the ranked ones */
 .team-row.unranked .c-team, .team-row.unranked .c-place { opacity: .5; }
 
 /* Striped and moving: a result still to be revealed (?), or one shown that a later submission
-   replaces (provisional, with its score). The result that counts is solid. */
+   replaces (provisional, with its score). The result that counts is solid. The stripes are broad
+   and soft (--stripe, a band's width), so that they do not shimmer on a projector or in a video. */
 .team-row .c-prob.pending, .team-row .c-prob.provisional {
-  color: #ffe9d6; font-weight: 700;
-  background: repeating-linear-gradient(125deg, rgba(231, 126, 48, 0.44) 0 8px, rgba(231, 126, 48, 0.18) 8px 16px);
+  --stripe: max(8px, calc(var(--u) * .1));
+  color: color-mix(in srgb, var(--now) 15%, #fff);
+  background: repeating-linear-gradient(125deg, color-mix(in srgb, var(--now) 36%, transparent) 0 var(--stripe), color-mix(in srgb, var(--now) 20%, transparent) var(--stripe) calc(var(--stripe) * 2));
   background-size: 200% 100%;
-  box-shadow: inset 0 0 0 1.5px rgba(231, 126, 48, 0.8);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--now) 80%, transparent);
   animation: slide 1.15s linear infinite;
 }
 
 .team-row .c-prob.selected {
   z-index: 3;
-  background: var(--nus-orange-soft); color: var(--bg);
-  box-shadow: 0 0 22px rgba(247, 147, 30, 0.85);
+  background: var(--now); color: var(--bg);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--now) 85%, transparent);
   transition: none;
   animation: pulse .35s ease-in-out infinite alternate;
 }
 .c-prob.flash, .c-total.flash { animation: pop .55s ease-out; }
-@keyframes slide { to { background-position: -39px 0; } }
+@keyframes slide { to { background-position: calc(var(--stripe, 8px) * -4.883) 0; } }
 @keyframes pulse { from { transform: scale(1.06); } to { transform: scale(1.16); filter: brightness(1.18); } }
 @keyframes pop { 0% { transform: scale(1.32); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
 
 /* Score pops tinted by the change: green up, red down; --pop-a (0–1) sets the strength and
    --pop-s the size, both growing with the change. */
-.c-prob.flash.up, .c-total.flash.up { --pop-rgb: 34, 197, 94; animation: pop-tone 1s ease-out; }
-.c-prob.flash.down, .c-total.flash.down { --pop-rgb: 239, 68, 68; animation: pop-tone 1s ease-out; }
+.c-prob.flash.up, .c-total.flash.up { --pop: var(--up); animation: pop-tone 1s ease-out; }
+.c-prob.flash.down, .c-total.flash.down { --pop: var(--down); animation: pop-tone 1s ease-out; }
 .c-prob.flash.up, .c-prob.flash.down, .c-total.flash.up, .c-total.flash.down { position: relative; z-index: 3; }
 .team-row:where(:has(.flash.up, .flash.down)) { z-index: 2; }
 /* A striped cell that pops keeps its stripes moving. */
@@ -417,8 +452,8 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 @keyframes pop-tone {
   0% {
     transform: scale(1); filter: brightness(1.6);
-    background-color: rgba(var(--pop-rgb), calc(var(--pop-a, .6) * .9));
-    box-shadow: 0 0 0 2px rgba(var(--pop-rgb), var(--pop-a, .6)), 0 0 calc(var(--u, 40px) * .9) rgba(var(--pop-rgb), var(--pop-a, .6));
+    background-color: color-mix(in srgb, var(--pop) calc(var(--pop-a, .6) * 90%), transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pop) calc(var(--pop-a, .6) * 100%), transparent), 0 0 calc(var(--u, 40px) * .9) color-mix(in srgb, var(--pop) calc(var(--pop-a, .6) * 100%), transparent);
   }
   12% { transform: scale(var(--pop-s, 1.4)); filter: brightness(1.6); }
   26% { transform: scale(.92); }
@@ -431,13 +466,13 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
    two columns (normalized, raw), and a third on the first row for the submission time
    (from the contest start) of a test result. ── */
 .debug .c-valtotal { display: block; }
-.debug .row.head .c-valtotal { color: #c4b5fd; font-size: 1em; }
+.debug .row.head .c-valtotal { color: var(--debug-a); }
 .debug .c-time { display: block; }
 .debug .team-row .c-time { font-size: .62em; }
-.debug .row.head .c-time { color: #7dd3fc; font-size: 1em; }
+.debug .row.head .c-time { color: var(--debug-b); }
 /* Debug cells take the whole column, as filled boxes. */
 .debug .team-row .c-prob {
-  width: auto; margin: 0 2.5px; background: rgba(133, 159, 255, 0.08); color: #dfe6ff;
+  width: auto; margin: 0 2.5px; padding: 0; background: color-mix(in srgb, var(--place) 8%, transparent); color: var(--partial-text);
   display: grid; grid-template-columns: 8.4ch calc(var(--rawch, 6) * .86ch) calc(var(--timech, 8) * .86ch); justify-content: center; align-content: center;
   align-items: baseline; column-gap: .5em;
   font-size: min(calc(var(--u) * .31 * var(--rowfont, 1)), calc(var(--cellw) / var(--cellem, 8)));
@@ -446,32 +481,32 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 .debug .c-prob .mr { grid-area: 1 / 2; }
 .debug .c-prob .s { grid-area: 2 / 1; justify-self: end; }
 .debug .c-prob .sr { grid-area: 2 / 2; }
-.debug .c-prob .t { grid-area: 1 / 3; justify-self: end; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+.debug .c-prob .t { grid-area: 1 / 3; justify-self: end; color: var(--debug-b); }
 .debug .c-prob .t.uncounted { opacity: .4; text-decoration: line-through; }
 /* The first stage's score is the raw one itself, and a result still to be revealed has neither. */
 .debug .c-prob.raw .m, .debug .c-prob.pending .m { grid-column: 1 / -1; justify-self: center; }
-.debug .c-prob .s { color: #c4b5fd; opacity: 1; white-space: nowrap; font-size: .84em; word-spacing: .2em; margin-top: 0; }
-.debug .c-prob .r { display: block; justify-self: start; white-space: nowrap; font-size: .84em; font-weight: 600; opacity: .72; }
-.debug .c-prob .sr { color: #c4b5fd; }
+.debug .c-prob .s { color: var(--debug-a); opacity: 1; white-space: nowrap; font-size: .84em; word-spacing: .2em; margin-top: 0; }
+.debug .c-prob .r { display: block; justify-self: start; white-space: nowrap; font-size: .84em; opacity: .72; }
+.debug .c-prob .sr { color: var(--debug-a); }
 /* Copy buttons: one per row for its results, and one in the header for all of them. */
 .copy {
   display: none; flex: none; align-items: center; gap: .35em; margin-left: auto;
   padding: .28em; border: 1px solid transparent; border-radius: .4em;
-  background: none; color: #c4b5fd; font: inherit; font-size: .62em; font-weight: 700;
+  background: none; color: var(--debug-a); font: inherit; font-size: .62em; font-weight: 700;
   letter-spacing: .08em; text-transform: uppercase; line-height: 1; cursor: pointer; opacity: .6;
   transition: opacity .15s, background-color .15s, color .15s, border-color .15s;
 }
 .debug .copy { display: inline-flex; }
 .copy svg { width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.copy:hover, .copy:focus-visible { opacity: 1; background: rgba(196, 181, 253, 0.14); border-color: rgba(196, 181, 253, 0.4); outline: none; }
-.copy.copied { opacity: 1; color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
+.copy:hover, .copy:focus-visible { opacity: 1; background: color-mix(in srgb, var(--debug-a) 14%, transparent); border-color: color-mix(in srgb, var(--debug-a) 40%, transparent); outline: none; }
+.copy.copied { opacity: 1; color: var(--solved-text); border-color: color-mix(in srgb, var(--solved-text) 45%, transparent); }
 .row.head .c-team { display: flex; align-items: center; gap: .6em; }
-.row.head .copy { margin-left: 0; font-size: .64em; padding: .25em .5em; border-color: rgba(196, 181, 253, 0.3); }
+.row.head .copy { margin-left: 0; font-size: .64em; padding: .25em .5em; border-color: color-mix(in srgb, var(--debug-a) 30%, transparent); }
 
 .toast {
   position: fixed; left: 50%; bottom: 4vh; z-index: 50; transform: translate(-50%, 1em);
   padding: .55em 1.1em; border-radius: 999px; pointer-events: none;
-  background: rgba(15, 23, 42, 0.94); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.35);
+  background: color-mix(in srgb, var(--panel-solid) 94%, transparent); color: var(--text); border: 1px solid var(--line-strong);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
   font-weight: 700; font-size: var(--fs-s); letter-spacing: .02em;
   opacity: 0; transition: opacity .2s, transform .2s;
@@ -481,7 +516,7 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 .debug .titles::after {
   content: "Debug"; display: inline-block; margin-top: .6vh; padding: .1em .6em; border-radius: 999px;
   font-size: calc(var(--fs-s) * .8); font-weight: 700;
-  color: #1e1b4b; background: #c4b5fd;
+  color: var(--bg); background: var(--debug-a);
 }
 
 /* ── foot: a bar across the screen that fills as the reveals go, with how many are left (then
@@ -496,22 +531,22 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
   --p: 0;
   --ease: .5s ease;
   position: relative; flex: 1; height: var(--barh); border-radius: 99px; overflow: hidden;
-  background: rgba(133, 159, 255, 0.18);
+  background: var(--line);
   transition: opacity .3s;
 }
 .progress.off { opacity: 0; }
 .progress i {
   position: absolute; inset: 0 auto 0 0;
   width: calc(var(--p) * 100%); border-radius: 99px;
-  background: linear-gradient(to right, var(--nus-orange), var(--nus-orange-soft));
+  background: linear-gradient(to right, color-mix(in srgb, var(--now) 75%, var(--bg)), var(--now));
   transition: width var(--ease);
 }
 .phase-note {
   position: absolute; inset: 0; padding: 0 1em;
   display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
-  font-size: calc(var(--fs-s) * 1.2); font-weight: 600; color: var(--text);
+  font-size: var(--fs-s); color: var(--text);
 }
-.phase-note b { color: var(--text); font-size: 1.25em; font-weight: 700; margin-right: .3em; }
+.phase-note b { color: var(--text); font-weight: 700; margin-right: .3em; }
 
 /* ── empty state ── */
 .empty {
@@ -521,7 +556,7 @@ canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-even
 }
 .empty h1 { font-size: var(--fs-l); font-weight: 700; line-height: 1.05; margin: 0; }
 .empty p { font-size: var(--fs-s); color: var(--muted); margin-top: 1.4vh; }
-.empty a { color: var(--nus-orange-soft); }
+.empty a { color: var(--now); }
 
 .no-anim .rows, .no-anim .team-row, .no-anim .c-prob, .no-anim .c-place, .no-anim .medal-block, .no-anim .progress, .no-anim .progress i {
   transition: none !important;
