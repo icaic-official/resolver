@@ -66,6 +66,7 @@ async function init() {
   document.fonts?.addEventListener?.('loadingdone', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
 
   window.addEventListener('resize', () => { layout(); drawInstant(busy ? lastDrawOpts : {}); });
+  new ResizeObserver(snapViewport).observe($('viewport'));
   document.addEventListener('keydown', onKey);
   window.addEventListener('wheel', onWheel, { passive: false });
   // Debug mode and sound follow the admin page's toggles without a reload.
@@ -217,8 +218,23 @@ function setNum(el, text) {
   el.innerHTML = esc(text).replace(/\d/g, '<span class="d">$&</span>');
 }
 
+/**
+ * Puts the viewport's top edge, where the rows are clipped right under the header's line, on a
+ * whole device pixel. On a fraction of one, Chrome draws that edge now a pixel higher, now lower,
+ * now blended, as the rows scroll or anything else on the page animates, and the line flickers.
+ * The header's height changes with its text, so this follows the viewport's size too.
+ */
+function snapViewport() {
+  const head = $('head');
+  head.style.marginBottom = '';
+  const dpr = window.devicePixelRatio || 1;
+  const edge = $('viewport').getBoundingClientRect().top * dpr;
+  head.style.marginBottom = `${Math.max(0, Math.ceil(edge - 0.001) - edge) / dpr}px`;
+}
+
 function layout() {
   const vp = $('viewport');
+  snapViewport();
   rowH = Math.max(18, Math.floor(vp.clientHeight / ROWS_ON_SCREEN));
   const root = document.documentElement.style;
   root.setProperty('--rowh', `${rowH}px`);
@@ -1207,8 +1223,8 @@ function undo() {
   if (resolver.undo()) { fx.clear(); clockPos = null; manualTop = null; persist(); draw(); }
 }
 
-/** How long a recording goes on after the medals, while their confetti falls. */
-const RECORD_TAIL_MS = 8000;
+/** How long the board stays still at the end, once the medals' confetti has left the screen. */
+const END_HOLD_MS = 1000;
 
 /**
  * V: records the run as a video, from where the resolver stands to the medals on autoplay, with
@@ -1245,8 +1261,15 @@ async function setAutoplay(on) {
     await sleep(autoplayPause());
   }
   if (resolver.state.done && autoplay) { autoplay = false; draw(); }
-  // A recording of the run ends once the medals' confetti has fallen.
-  if (resolver.state.done && isRecording()) setTimeout(stopRecording, RECORD_TAIL_MS);
+  if (!resolver.state.done) return;
+  // The run ends once the medals' confetti has left the screen completely, and the board has
+  // stood still a moment: a recording stops there, and the event tells the headless render
+  // (scripts/record-video.js) the same moment.
+  while (fx.active() && gen === autoplayGen) await sleep(100);
+  await sleep(END_HOLD_MS);
+  if (gen !== autoplayGen || !resolver.state.done) return;
+  dispatchEvent(new CustomEvent('resolver:run-done'));
+  if (isRecording()) stopRecording();
 }
 
 /**

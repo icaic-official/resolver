@@ -17,5 +17,5 @@ test: ## Run the test suite
 synthetic: ## Regenerate the synthetic rehearsal data (SEED=2026)
 	node scripts/generate-synthetic.js $(SEED)
 
-video: ## Render the run to a video in Docker, e.g. make video ARGS="--type team --submissions x.json --reference r.csv --freeze 05:00:00 --duration 06:00:00 --out team.mp4"
-	scripts/record-video-docker.sh $(ARGS)
+video: ## Render the run to a video (needs npm install and ffmpeg), e.g. make video ARGS="--type team --submissions x.json --reference r.csv --freeze 05:00:00 --duration 06:00:00 --out team.mp4"
+	node scripts/record-video.js $(ARGS)

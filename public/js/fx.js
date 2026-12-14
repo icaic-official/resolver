@@ -132,6 +132,11 @@ export function rain(ms, colors) {
   start();
 }
 
+/** Whether anything is still on screen or still to come: sparks, confetti, or rain still falling. */
+export function active() {
+  return raf !== 0;
+}
+
 /** Stops everything at once (undo, restart). */
 export function clear() {
   parts = [];
