@@ -148,7 +148,12 @@ const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).pad
 function startFfmpeg(file) {
   const proc = spawn('ffmpeg', [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-',
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', String(CRF), '-pix_fmt', 'yuv420p', '-r', String(FPS), file,
+    // The screenshots are JPEGs: full range, BT.601. Converted to what players expect and assume
+    // (PowerPoint and Windows' players ignore the tags): TV range, BT.709, tagged as such.
+    // setparams writes the primaries and the transfer: the -color_* options alone do not (ffmpeg 9).
+    '-vf', 'scale=in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
+    '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', String(CRF), '-profile:v', 'high', '-r', String(FPS), file,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((resolve, reject) => {
     proc.on('exit', (code, signal) => (code === 0 ? resolve() : reject(new Error(`ffmpeg stopped (${signal || `exit ${code}`}) while encoding ${path.basename(file)}`))));

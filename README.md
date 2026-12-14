@@ -163,8 +163,13 @@ Progress is saved in the browser's `localStorage`, so an accidental reload resum
 which it offers first), and autoplay then runs from where the resolver stands to the medals. The
 music is recorded with it when Sound is on. The recording stops by itself once the medals' confetti has
 left the screen and the board has stood for a second (the same end as `make video`), or on **V** again or when the sharing is stopped from the browser's bar,
-and the file downloads: an MP4 (H.264) in Chrome, Edge and Safari, a WebM where the browser cannot
-record MP4. The video is the size of the tab, so press **F11** for fullscreen first. Nothing on the
+and the file downloads. In Chrome and Edge it is an MP4 that PowerPoint and the players of Windows and
+macOS take as it is: H.264 at a constant 60 frames a second, no larger than 1920x1080 (the tab is scaled
+to fit, its shape kept), AAC sound, with its index at the front; the page encodes it with WebCodecs and
+writes the file itself (`public/js/record.js`), a frame the capture missed being the one before it again.
+Other browsers record what their MediaRecorder can (a fragmented MP4 or a WebM, at a varying frame rate),
+which a presentation may need converted. A 16:9 window, or fullscreen (**F11**), gives exactly 1920x1080.
+V is a live capture of the screen: for a frame-exact video, use `make video` (below). Nothing on the
 board shows that it records; the tab's title starts with ● REC.
 
 ### Rendering the video headless (`make video`)
@@ -188,7 +193,9 @@ Its options are the admin page's and the presenter's: `--type`, `--submissions`,
 (default 60), `--lead`, `--tail`, `--crf`, `--jobs`, `--max-minutes` and `--browser`. The input is checked as
 the admin page checks it, with the same messages; `--help` lists them all. With `--sound`, the music's cues
 are logged with the page's clock and played afterwards by the same music engine on an
-`OfflineAudioContext`, so the sound is in step with the picture.
+`OfflineAudioContext`, so the sound is in step with the picture. The file is made for PowerPoint and
+the usual players: H.264 High at level 4.2 (1920x1080 at 60 fps; a larger `--width` or `--scale` goes past
+what older Windows decoders take), TV range BT.709, AAC, with its index at the front.
 
 ### Debug mode
 

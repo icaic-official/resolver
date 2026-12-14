@@ -1353,7 +1353,7 @@ async function toggleRecording() {
     await startRecording({
       audio: music.audioStream(),
       name: [model.title, model.subtitle].filter(Boolean).join(' ').replace(/[^\p{L}\p{N}]+/gu, '-'),
-      onStop: (file) => { document.title = model.title; toast(`Saved ${file}`); },
+      onStop: (file, err) => { document.title = model.title; toast(file ? `Saved ${file}` : `Cannot record: ${err.message}`); },
     });
   } catch (err) {
     if (err.name !== 'NotAllowedError') toast(`Cannot record: ${err.message}`);
